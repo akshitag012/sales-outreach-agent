@@ -5,7 +5,7 @@
  *
  * Run it after scripts/acceptance-m4.ts, so the user has leads. Checks: 10 drafts meet the D1
  * limits, approving one creates a Gmail draft addressed to the lead, and a feedback note
- * changes the next draft. The messages.send check is the Vitest guardrail test.
+ * changes the next draft. The no-send check is the Vitest guardrail test (tests/unit/guardrails.test.ts).
  */
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/db";
