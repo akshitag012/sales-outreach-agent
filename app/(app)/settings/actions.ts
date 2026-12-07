@@ -51,3 +51,9 @@ export async function saveLeadTargetAction(formData: FormData) {
   await db.update(users).set({ leadTarget: n }).where(eq(users.id, user.id));
   revalidatePath("/settings");
 }
+
+export async function saveDailyRunAction(formData: FormData) {
+  const { db, user } = await requireUser();
+  await db.update(users).set({ dailyRunEnabled: formData.get("dailyRun") === "on" }).where(eq(users.id, user.id));
+  revalidatePath("/settings");
+}

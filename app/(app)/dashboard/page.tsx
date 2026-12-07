@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { requireUser } from "@/auth";
-import { Card, PageHeader } from "@/components/ui";
+import { Button, Card, PageHeader } from "@/components/ui";
+import { buildDigest } from "@/lib/services/tracking";
+import { runDailyNowAction } from "./actions";
 import { setupSteps } from "@/lib/services/setup";
 
 export default async function Dashboard() {
   const { db, user } = await requireUser();
-  const steps = await setupSteps(db, user.id);
+  const [steps, digest] = await Promise.all([setupSteps(db, user.id), buildDigest(db, user.id)]);
   const next = steps.find((s) => !s.done);
   return (
     <>
@@ -29,6 +31,27 @@ export default async function Dashboard() {
               </li>
             ))}
           </ol>
+        </Card>
+        <Card
+          title="Today"
+          description={`Every morning at 9:00 AM (${user.timeZone}) the app checks Gmail, drafts due follow ups and emails you this summary.`}
+        >
+          <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-sm" data-testid="today">
+            <dt>
+              <Link href="/drafts" className="underline">Drafts awaiting approval</Link>
+            </dt>
+            <dd data-testid="count-awaiting">{digest.awaitingApproval.length}</dd>
+            <dt>Follow ups due</dt>
+            <dd data-testid="count-follow-ups">{digest.followUpsDue.length}</dd>
+            <dt>Replies since yesterday</dt>
+            <dd data-testid="count-replies">{digest.replies.length}</dd>
+          </dl>
+          <form action={runDailyNowAction} className="mt-4">
+            <Button type="submit" variant="secondary">Check Gmail now</Button>
+          </form>
+          {user.lastDailyAt && (
+            <p className="mt-2 text-xs text-zinc-500">Last checked {user.lastDailyAt.toISOString().slice(0, 16).replace("T", " ")} UTC</p>
+          )}
         </Card>
         <Card title="Workspace">
           <dl className="grid grid-cols-[8rem_1fr] gap-y-2 text-sm">

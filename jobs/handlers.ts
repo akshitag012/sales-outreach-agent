@@ -1,17 +1,32 @@
 /** Plain job handlers. Inngest functions and the in-process runner both call these. */
 import { and, eq } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
-import { leads, researchRuns } from "@/db/schema";
+import { leads, researchRuns, users } from "@/db/schema";
 import { getDeps } from "@/lib/deps";
 import { discoverClients } from "@/lib/services/discovery";
 import { draftLeads, requestDrafts } from "@/lib/services/drafts";
-import { executeRun } from "@/lib/services/research";
+import { createRun, executeRun } from "@/lib/services/research";
+import { runDaily } from "@/lib/services/tracking";
 
 export type JobEvents = {
   "discovery/requested": { userId: string };
   "research/run.requested": { userId: string; runId: string };
   "drafts/requested": { userId: string; leadIds: string[] };
+  "daily/user.requested": { userId: string };
 };
+
+/** The research part of the daily job, when the user turned it on. Returns the run ID or null. */
+export async function startDailyResearch(db: Db, userId: string) {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!user?.dailyRunEnabled) return null;
+  try {
+    const run = await createRun(db, userId, { trigger: "daily" });
+    return run.id;
+  } catch (e) {
+    console.error(`Daily research for ${userId} not started`, (e as Error).message);
+    return null;
+  }
+}
 
 /** After a run, every new lead gets a draft (user flow step 5). */
 export async function queueDraftsForRun(db: Db, runId: string) {
@@ -41,5 +56,13 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
   "drafts/requested": async ({ userId, leadIds }) => {
     const db = await getDb();
     return draftLeads(db, userId, leadIds, await getDeps());
+  },
+  "daily/user.requested": async ({ userId }) => {
+    const db = await getDb();
+    const deps = await getDeps();
+    const result = await runDaily(db, userId, deps);
+    const runId = await startDailyResearch(db, userId);
+    if (runId) await handlers["research/run.requested"]({ userId, runId });
+    return result;
   },
 };

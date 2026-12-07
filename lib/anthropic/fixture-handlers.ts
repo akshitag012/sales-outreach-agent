@@ -5,6 +5,7 @@ import type { ClientDiscoveryVars } from "@/prompts/client-discovery";
 import type { IcpDraftVars } from "@/prompts/icp-draft";
 import type { DraftWriterVars } from "@/prompts/draft-writer";
 import type { QualityCheckVars } from "@/prompts/quality-check";
+import type { FollowUpWriterVars } from "@/prompts/follow-up-writer";
 
 const has = (s: string, words: string[]) => words.some((w) => s.toLowerCase().includes(w));
 const titleCase = (domain: string) =>
@@ -221,4 +222,17 @@ registerDefaultHandler("quality_check", (req) => {
   if (/guarantee/i.test(v.body)) reasons.push("Claims a guarantee that is not in the evidence.");
   if ((v.body.match(/\?/g) ?? []).length > 1) reasons.push("Makes more than one ask.");
   return { json: { pass: reasons.length === 0, reasons } };
+});
+
+registerDefaultHandler("follow_up_writer", (req) => {
+  const v = readInput<FollowUpWriterVars>(req.user);
+  const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
+  const me = (v.sender.name ?? v.sender.email.split("@")[0] ?? "").split(" ")[0];
+  const point = v.stepPurpose.split(/[:.]/)[0]!.toLowerCase();
+  const ask = "Would a 20 minute call next week be useful?";
+  if (v.channel === "linkedin") {
+    return { json: { subject: null, body: `Hi ${first}, following up on my note about ${v.lead.company}. One more thought: ${point}. ${ask} ${me}` } };
+  }
+  const body = `Hi ${first},\n\nFollowing up on my note about ${v.lead.company} (step ${v.stepNumber}). One more thought: ${point}. ${ask}\n\n${me}`;
+  return { json: { subject: null, body } };
 });

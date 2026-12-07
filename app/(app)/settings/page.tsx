@@ -6,6 +6,7 @@ import {
   deleteAllDataAction,
   disconnectGoogleAction,
   saveEnrichmentAction,
+  saveDailyRunAction,
   saveLeadTargetAction,
   saveTimeZoneAction,
 } from "./actions";
@@ -35,6 +36,19 @@ export default async function SettingsPage() {
         <Card title="Leads per run" description="Each research run finds this many leads, from 5 to 25.">
           <form action={saveLeadTargetAction} className="flex gap-3">
             <input name="leadTarget" type="number" min={5} max={25} defaultValue={user.leadTarget} className={`${inputClass} max-w-28`} aria-label="Leads per run" />
+            <Button type="submit" variant="secondary">Save</Button>
+          </form>
+        </Card>
+
+        <Card
+          title="Every morning"
+          description="At 9:00 AM the app checks Gmail for sent emails and replies, drafts the follow ups that are due and emails you a digest. Turn this on to also find new leads every morning."
+        >
+          <form action={saveDailyRunAction} className="flex items-center gap-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="dailyRun" defaultChecked={user.dailyRunEnabled} />
+              Find {user.leadTarget} new leads every morning
+            </label>
             <Button type="submit" variant="secondary">Save</Button>
           </form>
         </Card>

@@ -1,0 +1,70 @@
+import { expect, test } from "@playwright/test";
+import { setUpIcp, signIn } from "./helpers";
+
+test("M6: sent detection, follow up after 3 days, reply stops the sequence, digest counts", async ({ page }) => {
+  await signIn(page, "tracking@acme.test");
+  await setUpIcp(page);
+  await page.goto("/leads");
+  await page.getByRole("button", { name: "Find leads" }).click();
+  await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
+  await page.getByRole("link", { name: "Review drafts" }).click();
+  const cards = page.getByTestId("draft-card");
+  await expect(cards).toHaveCount(8, { timeout: 30_000 });
+
+  // Approve Copperleaf's email; the user then sends it from Gmail (simulated in the fixture mailbox).
+  await cards.filter({ hasText: "Copperleaf Bank" }).getByRole("button", { name: "Approve and create Gmail draft" }).click();
+  await expect(page.getByTestId("gmail-draft").filter({ hasText: "Copperleaf Bank" })).toBeVisible();
+  const leadEmail = (await page.request.get("/api/leads/export").then((r) => r.text()))
+    .split("\r\n")
+    .find((l) => l.startsWith("Copperleaf Bank"))!
+    .match(/[\w.+-]+@[\w.-]+/)![0];
+  expect((await page.request.post("/api/test/fixtures", { data: { action: "send-all-drafts" } })).ok()).toBe(true);
+
+  // T1: the Gmail check notices the send.
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Check Gmail now" }).click();
+  await page.goto("/leads");
+  const copper = page.getByTestId("lead-row").filter({ hasText: "Copperleaf Bank" });
+  await expect(copper).toContainText("Sent");
+  await expect(copper).toContainText("Follow up 1");
+
+  // T2 and T5: three days later the daily job drafts follow up 1 and emails the digest.
+  const day3 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 3.1 } })).json();
+  expect(day3.followUpsDrafted).toBe(1);
+  expect(day3.mail.subject).toBe("8 drafts to approve, 1 follow up due, 0 replies");
+  expect(day3.mail.to).toBe("tracking@acme.test");
+  await page.goto("/drafts");
+  const followUp = cards.filter({ hasText: "Copperleaf Bank" });
+  await expect(followUp).toContainText("Follow up 1");
+  await expect(followUp.getByLabel("Message for Copperleaf Bank")).toHaveValue(/Following up on my note about Copperleaf Bank/);
+
+  // T3: the lead replies; the next check marks Replied and the follow up leaves the queue.
+  expect((await page.request.post("/api/test/fixtures", { data: { action: "reply", to: leadEmail } })).ok()).toBe(true);
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Check Gmail now" }).click();
+  await expect(page.getByTestId("count-replies")).toHaveText("1");
+  await expect(page.getByTestId("count-awaiting")).toHaveText("7");
+  await expect(page.getByTestId("count-follow-ups")).toHaveText("0");
+  await page.goto("/drafts");
+  await expect(cards.filter({ hasText: "Copperleaf Bank" })).toHaveCount(0);
+  await page.goto("/leads");
+  await expect(page.getByTestId("lead-row").filter({ hasText: "Copperleaf Bank" })).toContainText("Replied");
+
+  // The next daily run drafts nothing more for a lead that replied.
+  const day10 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 10 } })).json();
+  expect(day10.followUpsDrafted).toBe(0);
+
+  // The admin page is only for ADMIN_EMAILS.
+  const res = await page.goto("/admin");
+  expect(res?.status()).toBe(404);
+});
+
+test("M6: the admin page shows pilot metrics to an admin", async ({ page }) => {
+  await signIn(page, "admin@example.com");
+  await page.goto("/admin");
+  await expect(page.getByRole("heading", { name: "Pilot metrics" })).toBeVisible();
+  const row = page.getByTestId("admin-row").filter({ hasText: "tracking@acme.test" });
+  await expect(row).toContainText("100% (1 of 1)"); // approved without edits
+  await expect(row).toContainText("0 of 10"); // leads rejected
+  await expect(row).toContainText("(1 of 1)"); // replies per contacted lead
+});
