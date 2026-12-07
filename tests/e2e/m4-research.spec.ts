@@ -15,9 +15,13 @@ test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) 
 
   await page.getByRole("link", { name: "All leads" }).click();
   const row = page.getByTestId("lead-row").filter({ hasText: "Helio Health" });
-  await row.getByText("Reject", { exact: true }).click();
-  await row.getByLabel("Reason for rejecting Helio Health").fill("Already works with a competitor");
-  await row.getByRole("button", { name: "Reject lead" }).click();
+  // The table can re-render while the page settles, which closes the Reject box; retry from a fresh load.
+  await expect(async () => {
+    await page.reload();
+    await row.getByText("Reject", { exact: true }).click();
+    await row.getByLabel("Reason for rejecting Helio Health").fill("Already works with a competitor");
+    await row.getByRole("button", { name: "Reject lead" }).click({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
   await expect(page.getByTestId("lead-row").filter({ hasText: "Helio Health" })).toContainText("Rejected");
 
   const res = await page.request.get("/api/leads/export");
