@@ -2,7 +2,13 @@ import { eq } from "drizzle-orm";
 import { requireUser } from "@/auth";
 import { googleConnections } from "@/db/schema";
 import { Button, Card, PageHeader, inputClass } from "@/components/ui";
-import { deleteAllDataAction, disconnectGoogleAction, saveTimeZoneAction } from "./actions";
+import {
+  deleteAllDataAction,
+  disconnectGoogleAction,
+  saveEnrichmentAction,
+  saveLeadTargetAction,
+  saveTimeZoneAction,
+} from "./actions";
 
 export default async function SettingsPage() {
   const { db, user } = await requireUser();
@@ -22,6 +28,32 @@ export default async function SettingsPage() {
                 <option key={z}>{z}</option>
               ))}
             </select>
+            <Button type="submit" variant="secondary">Save</Button>
+          </form>
+        </Card>
+
+        <Card title="Leads per run" description="Each research run finds this many leads, from 5 to 25.">
+          <form action={saveLeadTargetAction} className="flex gap-3">
+            <input name="leadTarget" type="number" min={5} max={25} defaultValue={user.leadTarget} className={`${inputClass} max-w-28`} aria-label="Leads per run" />
+            <Button type="submit" variant="secondary">Save</Button>
+          </form>
+        </Card>
+
+        <Card
+          title="Email lookup"
+          description={
+            user.enrichmentProvider
+              ? `Using your ${user.enrichmentProvider === "apollo" ? "Apollo" : "Hunter"} key. Each email found uses your credits.`
+              : "Add your own Apollo or Hunter API key to look up work emails. Without one, only emails printed on public pages are used. Addresses are never guessed."
+          }
+        >
+          <form action={saveEnrichmentAction} className="flex flex-wrap gap-3">
+            <select name="provider" defaultValue={user.enrichmentProvider ?? "none"} className={`${inputClass} max-w-40`} aria-label="Email lookup provider">
+              <option value="none">None</option>
+              <option value="apollo">Apollo</option>
+              <option value="hunter">Hunter</option>
+            </select>
+            <input name="apiKey" type="password" autoComplete="off" placeholder={user.enrichmentKeyEnc ? "Key saved. Paste to replace." : "API key"} className={`${inputClass} max-w-xs`} aria-label="Email lookup API key" />
             <Button type="submit" variant="secondary">Save</Button>
           </form>
         </Card>

@@ -5,17 +5,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { users } from "@/db/schema";
-import { getGoogle } from "@/lib/google";
-import { runAfterResponse } from "@/lib/jobs";
-import { discoverClients } from "@/lib/services/discovery";
+import { enqueue } from "@/lib/jobs";
 import { draftIcp, saveIcp, setClientKept } from "@/lib/services/icp";
 import type { GapQuestion, IcpSections } from "@/lib/types";
 
 export async function startDiscoveryAction() {
   const { db, user } = await requireUser();
   await db.update(users).set({ discoveryStatus: "running", discoveryError: null }).where(eq(users.id, user.id));
-  const google = await getGoogle();
-  runAfterResponse("discovery", () => discoverClients(db, user.id, google));
+  await enqueue("discovery/requested", { userId: user.id });
   revalidatePath("/icp");
 }
 

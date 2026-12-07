@@ -72,3 +72,15 @@ export async function connectedUser(db: Db, email: string) {
   await saveConnection(db, user.id, tokens, email);
   return { user, google };
 }
+
+import { discoverClients } from "@/lib/services/discovery";
+import { draftIcp, saveIcp } from "@/lib/services/icp";
+
+/** A connected user with discovered clients and a saved ICP (version 1). */
+export async function userWithIcp(db: Db, email = "founder@acme.test") {
+  const { user, google } = await connectedUser(db, email);
+  await discoverClients(db, user.id, google);
+  const draft = await draftIcp(db, user.id);
+  const icp = await saveIcp(db, user.id, { sections: draft.sections, gapQuestions: [], source: "discovery" });
+  return { user, google, icp };
+}

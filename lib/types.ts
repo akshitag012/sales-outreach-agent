@@ -86,3 +86,10 @@ export const QualityResultSchema = z.object({
   attempts: z.number().int().optional(),
 });
 export type QualityResult = z.infer<typeof QualityResultSchema>;
+
+/** Computed once per research run. */
+export type RunContext = {
+  excludedDomains: string[];
+  excludedCompanies: string[];
+  rejectionReasons: string[];
+};

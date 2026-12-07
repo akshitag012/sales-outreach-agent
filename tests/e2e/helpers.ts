@@ -12,3 +12,12 @@ export async function connectGoogle(page: Page) {
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
   await expect(page).toHaveURL(/\/icp/);
 }
+
+/** Connect, discover clients, draft and save the ICP through the UI. */
+export async function setUpIcp(page: Page) {
+  await connectGoogle(page);
+  await page.getByRole("button", { name: "Find my clients" }).click();
+  await page.getByRole("button", { name: "Draft my ICP" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Save ICP" }).click({ timeout: 30_000 });
+  await expect(page.getByText("ICP saved as version 1.")).toBeVisible();
+}
