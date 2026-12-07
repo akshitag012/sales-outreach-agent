@@ -33,7 +33,12 @@ export default async function RunPage(props: PageProps<"/runs/[id]">) {
       <PageHeader
         title="Research run"
         description="Leads appear here one at a time as they are researched."
-        actions={<Link href="/leads" className="text-sm underline">All leads</Link>}
+        actions={
+          <div className="flex gap-4">
+            <Link href="/drafts" className="text-sm underline">Review drafts</Link>
+            <Link href="/leads" className="text-sm underline">All leads</Link>
+          </div>
+        }
       />
       <Card className="mb-6">
         <div className="flex flex-wrap items-center gap-4 text-sm">

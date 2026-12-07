@@ -15,9 +15,10 @@ test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) 
 
   await page.getByRole("link", { name: "All leads" }).click();
   const row = page.getByTestId("lead-row").filter({ hasText: "Helio Health" });
-  // The table can re-render while the page settles, which closes the Reject box; retry from a fresh load.
+  // Drafts are written in the background after the run; let them land so the table stops changing.
   await expect(async () => {
     await page.reload();
+    await expect(row).toContainText("Drafted", { timeout: 1_000 });
     await row.getByText("Reject", { exact: true }).click();
     await row.getByLabel("Reason for rejecting Helio Health").fill("Already works with a competitor");
     await row.getByRole("button", { name: "Reject lead" }).click({ timeout: 5_000 });

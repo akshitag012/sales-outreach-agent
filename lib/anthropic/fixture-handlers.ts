@@ -3,6 +3,8 @@ import { readInput } from "./index";
 import { registerDefaultHandler } from "./fixture";
 import type { ClientDiscoveryVars } from "@/prompts/client-discovery";
 import type { IcpDraftVars } from "@/prompts/icp-draft";
+import type { DraftWriterVars } from "@/prompts/draft-writer";
+import type { QualityCheckVars } from "@/prompts/quality-check";
 
 const has = (s: string, words: string[]) => words.some((w) => s.toLowerCase().includes(w));
 const titleCase = (domain: string) =>
@@ -184,3 +186,39 @@ export function fixtureSearchResults(p: PoolEntry) {
     ...(p.linkedin ? [{ url: `https://www.linkedin.com/in/${slug}`, title: `${p.person} | LinkedIn` }] : []),
   ];
 }
+
+/* ---------- Draft writer and quality check ---------- */
+
+registerDefaultHandler("draft_writer", (req) => {
+  const v = readInput<DraftWriterVars>(req.user);
+  const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
+  const me = (v.sender.name ?? v.sender.email.split("@")[0] ?? "").split(" ")[0];
+  const notes = v.feedbackNotes.join(" ").toLowerCase();
+  const shorter = notes.includes("shorter");
+  const noGreeting = notes.includes("greeting");
+  const prior = v.priorContact[0];
+  const offer = v.whatWeSell[0]?.toLowerCase() ?? "teams like yours";
+  const ask = "Would a 20 minute call next week be useful?";
+  if (v.channel === "linkedin") {
+    const body = `${noGreeting ? "" : `Hi ${first}, `}saw that ${v.lead.reason} ${ask} ${me}`.trim();
+    return { json: { subject: null, body } };
+  }
+  const lines = [
+    `Saw that ${v.lead.reason}`,
+    prior ? `It has been a while since we last spoke (${prior.subject}, ${prior.date.slice(0, 7)}).` : "",
+    v.personaCaresAbout ? `Teams at that stage often worry about ${v.personaCaresAbout.toLowerCase()}.` : "",
+    shorter ? "" : `We work with ${offer}, and ${v.voice?.mode === "hook" ? v.voice.hookText : "we keep it simple for your side"}.`,
+    ask,
+  ].filter(Boolean);
+  const body = `${noGreeting ? "" : `Hi ${first},\n\n`}${lines.join(" ")}\n\n${me}`;
+  return { json: { subject: `${v.lead.company} and a quick idea`, body } };
+});
+
+registerDefaultHandler("quality_check", (req) => {
+  const v = readInput<QualityCheckVars>(req.user);
+  const reasons: string[] = [];
+  if (!v.body.includes(v.lead.company)) reasons.push("Does not mention the lead's company.");
+  if (/guarantee/i.test(v.body)) reasons.push("Claims a guarantee that is not in the evidence.");
+  if ((v.body.match(/\?/g) ?? []).length > 1) reasons.push("Makes more than one ask.");
+  return { json: { pass: reasons.length === 0, reasons } };
+});

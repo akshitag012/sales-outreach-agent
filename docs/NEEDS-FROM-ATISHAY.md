@@ -27,6 +27,10 @@ More rows are added below as later milestones need them.
 2. Sign in with the test Gmail account, connect Google, and save an ICP.
 3. Run `pnpm tsx --env-file=.env.local scripts/acceptance-m4.ts <that email>`. It does one full run and one run capped at USD 0.05 and prints PASS or FAIL for each check. Note that it uses 2 of the 3 runs allowed per day.
 
+## How to run the M5 live acceptance
+
+After the M4 run, run `pnpm tsx --env-file=.env.local scripts/acceptance-m5.ts <that email>`. It drafts 10 leads, approves one email (this creates one draft in the test Gmail account, which you can delete), and checks that a feedback note changes the next draft. It never sends.
+
 ## Decisions to confirm
 
 1. **Embedded Postgres for tests (PGlite, dev dependency only).** CLAUDE.md asks before adding dependencies outside the stack. This Mac has no running Docker or local Postgres, so tests and the Playwright flow run against `@electric-sql/pglite`, which is real Postgres compiled to WebAssembly, in memory. Production still uses Neon through `postgres` (postgres-js) and Drizzle. If you'd rather not have it, the alternative is a Neon branch per CI run, which needs a Neon API key in CI.
