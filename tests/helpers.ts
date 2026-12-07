@@ -60,3 +60,15 @@ export async function seedUserGraph(db: Db, userId: string) {
   await db.insert(s.events).values({ userId, type: "test" });
   return { client: client!, icp: icp!, run: run!, lead: lead!, message: msg! };
 }
+
+import { fixtureGoogle } from "@/lib/google/fixture";
+import { saveConnection } from "@/lib/google/tokens";
+
+/** Creates a user with a fixture Google connection. The email picks the fixture mailbox. */
+export async function connectedUser(db: Db, email: string) {
+  const user = await createUser(db, email);
+  const google = fixtureGoogle();
+  const tokens = await google.exchangeCode(`fixture-code:${email}`, "http://localhost/cb");
+  await saveConnection(db, user.id, tokens, email);
+  return { user, google };
+}

@@ -3,6 +3,8 @@ import { requireUser, signOut } from "@/auth";
 
 const nav = [
   { href: "/dashboard", label: "Home" },
+  { href: "/connect", label: "Connect" },
+  { href: "/icp", label: "ICP" },
   { href: "/settings", label: "Settings" },
 ];
 

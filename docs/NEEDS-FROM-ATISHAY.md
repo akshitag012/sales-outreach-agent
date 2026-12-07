@@ -13,6 +13,9 @@ Put each value in `.env.local` (see `.env.example`). Never commit them.
 | Sign in and Gmail access | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google Cloud console: create a project, enable the Gmail API and Google Calendar API, configure the OAuth consent screen (External, Testing), add the 5 design partners and the test Gmail account as test users, create a Web application OAuth client with redirect URIs `http://localhost:3000/api/auth/callback/google` and `http://localhost:3000/api/google/callback` (plus the Vercel URL equivalents) |
 | Token encryption | `ENCRYPTION_KEY` | `openssl rand -base64 32` |
 
+| Live client discovery, drafting and research (M2 onwards) | `ANTHROPIC_API_KEY` | console.anthropic.com, or run `ant auth login` on the Mac |
+| Recording real Gmail fixtures and the M5 acceptance run | A test Gmail account | A Google account added as a test user on the OAuth consent screen, with some client and outreach mail in it |
+
 More rows are added below as later milestones need them.
 
 ## Decisions to confirm

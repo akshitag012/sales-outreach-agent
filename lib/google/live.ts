@@ -1,6 +1,151 @@
-import type { GoogleApi } from "./types";
+import type {
+  CalendarEvent,
+  DraftRef,
+  GoogleApi,
+  MessageFull,
+  MessageMeta,
+  TokenSet,
+} from "./types";
+import { CONNECT_SCOPES } from "./types";
+
+const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary";
+
+export class GoogleApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function gfetch<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, {
+    ...init,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
+  });
+  if (!res.ok) {
+    // Never include the token in errors.
+    throw new GoogleApiError(`Google API ${new URL(url).pathname} failed with HTTP ${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+function tokenSet(json: {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+  scope: string;
+}): TokenSet {
+  return {
+    accessToken: json.access_token,
+    refreshToken: json.refresh_token,
+    expiresAt: new Date(Date.now() + json.expires_in * 1000),
+    scope: json.scope,
+  };
+}
+
+async function tokenRequest(params: Record<string, string>) {
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.AUTH_GOOGLE_ID ?? "",
+      client_secret: process.env.AUTH_GOOGLE_SECRET ?? "",
+      ...params,
+    }),
+  });
+  if (!res.ok) throw new GoogleApiError(`Google token request failed with HTTP ${res.status}`, res.status);
+  return tokenSet(await res.json());
+}
+
+type GmailHeader = { name: string; value: string };
+type GmailPart = {
+  mimeType?: string;
+  body?: { data?: string };
+  parts?: GmailPart[];
+  headers?: GmailHeader[];
+};
+type GmailMessage = {
+  id: string;
+  threadId: string;
+  labelIds?: string[];
+  snippet?: string;
+  internalDate?: string;
+  payload?: GmailPart;
+};
+
+const splitAddresses = (v: string) =>
+  v
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+function toMeta(m: GmailMessage): MessageMeta {
+  const h = (name: string) =>
+    m.payload?.headers?.find((x) => x.name.toLowerCase() === name.toLowerCase())?.value ?? "";
+  return {
+    id: m.id,
+    threadId: m.threadId,
+    from: h("From"),
+    to: splitAddresses(h("To")),
+    cc: splitAddresses(h("Cc")),
+    subject: h("Subject"),
+    date: new Date(Number(m.internalDate ?? Date.now())).toISOString(),
+    snippet: m.snippet ?? "",
+    labelIds: m.labelIds ?? [],
+    rfcMessageId: h("Message-ID") || undefined,
+  };
+}
+
+function plainBody(part: GmailPart | undefined): string {
+  if (!part) return "";
+  if (part.mimeType === "text/plain" && part.body?.data) {
+    return Buffer.from(part.body.data, "base64url").toString("utf8");
+  }
+  for (const p of part.parts ?? []) {
+    const t = plainBody(p);
+    if (t) return t;
+  }
+  return "";
+}
+
+const META = "format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID";
+
+function encodeHeader(v: string) {
+  return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=`;
+}
 
 export const liveGoogle: GoogleApi = {
+  authUrl({ state, redirectUri, loginHint }) {
+    const p = new URLSearchParams({
+      client_id: process.env.AUTH_GOOGLE_ID ?? "",
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: CONNECT_SCOPES.join(" "),
+      access_type: "offline",
+      prompt: "consent",
+      include_granted_scopes: "true",
+      state,
+    });
+    if (loginHint) p.set("login_hint", loginHint);
+    return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
+  },
+
+  exchangeCode(code, redirectUri) {
+    return tokenRequest({ code, redirect_uri: redirectUri, grant_type: "authorization_code" });
+  },
+
+  refreshAccessToken(refreshToken) {
+    return tokenRequest({ refresh_token: refreshToken, grant_type: "refresh_token" });
+  },
+
+  async getUserEmail(accessToken) {
+    const info = await gfetch<{ email: string }>(accessToken, "https://openidconnect.googleapis.com/v1/userinfo");
+    return info.email;
+  },
+
   async revokeToken(token) {
     const res = await fetch("https://oauth2.googleapis.com/revoke", {
       method: "POST",
@@ -9,7 +154,108 @@ export const liveGoogle: GoogleApi = {
     });
     // 400 means the token is already invalid or revoked, which is the outcome we want.
     if (!res.ok && res.status !== 400) {
-      throw new Error(`Google token revoke failed with HTTP ${res.status}`);
+      throw new GoogleApiError(`Google token revoke failed with HTTP ${res.status}`, res.status);
+    }
+  },
+
+  async searchMessages(accessToken, query, max = 100) {
+    const ids: { id: string }[] = [];
+    let pageToken: string | undefined;
+    do {
+      const p = new URLSearchParams({ q: query, maxResults: String(Math.min(100, max - ids.length)) });
+      if (pageToken) p.set("pageToken", pageToken);
+      const page = await gfetch<{ messages?: { id: string }[]; nextPageToken?: string }>(
+        accessToken,
+        `${GMAIL}/messages?${p}`,
+      );
+      ids.push(...(page.messages ?? []));
+      pageToken = page.nextPageToken;
+    } while (pageToken && ids.length < max);
+    const out: MessageMeta[] = [];
+    // Small batches keep within Gmail's per-user rate limits.
+    for (let i = 0; i < ids.length; i += 10) {
+      const batch = await Promise.all(
+        ids.slice(i, i + 10).map((m) => gfetch<GmailMessage>(accessToken, `${GMAIL}/messages/${m.id}?${META}`)),
+      );
+      out.push(...batch.map(toMeta));
+    }
+    return out;
+  },
+
+  async getMessage(accessToken, id): Promise<MessageFull> {
+    const m = await gfetch<GmailMessage>(accessToken, `${GMAIL}/messages/${id}?format=full`);
+    return { ...toMeta(m), body: plainBody(m.payload) };
+  },
+
+  async getThread(accessToken, threadId) {
+    const t = await gfetch<{ messages?: GmailMessage[] }>(accessToken, `${GMAIL}/threads/${threadId}?${META}`);
+    return (t.messages ?? []).map(toMeta);
+  },
+
+  async listEvents(accessToken, { timeMin, timeMax }) {
+    const out: CalendarEvent[] = [];
+    let pageToken: string | undefined;
+    do {
+      const p = new URLSearchParams({
+        timeMin: timeMin.toISOString(),
+        timeMax: timeMax.toISOString(),
+        singleEvents: "true",
+        maxResults: "250",
+      });
+      if (pageToken) p.set("pageToken", pageToken);
+      const page = await gfetch<{
+        items?: {
+          id: string;
+          summary?: string;
+          htmlLink?: string;
+          start?: { dateTime?: string; date?: string };
+          attendees?: { email: string }[];
+          organizer?: { email?: string };
+        }[];
+        nextPageToken?: string;
+      }>(accessToken, `${CAL}/events?${p}`);
+      for (const e of page.items ?? []) {
+        out.push({
+          id: e.id,
+          summary: e.summary ?? "",
+          htmlLink: e.htmlLink,
+          start: new Date(e.start?.dateTime ?? e.start?.date ?? 0).toISOString(),
+          attendees: (e.attendees ?? []).map((a) => a.email),
+          organizer: e.organizer?.email,
+        });
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken && out.length < 2500);
+    return out;
+  },
+
+  async createDraft(accessToken, d) {
+    const headers = [
+      `To: ${d.to}`,
+      `Subject: ${encodeHeader(d.subject)}`,
+      "Content-Type: text/plain; charset=UTF-8",
+      "MIME-Version: 1.0",
+    ];
+    if (d.inReplyTo) headers.push(`In-Reply-To: ${d.inReplyTo}`, `References: ${d.inReplyTo}`);
+    const raw = Buffer.from(`${headers.join("\r\n")}\r\n\r\n${d.body}`, "utf8").toString("base64url");
+    const res = await gfetch<{ id: string; message: { id: string; threadId: string } }>(
+      accessToken,
+      `${GMAIL}/drafts`,
+      { method: "POST", body: JSON.stringify({ message: { raw, threadId: d.threadId } }) },
+    );
+    return { draftId: res.id, messageId: res.message.id, threadId: res.message.threadId };
+  },
+
+  async getDraft(accessToken, draftId): Promise<DraftRef | null> {
+    try {
+      const res = await gfetch<{ id: string; message: { id: string; threadId: string } }>(
+        accessToken,
+        `${GMAIL}/drafts/${draftId}?format=minimal`,
+      );
+      return { draftId: res.id, messageId: res.message.id, threadId: res.message.threadId };
+    } catch (e) {
+      if (e instanceof GoogleApiError && e.status === 404) return null;
+      throw e;
     }
   },
 };

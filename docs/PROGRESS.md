@@ -25,3 +25,25 @@ Tests: 13 Vitest tests and 1 Playwright flow pass.
 
 Open issues:
 - Live Google sign in is untested until the OAuth client exists (see NEEDS-FROM-ATISHAY.md).
+
+## M2 Connect and ICP (branch `m2-connect-icp`, stacked on M1)
+
+Covers A2, I1 to I6.
+
+Built:
+- Connect screen stating what is read, stored and never done, then a second Google OAuth step for `gmail.readonly`, `gmail.compose` and `calendar.readonly` (A2). Tokens are stored encrypted and refreshed automatically (`lib/google/tokens.ts`).
+- `lib/google` live client (Gmail search, message, thread, Calendar events, drafts.create, drafts.get; no send method) and a fixture client with three mailboxes picked by email prefix: default (8 clients, noise, 12 replied outreach emails), `few` (3 clients, 3 outreach emails), `empty`.
+- `lib/anthropic`: the only module that calls the Anthropic SDK. Each step renders a versioned prompt from `/prompts`, validates JSON with Zod, retries once on invalid output, and writes `llm_calls` with tokens, cost and prompt version. Sonnet calls use the server side refusal fallback. A fixture transport stands in for the model in tests.
+- Client discovery (I1): Gmail search for commercial terms over 12 months plus Calendar events, grouped by external domain (own domain, free mail and notification senders excluded), classified by Sonnet. Only evidence IDs the app actually read are accepted. Stores company, evidence type, message or event ID and a link; no bodies. Runs after the response and the page polls.
+- Client review (I2), ICP draft with six sections and evidence or Guess on every line (I3, I4), up to 5 gap questions with redraft from answers, questionnaire when fewer than 5 clients are found (I5), and versioned saves with `icp_saved` recording edited line count (I6).
+- Home page setup checklist.
+
+Tests: 22 Vitest tests and 3 Playwright flows pass.
+- Fixture inbox with 8 client threads: discovery lists 8 (at least 6 required), excludes the supplier and the personal address.
+- Draft and saved ICP have evidence or Guess on every line; unknown client references become Guess; answers become cited evidence; saves create versions 1 and 2 with one current.
+- Empty inbox: no clients, drafting is refused, the questionnaire appears (Playwright).
+- LLM step retries once on invalid JSON and fails after a second invalid reply; both calls are logged.
+
+Open issues:
+- Fixtures are hand written in the Gmail and Calendar API shapes, not recorded from a live account. Recording needs the OAuth client and a test Gmail account (see NEEDS-FROM-ATISHAY.md).
+- Discovery runs with `after()` inside the request. It moves to Inngest with the other jobs in M4.
