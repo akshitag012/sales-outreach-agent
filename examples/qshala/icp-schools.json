@@ -1,0 +1,22 @@
+{
+  "whoWeSellTo": [
+    { "text": "Private K-12 schools that run co-curricular programmes", "evidence": { "type": "guess" } }
+  ],
+  "moreLikeThis": [],
+  "whyNowSignals": [
+    { "text": "Peak prospecting is October to March; the aim is to close by January", "evidence": { "type": "answer", "label": "Workshop prompt" } },
+    { "text": "Annual calendar planning for the next academic year", "evidence": { "type": "guess" } }
+  ],
+  "whoToContact": [
+    { "text": "Principal", "title": "Principal", "subPersona": "School head", "caresAbout": "Student outcomes and the school's reputation", "evidence": { "type": "guess" } },
+    { "text": "Activities Coordinator", "title": "Activities Coordinator", "subPersona": "Programme owner", "caresAbout": "Easy to run events that students enjoy", "evidence": { "type": "guess" } }
+  ],
+  "exclusions": [
+    { "text": "Schools already running quiz programmes", "evidence": { "type": "answer", "label": "Workshop prompt" } },
+    { "text": "Schools with no reply after several follow ups", "evidence": { "type": "answer", "label": "Workshop prompt" } }
+  ],
+  "fitScoreRule": [
+    { "text": "5: private school with 1,000+ students, active co-curricular calendar, in season (Oct to Mar)", "evidence": { "type": "guess" } },
+    { "text": "1: already runs a quiz programme", "evidence": { "type": "guess" } }
+  ]
+}

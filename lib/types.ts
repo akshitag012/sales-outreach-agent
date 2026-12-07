@@ -1,0 +1,88 @@
+import { z } from "zod";
+
+/**
+ * I4: every ICP line carries an evidence reference or the label Guess.
+ * - client: a row in `clients` (ref is the client id)
+ * - answer: the user's answer to a gap question or questionnaire (ref is the question id)
+ * - guess: inferred, no evidence
+ */
+export const EvidenceRefSchema = z.object({
+  type: z.enum(["client", "answer", "guess"]),
+  ref: z.string().optional(),
+  label: z.string().optional(),
+});
+export type EvidenceRef = z.infer<typeof EvidenceRefSchema>;
+
+export const IcpLineSchema = z.object({
+  text: z.string().min(1),
+  evidence: EvidenceRefSchema,
+});
+export type IcpLine = z.infer<typeof IcpLineSchema>;
+
+export const ContactLineSchema = IcpLineSchema.extend({
+  /** Job title, for example "Head of HR". */
+  title: z.string().min(1),
+  subPersona: z.string().min(1),
+  caresAbout: z.string().min(1),
+});
+export type ContactLine = z.infer<typeof ContactLineSchema>;
+
+export const MoreLikeThisSchema = IcpLineSchema.extend({
+  domain: z.string().optional(),
+});
+
+/** I3: the six ICP sections. */
+export const IcpSectionsSchema = z.object({
+  whoWeSellTo: z.array(IcpLineSchema),
+  moreLikeThis: z.array(MoreLikeThisSchema).max(50),
+  whyNowSignals: z.array(IcpLineSchema),
+  whoToContact: z.array(ContactLineSchema),
+  exclusions: z.array(IcpLineSchema),
+  fitScoreRule: z.array(IcpLineSchema),
+});
+export type IcpSections = z.infer<typeof IcpSectionsSchema>;
+
+export const ICP_SECTION_LABELS: Record<keyof IcpSections, string> = {
+  whoWeSellTo: "Who we sell to",
+  moreLikeThis: "More like this",
+  whyNowSignals: "Why now signals",
+  whoToContact: "Who to contact",
+  exclusions: "Exclusions",
+  fitScoreRule: "Fit score rule (1 to 5)",
+};
+
+export const GapQuestionSchema = z.object({
+  id: z.string(),
+  section: z.string().optional(),
+  question: z.string(),
+  answer: z.string().optional(),
+});
+export type GapQuestion = z.infer<typeof GapQuestionSchema>;
+
+/** V3: structured voice notes. */
+export const VoiceNotesSchema = z.object({
+  opening: z.string(),
+  length: z.string(),
+  tone: z.string(),
+  ask: z.string(),
+  avoid: z.array(z.string()),
+});
+export type VoiceNotes = z.infer<typeof VoiceNotesSchema>;
+
+export const VoiceExampleSchema = z.object({
+  subject: z.string().optional(),
+  body: z.string(),
+  to: z.string().optional(),
+  sentAt: z.string().optional(),
+  gmailMessageId: z.string().optional(),
+  source: z.enum(["gmail", "pasted"]),
+});
+export type VoiceExample = z.infer<typeof VoiceExampleSchema>;
+
+/** D3: result of the quality check. */
+export const QualityResultSchema = z.object({
+  pass: z.boolean(),
+  reasons: z.array(z.string()),
+  attempts: z.number().int().optional(),
+});
+export type QualityResult = z.infer<typeof QualityResultSchema>;

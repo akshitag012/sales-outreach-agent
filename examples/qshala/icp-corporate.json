@@ -1,0 +1,23 @@
+{
+  "whoWeSellTo": [
+    { "text": "Mid-size and large companies in India that run employee engagement or learning programmes", "evidence": { "type": "guess" } },
+    { "text": "HR, L&D and internal communications teams with an annual engagement budget", "evidence": { "type": "guess" } }
+  ],
+  "moreLikeThis": [],
+  "whyNowSignals": [
+    { "text": "A recent funding round or fast hiring, which brings new joiners to engage", "evidence": { "type": "answer", "label": "Workshop prompt" } },
+    { "text": "An upcoming Founders Day, annual day or offsite", "evidence": { "type": "answer", "label": "Workshop prompt" } }
+  ],
+  "whoToContact": [
+    { "text": "Head of HR", "title": "Head of HR", "subPersona": "People leader", "caresAbout": "Engagement scores and retention of new joiners", "evidence": { "type": "guess" } },
+    { "text": "L&D Manager", "title": "L&D Manager", "subPersona": "Learning owner", "caresAbout": "Participation and measurable learning outcomes", "evidence": { "type": "guess" } }
+  ],
+  "exclusions": [
+    { "text": "Company types that enquired and never bought", "evidence": { "type": "answer", "label": "Workshop prompt" } }
+  ],
+  "fitScoreRule": [
+    { "text": "5: 500+ employees, a why now signal in the last 90 days, and a named HR or L&D contact", "evidence": { "type": "guess" } },
+    { "text": "3: right size and sector but no recent signal", "evidence": { "type": "guess" } },
+    { "text": "1: under 100 employees or in an excluded category", "evidence": { "type": "guess" } }
+  ]
+}

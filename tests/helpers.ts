@@ -1,0 +1,62 @@
+import { createPgliteDb, type Db } from "@/db";
+import * as s from "@/db/schema";
+import { encrypt } from "@/lib/crypto";
+
+export async function testDb(): Promise<Db> {
+  return createPgliteDb();
+}
+
+export async function createUser(db: Db, email: string) {
+  const [u] = await db.insert(s.users).values({ email }).returning();
+  return u!;
+}
+
+/** Inserts at least one row in every user-owned table for this user. */
+export async function seedUserGraph(db: Db, userId: string) {
+  await db.insert(s.googleConnections).values({
+    userId,
+    scopes: "gmail.readonly",
+    accessTokenEnc: encrypt(`access-${userId}`),
+    refreshTokenEnc: encrypt(`refresh-${userId}`),
+  });
+  const [client] = await db
+    .insert(s.clients)
+    .values({ userId, company: "Acme", evidenceType: "invoice", evidenceRef: "msg-1" })
+    .returning();
+  const [icp] = await db
+    .insert(s.icpVersions)
+    .values({
+      userId,
+      version: 1,
+      isCurrent: true,
+      source: "discovery",
+      sections: {
+        whoWeSellTo: [{ text: "Mid-size firms", evidence: { type: "client", ref: client!.id } }],
+        moreLikeThis: [],
+        whyNowSignals: [],
+        whoToContact: [],
+        exclusions: [],
+        fitScoreRule: [],
+      },
+    })
+    .returning();
+  await db.insert(s.voiceProfiles).values({ userId, mode: "hook", hookText: "A quiz" });
+  await db.insert(s.sequenceSteps).values({ userId, stepNumber: 1, purpose: "Social proof", delayDays: 3 });
+  const [run] = await db
+    .insert(s.researchRuns)
+    .values({ userId, icpVersionId: icp!.id })
+    .returning();
+  const [lead] = await db
+    .insert(s.leads)
+    .values({ userId, runId: run!.id, company: `Lead co ${userId.slice(0, 4)}` })
+    .returning();
+  await db.insert(s.evidence).values({ userId, leadId: lead!.id, url: "https://example.com", kind: "reason" });
+  const [msg] = await db
+    .insert(s.messages)
+    .values({ userId, leadId: lead!.id, channel: "email", generatedText: "Hi" })
+    .returning();
+  await db.insert(s.feedbackNotes).values({ userId, messageId: msg!.id, text: "Shorter" });
+  await db.insert(s.llmCalls).values({ userId, runId: run!.id, step: "research", model: "m", promptVersion: "v1" });
+  await db.insert(s.events).values({ userId, type: "test" });
+  return { client: client!, icp: icp!, run: run!, lead: lead!, message: msg! };
+}
