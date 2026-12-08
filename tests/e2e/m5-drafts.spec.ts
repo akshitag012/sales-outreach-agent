@@ -24,7 +24,10 @@ test("M5: drafts appear after a run; approve, edit, feedback, reject, LinkedIn c
   // Copperleaf has an email and a LinkedIn profile, so its card holds both drafts.
   const copper = cards.filter({ hasText: "Copperleaf Bank" });
   await expect(copper.getByTestId("draft-email")).toBeVisible();
+  await expect(copper.getByTestId("draft-linkedin")).toBeHidden(); // in the LinkedIn tab
+  await copper.getByRole("tab", { name: "LinkedIn" }).click();
   await expect(copper.getByTestId("draft-linkedin")).toBeVisible();
+  await copper.getByRole("tab", { name: "Email" }).click();
   await expect(copper.getByTestId("linkedin-profile")).toHaveAttribute("href", /linkedin\.com\/in\//);
   await expect(copper.getByText("Approve either or both")).toBeVisible();
 

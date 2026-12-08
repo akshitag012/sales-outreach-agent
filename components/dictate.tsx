@@ -42,7 +42,10 @@ export function appendToField(el: HTMLInputElement | HTMLTextAreaElement, text: 
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function Dictate({ children, className = "" }: { children: ReactNode; className?: string }) {
+/** Indian English by default; pass `lang` (a BCP 47 tag such as "hi-IN" or "en-US") to change it. */
+export const DEFAULT_DICTATION_LANG = "en-IN";
+
+export function Dictate({ children, className = "", lang = DEFAULT_DICTATION_LANG }: { children: ReactNode; className?: string; lang?: string }) {
   const wrap = useRef<HTMLDivElement>(null);
   const rec = useRef<Recognition | null>(null);
   const [supported, setSupported] = useState(false);
@@ -69,7 +72,7 @@ export function Dictate({ children, className = "" }: { children: ReactNode; cla
     const el = field();
     if (!Ctor || !el) return;
     const r = new Ctor();
-    r.lang = navigator.language || "en-US";
+    r.lang = lang;
     r.continuous = true;
     r.interimResults = true;
     r.onresult = (e) => {

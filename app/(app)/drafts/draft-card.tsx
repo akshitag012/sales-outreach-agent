@@ -34,6 +34,7 @@ export type LeadDraftsProps = {
 /** One card per lead: its profile, then an editor for each channel's draft (email, LinkedIn, or both). */
 export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
   const both = drafts.length > 1;
+  const [tab, setTab] = useState<"email" | "linkedin">(drafts[0]!.channel);
   return (
     <article className="rounded-lg border border-zinc-200 bg-white p-5" data-testid="draft-card" data-company={lead.company}>
       <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
@@ -71,16 +72,35 @@ export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
       </header>
 
       {both && (
-        <p className="mb-3 text-xs text-zinc-500">
-          This lead has an email and a LinkedIn profile. Approve either or both, and skip the one you don&apos;t want.
-        </p>
+        <>
+          <p className="mb-3 text-xs text-zinc-500">
+            This lead has an email and a LinkedIn profile. Approve either or both, and skip the one you don&apos;t want.
+          </p>
+          <div role="tablist" aria-label={`Drafts for ${lead.company}`} className="mb-3 flex gap-1 border-b border-zinc-200">
+            {drafts.map((d) => (
+              <button
+                key={d.channel}
+                type="button"
+                role="tab"
+                aria-selected={tab === d.channel}
+                onClick={() => setTab(d.channel)}
+                className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${
+                  tab === d.channel ? "border-zinc-900 font-medium text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-900"
+                }`}
+              >
+                {d.channel === "email" ? "Email" : "LinkedIn"}
+              </button>
+            ))}
+          </div>
+        </>
       )}
 
-      <div className={both ? "grid gap-4 lg:grid-cols-2" : ""}>
-        {drafts.map((d) => (
-          <ChannelEditor key={d.messageId} d={d} company={lead.company} canSkip={both || done.length > 0} />
-        ))}
-      </div>
+      {drafts.map((d) => (
+        // Inactive tabs stay mounted (hidden) so unsaved edits survive switching.
+        <div key={d.messageId} hidden={both && tab !== d.channel} role={both ? "tabpanel" : undefined}>
+          <ChannelEditor d={d} company={lead.company} canSkip={both || done.length > 0} />
+        </div>
+      ))}
 
       <details className="mt-4 border-t border-zinc-100 pt-3 text-sm">
         <summary className="cursor-pointer text-zinc-600 underline">Reject lead</summary>

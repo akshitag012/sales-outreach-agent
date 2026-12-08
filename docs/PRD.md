@@ -97,7 +97,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 
 ### Drafting and approval
 
-- D1. A lead with an email gets an email draft: subject plus body, under 120 words, one ask. A lead with only a LinkedIn URL gets a LinkedIn message under 300 characters.
+- D1. A lead with a found email gets an email draft (subject plus body, under 120 words, one ask) and, if it also has a LinkedIn URL, a LinkedIn message under 300 characters. A lead with only a LinkedIn URL gets only the LinkedIn message. The draft card shows the LinkedIn profile link and each message in its own tab, with separate Approve buttons: approving the email creates a Gmail draft, approving the LinkedIn message adds it to Copy and open (T6) with Mark as sent. The user can approve either or both and skip the other. Follow ups (T2) go out on each channel that was sent; a reply on either channel stops both.
 - D2. The draft opens with the reason for choosing the lead, is shaped by the sub persona, and mentions earlier contact if Gmail or Calendar shows any with that company.
 - D3. A quality check confirms that the draft is personalised, makes a single ask and contains no claim missing from the lead's evidence. A failing draft is regenerated once, then flagged.
 - D4. The approval queue supports approve, edit then approve, reject, and a feedback note.
@@ -263,6 +263,8 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 7 Dec 2026. Email lookup: bring your own Apollo or Hunter key (R8). Cheaper providers such as Icypeas or Prospeo can be added later through the same interface.
 - 7 Dec 2026. LinkedIn: no browser automation in the app, including typing unsent drafts, because LinkedIn's User Agreement bans automated messaging and scraping and users would risk their accounts. Version 1 uses Copy and open (T6). An optional personal helper that types drafts in the user's own browser while they watch is a later idea, outside version 1.
 - 7 Dec 2026. Build moves to Claude Code in the terminal on Atishay's Mac. Repo: https://github.com/akshitag012/sales-outreach-agent. See `CLAUDE.md` in this folder.
+- 8 Dec 2026. Two channels: a lead with an email gets both an email and a LinkedIn draft (D1), and the user approves either or both. Follow ups are tracked per channel. Requested by Atishay after M6.
+- 8 Dec 2026. Dictation: a microphone button on free-text boxes uses the browser's built-in Web Speech API (no new service or dependency), default language en-IN, hidden where the browser has no support (Firefox). Chrome sends audio to Google's speech service and Safari to Apple's; the app never receives audio.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
 
 ## Open questions
