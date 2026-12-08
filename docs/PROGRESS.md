@@ -175,3 +175,21 @@ Tests: 66 Vitest tests and 10 Playwright flows. New: a lead with both channels g
 
 Open issues:
 - Dictation needs microphone permission and an internet connection in Chrome. It is not covered by automated tests (browsers in tests have no microphone).
+
+## ICP page redesign (branch `icp-redesign`, stacked on `both-channels-dictation`)
+
+Covers I7 (new), keeps I3 to I6.
+
+Built:
+- The ICP reads as one page: the six sections top to bottom, evidence or Guess on every line, clients in More like this as chips.
+- Sample companies: "Show 5 sample companies" asks the model (new `icp_samples` prompt) for 5 companies the ICP would pick, spread across its sectors and signals with at least one borderline case, never an existing client or an earlier sample. Each has a one line reason naming the ICP lines it matches. Thumbs up or down, with an optional reason box that takes dictation.
+- "What should change?": one box (with the microphone) for free text. "Redraft ICP" sends the ratings and the text to a new `icp_revise` prompt, which changes only what the feedback calls for.
+- The redraft is an unsaved draft. A banner gives the model's summary of the change and how many lines are new, changed or removed since the saved version; changed lines are highlighted and removed ones listed. Save makes a new version; Discard changes goes back. Several rounds of feedback before saving keep highlighting against the saved version.
+- Evidence (I4): lines from feedback cite it as "Your feedback". Evidence that points at an unknown client or answer becomes Guess.
+- "Edit lines directly" keeps the old line editor for precise edits. The questionnaire for users with fewer than 5 clients is unchanged.
+- Migration 0005 adds `samples` and `revision` to `icp_versions`.
+
+Tests: 73 Vitest tests (7 new) and 11 Playwright flows (1 new).
+
+Open issues:
+- Sample companies come from the model's own knowledge, so a name can be out of date. The page says they are examples, not leads. Running real research for 5 samples would cost about half a lead run each time.

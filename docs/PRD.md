@@ -76,6 +76,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 - I4. Every ICP line carries an evidence reference or the label Guess.
 - I5. The app asks up to 5 gap questions. If discovery finds fewer than 5 clients, the app shows a questionnaire with the same six sections.
 - I6. Saving an edited ICP creates a new version, and research runs record which version they used.
+- I7. The ICP page shows the six sections as one readable page. Two ways to correct it: (a) "Show 5 sample companies" names 5 companies the ICP would pick, each with a one line reason, and the user gives each a thumbs up or down with an optional reason (typed or dictated); (b) one "What should change?" box (typed or dictated). Either redrafts the ICP as an unsaved draft that highlights new or changed lines and lists removed ones. Lines that come from feedback carry the evidence "Your feedback"; saving creates a new version (I6). Editing lines one by one stays available as "Edit lines directly".
 
 ### Voice and follow up strategy
 
@@ -265,6 +266,7 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 7 Dec 2026. Build moves to Claude Code in the terminal on Atishay's Mac. Repo: https://github.com/akshitag012/sales-outreach-agent. See `CLAUDE.md` in this folder.
 - 8 Dec 2026. Two channels: a lead with an email gets both an email and a LinkedIn draft (D1), and the user approves either or both. Follow ups are tracked per channel. Requested by Atishay after M6.
 - 8 Dec 2026. Dictation: a microphone button on free-text boxes uses the browser's built-in Web Speech API (no new service or dependency), default language en-IN, hidden where the browser has no support (Firefox). Chrome sends audio to Google's speech service and Safari to Apple's; the app never receives audio.
+- 8 Dec 2026. ICP page: one readable summary plus sample companies with thumbs up or down and a "What should change?" box replace the six box form as the main view (I7). Sample companies are named by the model from the ICP as examples to react to, not researched leads, so they cost one model call and no search.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
 
 ## Open questions

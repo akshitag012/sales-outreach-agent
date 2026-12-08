@@ -20,7 +20,7 @@ test("M2: connect, discover clients, draft and save the ICP", async ({ page }) =
   await expect(page.getByText("Questions about the gaps")).toBeVisible({ timeout: 30_000 });
   await page.getByLabel("Which kinds of company enquired but never bought?").fill("Ad agencies");
   await page.getByRole("button", { name: "Update the draft with my answers" }).click();
-  await expect(page.getByTestId("section-exclusions").getByRole("textbox").first()).toHaveValue("Ad agencies", { timeout: 30_000 });
+  await expect(page.getByTestId("section-exclusions")).toContainText("Ad agencies", { timeout: 30_000 });
 
   // Every line shows evidence or Guess.
   const lines = page.getByTestId("icp-line");

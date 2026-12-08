@@ -36,6 +36,13 @@
       "when": 1796668686710,
       "tag": "0004_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796725334893,
+      "tag": "0005_icp_samples_revision",
+      "breakpoints": true
     }
   ]
 }

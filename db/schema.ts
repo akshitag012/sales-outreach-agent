@@ -14,6 +14,8 @@ import {
 import type {
   RunContext,
   GapQuestion,
+  IcpRevision,
+  IcpSample,
   IcpSections,
   QualityResult,
   VoiceExample,
@@ -111,6 +113,10 @@ export const icpVersions = pgTable(
     /** A draft is the unsaved output of the ICP step (version 0, at most one per user). */
     status: text("status", { enum: ["draft", "saved"] }).notNull().default("saved"),
     isCurrent: boolean("is_current").notNull().default(false),
+    /** Sample companies this version would pick, with the user's thumbs up or down. */
+    samples: jsonb("samples").$type<IcpSample[]>(),
+    /** On a draft redrafted from feedback: the version it started from and a summary of the change. */
+    revision: jsonb("revision").$type<IcpRevision>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

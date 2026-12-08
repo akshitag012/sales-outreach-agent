@@ -51,6 +51,27 @@ export const ICP_SECTION_LABELS: Record<keyof IcpSections, string> = {
   fitScoreRule: "Fit score rule (1 to 5)",
 };
 
+/** A sample company the current ICP would pick, shown so the user can say "yes, more like this" or "no". */
+export const IcpSampleSchema = z.object({
+  id: z.string(),
+  company: z.string().min(1),
+  domain: z.string().optional(),
+  /** One line: why this ICP would pick it. */
+  reason: z.string().min(1),
+  vote: z.enum(["up", "down"]).optional(),
+  /** The user's optional reason for the vote. */
+  note: z.string().optional(),
+});
+export type IcpSample = z.infer<typeof IcpSampleSchema>;
+
+/** Kept on a draft that was redrafted from feedback, so the page can show what changed. */
+export type IcpRevision = {
+  baseSections: IcpSections;
+  basedOnVersion: number;
+  summary: string;
+  request: string | null;
+};
+
 export const GapQuestionSchema = z.object({
   id: z.string(),
   section: z.string().optional(),

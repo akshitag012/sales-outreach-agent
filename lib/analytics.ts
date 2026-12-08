@@ -7,6 +7,8 @@ export type AnalyticsEvent =
   | "signed_up"
   | "google_connected"
   | "icp_saved"
+  | "icp_samples_shown"
+  | "icp_revised"
   | "voice_saved"
   | "run_completed"
   | "lead_rejected"

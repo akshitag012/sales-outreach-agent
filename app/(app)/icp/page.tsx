@@ -5,11 +5,10 @@ import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { getCurrentIcp } from "@/db/queries/scoped";
 import { isConnected } from "@/lib/google/tokens";
 import { MIN_CLIENTS_FOR_DRAFT, emptySections, getDraft, listClients, listVersions } from "@/lib/services/icp";
-import { ICP_SECTION_LABELS, type ContactLine, type IcpSections } from "@/lib/types";
 import { startDiscoveryAction, toggleClientAction } from "./actions";
 import { DraftButton } from "./draft-button";
-import { EvidenceBadge } from "./evidence-badge";
 import { IcpEditor } from "./icp-editor";
+import { IcpReview } from "./icp-review";
 
 const EVIDENCE_LABELS = {
   proposal: "Proposal",
@@ -45,7 +44,7 @@ export default async function IcpPage(props: PageProps<"/icp">) {
   const header = (
     <PageHeader
       title="Ideal customer profile"
-      description="Drafted from the clients in your Gmail and Calendar. Every line shows its evidence or is marked as a guess. Correct anything, then save."
+      description="Drafted from the clients in your Gmail and Calendar. Every line shows its evidence or is marked as a guess. Check it against sample companies or say what should change."
     />
   );
 
@@ -78,7 +77,7 @@ export default async function IcpPage(props: PageProps<"/icp">) {
     );
   }
 
-  // A saved ICP is shown read only unless the user asks to edit.
+  // A saved ICP is shown as one readable page unless the user asks to edit lines directly.
   if (current && !draft && step !== "edit" && step !== "clients") {
     return (
       <>
@@ -86,15 +85,19 @@ export default async function IcpPage(props: PageProps<"/icp">) {
         {params.saved === "1" && (
           <p className="mb-4 rounded-md bg-green-50 p-3 text-sm text-green-800">ICP saved as version {current.version}.</p>
         )}
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <Badge>Version {current.version}</Badge>
-          <span className="text-sm text-zinc-500">
-            {versions.length} saved version{versions.length === 1 ? "" : "s"}. Research runs record the version they used.
-          </span>
-          <Link href="/icp?step=edit" className="ml-auto text-sm underline">Edit ICP</Link>
-          <Link href="/icp?step=clients" className="text-sm underline">Review clients</Link>
-        </div>
-        <IcpView sections={current.sections} />
+        <p className="mb-4 text-sm text-zinc-500">
+          {versions.length} saved version{versions.length === 1 ? "" : "s"}. Research runs record the version they used.
+        </p>
+        <IcpReview
+          kind="saved"
+          version={current.version}
+          sections={current.sections}
+          gapQuestions={current.gapQuestions}
+          source={current.source}
+          samples={current.samples}
+          revision={null}
+          hasSaved
+        />
       </>
     );
   }
@@ -188,43 +191,33 @@ export default async function IcpPage(props: PageProps<"/icp">) {
     );
   }
 
+  if (step === "edit") {
+    return (
+      <>
+        {header}
+        <div className="mb-4 flex gap-3 text-sm">
+          <Badge tone="amber">Draft</Badge>
+          <Link href="/icp" className="underline">Back to the summary</Link>
+        </div>
+        <IcpEditor key={draft.id} initial={draft.sections} gapQuestions={draft.gapQuestions} source={draft.source} canRedraft={!draft.revision && draft.source === "discovery"} />
+      </>
+    );
+  }
+
   return (
     <>
       {header}
-      <div className="mb-4 flex gap-3 text-sm">
-        <Badge tone="amber">Draft</Badge>
-        <Link href="/icp?step=clients" className="underline">Back to clients</Link>
-      </div>
-      <IcpEditor key={draft.id} initial={draft.sections} gapQuestions={draft.gapQuestions} source="discovery" canRedraft />
+      <IcpReview
+        key={draft.id}
+        kind="draft"
+        version={0}
+        sections={draft.sections}
+        gapQuestions={draft.gapQuestions}
+        source={draft.source}
+        samples={draft.samples}
+        revision={draft.revision}
+        hasSaved={!!current}
+      />
     </>
-  );
-}
-
-function IcpView({ sections }: { sections: IcpSections }) {
-  return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {(Object.keys(ICP_SECTION_LABELS) as (keyof IcpSections)[]).map((k) => (
-        <Card key={k} title={ICP_SECTION_LABELS[k]}>
-          <ul className="flex flex-col gap-2 text-sm">
-            {sections[k].map((l, i) => (
-              <li key={i} className="flex items-start justify-between gap-3">
-                <span>
-                  {k === "whoToContact" ? (
-                    <>
-                      <strong>{(l as ContactLine).title}</strong>: {(l as ContactLine).subPersona}, cares about{" "}
-                      {(l as ContactLine).caresAbout}
-                    </>
-                  ) : (
-                    l.text
-                  )}
-                </span>
-                <EvidenceBadge evidence={l.evidence} />
-              </li>
-            ))}
-            {sections[k].length === 0 && <li className="text-zinc-400">Nothing yet</li>}
-          </ul>
-        </Card>
-      ))}
-    </div>
   );
 }

@@ -3,6 +3,8 @@ import { readInput } from "./index";
 import { registerDefaultHandler } from "./fixture";
 import type { ClientDiscoveryVars } from "@/prompts/client-discovery";
 import type { IcpDraftVars } from "@/prompts/icp-draft";
+import type { IcpReviseVars } from "@/prompts/icp-revise";
+import type { IcpSamplesVars } from "@/prompts/icp-samples";
 import type { DraftWriterVars } from "@/prompts/draft-writer";
 import type { QualityCheckVars } from "@/prompts/quality-check";
 import type { FollowUpWriterVars } from "@/prompts/follow-up-writer";
@@ -85,6 +87,46 @@ registerDefaultHandler("icp_draft", (req) => {
             ],
     },
   };
+});
+
+const SAMPLE_POOL = [
+  { company: "Northwind Logistics", domain: "northwind-logistics.test", reason: "Logistics firm with 800 staff, hiring fast", lines: "Who we sell to, Why now" },
+  { company: "Bluepeak Software", domain: "bluepeak.test", reason: "Software company with 350 staff after a funding round", lines: "Who we sell to, Why now" },
+  { company: "Lumen Diagnostics", domain: "lumen-diagnostics.test", reason: "Health company with 1,200 staff and an HR team", lines: "Who we sell to" },
+  { company: "Tidewater Retail", domain: "tidewater-retail.test", reason: "Retail chain with 1,800 staff, borderline on size", lines: "Who we sell to" },
+  { company: "Pixel Lane Studio", domain: "pixel-lane.test", reason: "Agency with 60 staff, only just fits on size", lines: "Who we sell to" },
+  { company: "Orbit Pay", domain: "orbit-pay.test", reason: "Fintech with 500 staff planning an annual offsite", lines: "Who we sell to, Why now" },
+  { company: "Cedar Health Network", domain: "cedar-health.test", reason: "Hospital group with 2,000 staff", lines: "Who we sell to" },
+  { company: "Kestrel Learning", domain: "kestrel-learning.test", reason: "Education company with 400 staff opening a new office", lines: "Who we sell to, Why now" },
+];
+
+registerDefaultHandler("icp_samples", (req) => {
+  const v = readInput<IcpSamplesVars>(req.user);
+  const skip = new Set(v.exclude.map((x) => x.toLowerCase()));
+  const samples = SAMPLE_POOL.filter((x) => !skip.has(x.company.toLowerCase()))
+    .slice(0, 5)
+    .map((x) => ({ company: x.company, domain: x.domain, reason: `${x.reason} (${x.lines})` }));
+  return { json: { samples } };
+});
+
+registerDefaultHandler("icp_revise", (req) => {
+  const v = readInput<IcpReviseVars>(req.user);
+  const sections = JSON.parse(JSON.stringify(v.sections)) as IcpReviseVars["sections"];
+  const cite = (id: string) => ({ type: "answer", ref: id, label: "Your feedback" });
+  const changes: string[] = [];
+  for (const f of v.feedback) {
+    if (f.kind === "not_a_fit") {
+      sections.exclusions.push({ text: f.text || `Companies like ${f.company}`, evidence: cite(f.id) as never });
+      changes.push(`an exclusion for companies like ${f.company}`);
+    } else if (f.kind === "good_fit" && f.text) {
+      sections.whoWeSellTo.push({ text: `Companies like ${f.company}: ${f.text}`, evidence: cite(f.id) as never });
+      changes.push(`a line for companies like ${f.company}`);
+    } else if (f.kind === "change_request") {
+      sections.whoWeSellTo.push({ text: f.text, evidence: cite(f.id) as never });
+      changes.push("your requested change to Who we sell to");
+    }
+  }
+  return { json: { sections, summary: changes.length ? `Added ${changes.join(", ")}.` : "Kept the ICP as it was; the feedback confirmed it." } };
 });
 
 registerDefaultHandler("voice_profile", (req) => {
