@@ -42,12 +42,19 @@ const ACTIVE: Message["status"][] = ["drafted", "flagged"];
 
 export class DraftError extends Error {}
 
-/** D1: email if the lead has one, otherwise LinkedIn, otherwise nothing to draft. */
-export function channelFor(lead: Pick<Lead, "email" | "linkedinUrl">): Channel | null {
-  if (lead.email) return "email";
-  if (lead.linkedinUrl) return "linkedin";
-  return null;
+/**
+ * D1: every channel we can reach the lead on. A lead with an email and a LinkedIn URL gets both
+ * drafts, and the user approves either or both; with only one, just that one.
+ */
+export function channelsFor(lead: Pick<Lead, "email" | "linkedinUrl">): Channel[] {
+  const out: Channel[] = [];
+  if (lead.email) out.push("email");
+  if (lead.linkedinUrl) out.push("linkedin");
+  return out;
 }
+
+/** Message statuses that settle a channel for a step: nothing more to draft there. */
+const SETTLED: Message["status"][] = ["drafted", "flagged", "approved", "sent", "rejected"];
 
 /** D1 limits checked in code, before the model's quality check. */
 export function limitProblems(channel: Channel, w: Written): string[] {
@@ -192,109 +199,147 @@ export function sentMessages(db: Db, userId: string, leadId: string) {
     .orderBy(asc(messages.stepNumber));
 }
 
+/** The step a lead is on: the next follow up when one is due, otherwise the latest step with messages. */
+function currentStepFor(lead: Lead, msgs: Message[]) {
+  if (lead.outreachStatus === "follow_up_needed") return lead.currentStep + 1;
+  const live = msgs.filter((m) => SETTLED.includes(m.status));
+  return live.length ? Math.max(...live.map((m) => m.stepNumber)) : 0;
+}
+
+const DRAFTABLE: Lead["outreachStatus"][] = ["not_contacted", "drafted", "approved", "sent", "follow_up_needed"];
+
 /**
- * D1 to D3 and T2: drafts the next message for one lead and puts it in the approval queue.
- * Step 0 is the first outreach (draft writer); steps 1 to 3 are follow ups (follow up writer)
- * in the same channel and thread as the first message.
+ * D1 to D3 and T2: drafts every message the lead still needs at its current step and puts them
+ * in the approval queue. Step 0 is the first outreach (draft writer) on each channel we have;
+ * steps 1 to 3 are follow ups (follow up writer) on each channel the first outreach went out on,
+ * in the same Gmail thread for email. A channel that already has a draft, an approved or sent
+ * message, or that the user skipped, is left alone.
  */
-export async function draftLead(db: Db, userId: string, leadId: string, deps: DraftDeps): Promise<Message | null> {
+export async function draftLeadMessages(db: Db, userId: string, leadId: string, deps: DraftDeps): Promise<Message[]> {
   const lead = await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) });
   if (!lead) throw new DraftError("Lead not found");
-  const sent = await sentMessages(db, userId, leadId);
-  const step = sent.length ? lead.currentStep + 1 : 0;
-  const allowed = step === 0 ? ["not_contacted", "drafted"] : ["follow_up_needed", "drafted"];
+  const all = await db.select().from(messages).where(and(eq(messages.userId, userId), eq(messages.leadId, leadId)));
+  const step = currentStepFor(lead, all);
   const clear = (draftError: string | null = null) =>
     db.update(leads).set({ draftRequestedAt: null, draftError }).where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
-  if (!allowed.includes(lead.outreachStatus) || step > MAX_STEP) {
+  if (!DRAFTABLE.includes(lead.outreachStatus) || step > MAX_STEP) {
     await clear();
-    return null;
+    return [];
   }
-  const first = sent[0];
-  const channel = first ? first.channel : channelFor(lead);
-  if (!channel) {
-    await clear("No email or LinkedIn URL was found for this lead, so there is nothing to draft.");
-    return null;
+  const sent = all.filter((m) => m.status === "sent").sort((a, b) => a.stepNumber - b.stepNumber);
+  const wanted: Channel[] = step === 0 ? channelsFor(lead) : [...new Set(sent.filter((m) => m.stepNumber === 0).map((m) => m.channel))];
+  if (wanted.length === 0) {
+    await clear(step === 0 ? "No email or LinkedIn URL was found for this lead, so there is nothing to draft." : null);
+    return [];
+  }
+  const missing = wanted.filter((c) => !all.some((m) => m.stepNumber === step && m.channel === c && SETTLED.includes(m.status)));
+  if (missing.length === 0) {
+    await clear();
+    return [];
   }
   try {
     const ctx = await writerContext(db, userId, lead, deps, step === 0);
-    let write: (fix: string[]) => Promise<Written>;
-    let checkPrior: PriorContact = ctx.priorContact;
-    if (step === 0) {
-      write = async (fix) => {
-        const { data } = await runStep(db, {
-          userId,
-          prompt: draftWriterPrompt,
-          vars: { channel, stepNumber: 0, ...ctx, fixFromLastAttempt: fix },
-          schema: WrittenSchema,
-          tier: "sonnet",
-          maxTokens: 2000,
-        });
-        return { subject: channel === "email" ? (data.subject ?? null) : null, body: data.body.trim() };
-      };
-    } else {
-      const strategy = await getStrategyOrDefault(db, userId);
-      const purpose = strategy.find((x) => x.stepNumber === step)!.purpose;
-      const thread = sent.map((m) => ({
-        stepNumber: m.stepNumber,
-        sentAt: m.sentAt?.toISOString().slice(0, 10) ?? null,
-        subject: m.subject,
-        body: m.approvedText ?? m.generatedText,
-      }));
-      checkPrior = sent.map((m) => ({ kind: "email" as const, date: m.sentAt?.toISOString().slice(0, 10) ?? "", subject: m.subject ?? m.generatedText.slice(0, 80) }));
-      const subject = channel === "email" ? `Re: ${(first!.subject ?? "").replace(/^re:\s*/i, "")}` : null;
-      write = async (fix) => {
+    const strategy = step > 0 ? await getStrategyOrDefault(db, userId) : null;
+    const out: Message[] = [];
+    for (const channel of missing) {
+      const first = sent.find((m) => m.stepNumber === 0 && m.channel === channel);
+      let write: (fix: string[]) => Promise<Written>;
+      let checkPrior: PriorContact = ctx.priorContact;
+      if (step === 0) {
+        write = async (fix) => {
+          const { data } = await runStep(db, {
+            userId,
+            prompt: draftWriterPrompt,
+            vars: { channel, stepNumber: 0, ...ctx, fixFromLastAttempt: fix },
+            schema: WrittenSchema,
+            tier: "sonnet",
+            maxTokens: 2000,
+          });
+          return { subject: channel === "email" ? (data.subject ?? null) : null, body: data.body.trim() };
+        };
+      } else {
+        const purpose = strategy!.find((x) => x.stepNumber === step)!.purpose;
+        const mine = sent.filter((m) => m.channel === channel);
+        const thread = mine.map((m) => ({
+          stepNumber: m.stepNumber,
+          sentAt: m.sentAt?.toISOString().slice(0, 10) ?? null,
+          subject: m.subject,
+          body: m.approvedText ?? m.generatedText,
+        }));
+        checkPrior = mine.map((m) => ({ kind: "email" as const, date: m.sentAt?.toISOString().slice(0, 10) ?? "", subject: m.subject ?? m.generatedText.slice(0, 80) }));
+        const subject = channel === "email" ? `Re: ${(first?.subject ?? "").replace(/^re:\s*/i, "")}` : null;
         const { priorContact: _omit, ...rest } = ctx;
         void _omit;
-        const { data } = await runStep(db, {
-          userId,
-          prompt: followUpWriterPrompt,
-          vars: { ...rest, channel, stepNumber: step as 1 | 2 | 3, stepPurpose: purpose, thread, fixFromLastAttempt: fix },
-          schema: WrittenSchema,
-          tier: "sonnet",
-          maxTokens: 2000,
-        });
-        return { subject, body: data.body.trim() };
-      };
+        write = async (fix) => {
+          const { data } = await runStep(db, {
+            userId,
+            prompt: followUpWriterPrompt,
+            vars: { ...rest, channel, stepNumber: step as 1 | 2 | 3, stepPurpose: purpose, thread, fixFromLastAttempt: fix },
+            schema: WrittenSchema,
+            tier: "sonnet",
+            maxTokens: 2000,
+          });
+          return { subject, body: data.body.trim() };
+        };
+      }
+      const { written, quality } = await writeChecked(db, userId, {
+        channel,
+        write,
+        checkVars: {
+          lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: lead.reason },
+          evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
+          priorContact: checkPrior,
+        },
+      });
+      const msg = await db.transaction(async (tx) => {
+        await tx
+          .update(messages)
+          .set({ status: "superseded" })
+          .where(
+            and(
+              eq(messages.userId, userId),
+              eq(messages.leadId, leadId),
+              eq(messages.stepNumber, step),
+              eq(messages.channel, channel),
+              inArray(messages.status, ACTIVE),
+            ),
+          );
+        const [row] = await tx
+          .insert(messages)
+          .values({
+            userId,
+            leadId,
+            channel,
+            stepNumber: step,
+            toEmail: channel === "email" ? (first?.toEmail ?? lead.email) : null,
+            subject: written.subject,
+            generatedText: written.body,
+            quality,
+            status: quality.pass ? "drafted" : "flagged",
+            gmailThreadId: first?.gmailThreadId ?? null,
+          })
+          .returning();
+        return row!;
+      });
+      out.push(msg);
     }
-    const { written, quality } = await writeChecked(db, userId, {
-      channel,
-      write,
-      checkVars: {
-        lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: lead.reason },
-        evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
-        priorContact: checkPrior,
-      },
-    });
-    return await db.transaction(async (tx) => {
-      await tx
-        .update(messages)
-        .set({ status: "superseded" })
-        .where(and(eq(messages.userId, userId), eq(messages.leadId, leadId), eq(messages.stepNumber, step), inArray(messages.status, ACTIVE)));
-      const [msg] = await tx
-        .insert(messages)
-        .values({
-          userId,
-          leadId,
-          channel,
-          stepNumber: step,
-          toEmail: channel === "email" ? (first?.toEmail ?? lead.email) : null,
-          subject: written.subject,
-          generatedText: written.body,
-          quality,
-          status: quality.pass ? "drafted" : "flagged",
-          gmailThreadId: first?.gmailThreadId ?? null,
-        })
-        .returning();
-      await tx
-        .update(leads)
-        .set({ outreachStatus: "drafted", draftRequestedAt: null, draftError: null })
-        .where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
-      return msg!;
-    });
+    // A lead already approved or sent on one channel keeps that status while the other waits.
+    const toDrafted = ["not_contacted", "follow_up_needed", "drafted"].includes(lead.outreachStatus);
+    await db
+      .update(leads)
+      .set({ ...(toDrafted ? { outreachStatus: "drafted" as const } : {}), draftRequestedAt: null, draftError: null })
+      .where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
+    return out;
   } catch (e) {
     await clear(`Drafting failed: ${(e as Error).message}`.slice(0, 500));
     throw e;
   }
+}
+
+/** Drafts what the lead needs and returns the first new message (the email when there is one). */
+export async function draftLead(db: Db, userId: string, leadId: string, deps: DraftDeps): Promise<Message | null> {
+  const out = await draftLeadMessages(db, userId, leadId, deps);
+  return out.find((m) => m.channel === "email") ?? out[0] ?? null;
 }
 
 /**
@@ -302,7 +347,7 @@ export async function draftLead(db: Db, userId: string, leadId: string, deps: Dr
  * that is not contacted and has no active draft.
  */
 export async function requestDrafts(db: Db, userId: string, leadIds?: string[], now = new Date()): Promise<string[]> {
-  const where = [eq(leads.userId, userId), inArray(leads.outreachStatus, ["not_contacted", "drafted", "follow_up_needed"] as const)];
+  const where = [eq(leads.userId, userId), inArray(leads.outreachStatus, DRAFTABLE)];
   if (leadIds) {
     if (leadIds.length === 0) return [];
     where.push(inArray(leads.id, leadIds));
@@ -322,7 +367,7 @@ export async function draftLeads(db: Db, userId: string, leadIds: string[], deps
   let ok = 0;
   for (const id of leadIds) {
     try {
-      if (await draftLead(db, userId, id, deps)) ok++;
+      ok += (await draftLeadMessages(db, userId, id, deps)).length;
     } catch (e) {
       console.error(`Draft for lead ${id} failed`, (e as Error).message);
     }
@@ -392,7 +437,13 @@ export async function approveMessage(
     let replyTo: { threadId?: string; inReplyTo?: string } = {};
     if (msg.stepNumber > 0) {
       const first = await db.query.messages.findFirst({
-        where: and(eq(messages.userId, userId), eq(messages.leadId, lead.id), eq(messages.stepNumber, 0), eq(messages.status, "sent")),
+        where: and(
+          eq(messages.userId, userId),
+          eq(messages.leadId, lead.id),
+          eq(messages.stepNumber, 0),
+          eq(messages.channel, "email"),
+          eq(messages.status, "sent"),
+        ),
       });
       if (first?.gmailThreadId) {
         // Reply in the same Gmail thread, after the latest message in it.
@@ -417,7 +468,9 @@ export async function approveMessage(
     })
     .where(and(eq(messages.userId, userId), eq(messages.id, msg.id)))
     .returning();
-  await db.update(leads).set({ outreachStatus: "approved" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+  if (["not_contacted", "drafted", "follow_up_needed"].includes(lead.outreachStatus)) {
+    await db.update(leads).set({ outreachStatus: "approved" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+  }
   await track(db, userId, "draft_approved", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, edited: distance > 0, editDistance: distance });
   if (gmail) await track(db, userId, "gmail_draft_created", { messageId: msg.id, gmailDraftId: gmail.draftId });
   return updated!;
@@ -434,6 +487,14 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
   // The old draft leaves the queue now; the new one replaces it when the job finishes.
   await db.update(messages).set({ status: "superseded" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
   return requestDrafts(db, userId, [lead.id], now);
+}
+
+/** Either or both: the user skips one channel's draft for this lead without rejecting the lead. */
+export async function skipMessage(db: Db, userId: string, messageId: string) {
+  const { msg } = await activeMessage(db, userId, messageId);
+  if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
+  await db.update(messages).set({ status: "rejected" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
+  await track(db, userId, "draft_skipped", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber });
 }
 
 /** D4: rejecting a draft rejects the lead with a reason (R7), so the next run learns from it. */
@@ -458,14 +519,19 @@ export async function nextTouchAfter(db: Db, userId: string, stepNumber: number,
 export async function markMessageSent(db: Db, userId: string, messageId: string, at = new Date(), gmailMessageId?: string) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (msg.status !== "approved") throw new DraftError("Only an approved message can be marked as sent");
-  const nextTouchAt = await nextTouchAfter(db, userId, msg.stepNumber, at);
   await db
     .update(messages)
     .set({ status: "sent", sentAt: at, gmailMessageId: gmailMessageId ?? msg.gmailMessageId })
     .where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
-  await db
-    .update(leads)
-    .set({ outreachStatus: "sent", currentStep: msg.stepNumber, lastOutreachAt: at, nextTouchAt })
-    .where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+  // A lead that already replied or closed stays that way; otherwise the sequence clock starts
+  // (or restarts) from the latest send at the lead's highest step.
+  if (lead.outreachStatus !== "replied" && lead.outreachStatus !== "closed" && lead.outreachStatus !== "rejected") {
+    const step = Math.max(lead.currentStep, msg.stepNumber);
+    const nextTouchAt = await nextTouchAfter(db, userId, step, at);
+    await db
+      .update(leads)
+      .set({ outreachStatus: "sent", currentStep: step, lastOutreachAt: at, nextTouchAt })
+      .where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+  }
   await track(db, userId, "message_sent_detected", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, manual: msg.channel === "linkedin" });
 }

@@ -1,3 +1,4 @@
+import { Dictate } from "@/components/dictate";
 import { requireUser } from "@/auth";
 import { Button, Card, PageHeader, inputClass } from "@/components/ui";
 import { getStrategy, getStrategyOrDefault } from "@/lib/services/strategy";
@@ -45,14 +46,16 @@ export default async function StrategyPage(props: PageProps<"/strategy">) {
               </label>
               <label className="flex flex-col gap-1 text-sm">
                 <span>What this follow up should do</span>
-                <textarea
-                  name={`purpose${s.stepNumber}`}
-                  rows={2}
-                  required
-                  defaultValue={s.purpose}
-                  className={inputClass}
-                  aria-label={`Follow up ${s.stepNumber} purpose`}
-                />
+                <Dictate>
+                  <textarea
+                    name={`purpose${s.stepNumber}`}
+                    rows={2}
+                    required
+                    defaultValue={s.purpose}
+                    className={inputClass}
+                    aria-label={`Follow up ${s.stepNumber} purpose`}
+                  />
+                </Dictate>
               </label>
             </div>
           </Card>
