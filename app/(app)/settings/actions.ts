@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser, signOut } from "@/auth";
 import { users } from "@/db/schema";
 import { deleteAllUserData, disconnectGoogle } from "@/db/queries/users";
+import { encrypt } from "@/lib/crypto";
 import { getGoogle } from "@/lib/google";
 
 export async function disconnectGoogleAction() {
@@ -25,5 +26,28 @@ export async function saveTimeZoneAction(formData: FormData) {
   if (!Intl.supportedValuesOf("timeZone").includes(tz) && tz !== "UTC") return;
   const { db, user } = await requireUser();
   await db.update(users).set({ timeZone: tz }).where(eq(users.id, user.id));
+  revalidatePath("/settings");
+}
+
+export async function saveEnrichmentAction(formData: FormData) {
+  const { db, user } = await requireUser();
+  const provider = String(formData.get("provider") ?? "");
+  const key = String(formData.get("apiKey") ?? "").trim();
+  if (provider === "none") {
+    await db.update(users).set({ enrichmentProvider: null, enrichmentKeyEnc: null }).where(eq(users.id, user.id));
+  } else if ((provider === "apollo" || provider === "hunter") && key) {
+    await db
+      .update(users)
+      .set({ enrichmentProvider: provider, enrichmentKeyEnc: encrypt(key) })
+      .where(eq(users.id, user.id));
+  }
+  revalidatePath("/settings");
+}
+
+export async function saveLeadTargetAction(formData: FormData) {
+  const n = Math.round(Number(formData.get("leadTarget")));
+  if (!Number.isFinite(n) || n < 5 || n > 25) return;
+  const { db, user } = await requireUser();
+  await db.update(users).set({ leadTarget: n }).where(eq(users.id, user.id));
   revalidatePath("/settings");
 }

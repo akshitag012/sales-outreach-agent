@@ -1,0 +1,125 @@
+import type { leads } from "@/db/schema";
+import { Badge } from "@/components/ui";
+import { rejectLeadAction } from "@/app/(app)/leads/actions";
+
+type Lead = typeof leads.$inferSelect;
+
+const STATUS_TONE: Record<Lead["outreachStatus"], "zinc" | "green" | "amber" | "red" | "blue"> = {
+  not_contacted: "zinc",
+  drafted: "blue",
+  approved: "blue",
+  sent: "green",
+  follow_up_needed: "amber",
+  replied: "green",
+  closed: "zinc",
+  rejected: "red",
+};
+
+export const STATUS_LABEL: Record<Lead["outreachStatus"], string> = {
+  not_contacted: "Not contacted",
+  drafted: "Drafted",
+  approved: "Approved",
+  sent: "Sent",
+  follow_up_needed: "Follow up needed",
+  replied: "Replied",
+  closed: "Closed",
+  rejected: "Rejected",
+};
+
+function emailSourceLabel(src: string | null) {
+  if (!src) return "";
+  if (src === "apollo") return "Apollo";
+  if (src === "hunter") return "Hunter";
+  try {
+    return new URL(src).hostname.replace(/^www\./, "");
+  } catch {
+    return src;
+  }
+}
+
+export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowReject?: boolean }) {
+  if (rows.length === 0) return <p className="text-sm text-zinc-500">No leads yet.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[960px] text-sm" data-testid="leads-table">
+        <thead>
+          <tr className="border-b border-zinc-200 text-left text-xs uppercase text-zinc-500">
+            <th className="py-2 pr-3">Company</th>
+            <th className="pr-3">Contact</th>
+            <th className="pr-3">Reason for choosing</th>
+            <th className="pr-3">Sub persona</th>
+            <th className="pr-3">Fit</th>
+            <th className="pr-3">Status</th>
+            {allowReject && <th />}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((l) => (
+            <tr key={l.id} className="border-b border-zinc-100 align-top" data-testid="lead-row">
+              <td className="py-3 pr-3">
+                <a href={l.website ?? "#"} target="_blank" rel="noreferrer" className="font-medium underline">
+                  {l.company}
+                </a>
+              </td>
+              <td className="py-3 pr-3">
+                <div>{l.stakeholderName}</div>
+                <div className="text-xs text-zinc-500">{l.title}</div>
+                {l.email ? (
+                  <div className="text-xs">
+                    {l.email} <span className="text-zinc-400">via {emailSourceLabel(l.emailSource)}</span>
+                  </div>
+                ) : (
+                  <div className="text-xs text-zinc-400">No email found</div>
+                )}
+                {l.linkedinUrl && (
+                  <a href={l.linkedinUrl} target="_blank" rel="noreferrer" className="text-xs underline">
+                    LinkedIn profile
+                  </a>
+                )}
+              </td>
+              <td className="max-w-md py-3 pr-3">
+                <p>{l.reason}</p>
+                {l.reasonUrl && (
+                  <a href={l.reasonUrl} target="_blank" rel="noreferrer" className="text-xs underline">
+                    Source{l.reasonDate ? `, ${l.reasonDate}` : ""}
+                  </a>
+                )}
+                {l.noRecentSignal && (
+                  <div className="mt-1">
+                    <Badge tone="amber">No recent signal</Badge>
+                  </div>
+                )}
+              </td>
+              <td className="py-3 pr-3">{l.subPersona}</td>
+              <td className="py-3 pr-3">{l.fitScore}/5</td>
+              <td className="py-3 pr-3">
+                <Badge tone={STATUS_TONE[l.outreachStatus]}>{STATUS_LABEL[l.outreachStatus]}</Badge>
+                {l.rejectedReason && <div className="mt-1 text-xs text-zinc-500">{l.rejectedReason}</div>}
+              </td>
+              {allowReject && (
+                <td className="py-3">
+                  {l.outreachStatus !== "rejected" && (
+                    <details>
+                      <summary className="cursor-pointer text-xs text-zinc-600 underline">Reject</summary>
+                      <form action={rejectLeadAction} className="mt-2 flex flex-col gap-2">
+                        <input type="hidden" name="leadId" value={l.id} />
+                        <input
+                          name="reason"
+                          required
+                          placeholder="Why is this a bad fit?"
+                          aria-label={`Reason for rejecting ${l.company}`}
+                          className="w-48 rounded border border-zinc-300 px-2 py-1 text-xs"
+                        />
+                        <button className="self-start rounded bg-zinc-900 px-2 py-1 text-xs text-white">Reject lead</button>
+                      </form>
+                    </details>
+                  )}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

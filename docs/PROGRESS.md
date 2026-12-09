@@ -65,3 +65,35 @@ Tests: 30 Vitest tests and 6 Playwright flows pass.
 - A 3 step strategy saves and reloads with edited values; invalid strategies are rejected.
 
 Open issues: none new.
+
+## M4 Research (branch `m4-research`, stacked on M3)
+
+Covers R1 to R8 and E1.
+
+Built:
+- Research runs (R1): 10 leads by default, 5 to 25 from Settings, at most 3 runs a day, a saved ICP required. Each run records the ICP version it used.
+- The job runs one lead per step (Inngest when `INNGEST_EVENT_KEY` or `INNGEST_DEV` is set, otherwise in process after the response), so the progress page at `/runs/[id]` updates as each lead lands and a failure costs one lead.
+- Lead research step (R2): Sonnet with web search. Every lead has company, website, stakeholder, title, email, LinkedIn URL, reason with link and date, sub persona, fit score and sources.
+- Exclusions (R3): More like this companies, existing leads and domains the user emailed in the last 90 days are passed to the prompt and also enforced in code after the model replies.
+- Evidence: every source must be a URL the web search actually returned, and the reason link must return HTTP 200 to a GET before the lead is stored. LinkedIn URLs are never fetched.
+- Email (R4, R8): an email from research is kept only if its source URL came from the search results; otherwise the user's Apollo or Hunter key is used through one provider interface; otherwise blank. No pattern guessing.
+- LinkedIn (R5): only URLs that appear in search results.
+- No recent signal (R6): evidence older than 90 days is flagged.
+- Reject with reason (R7): the last 20 reasons go to the next run's prompt.
+- Cost cap: default USD 2 per run. The run checks the cap before and after each lead and ends as `stopped_cost_cap` with the leads it has. Every model call is logged in `llm_calls` with tokens, web searches and cost.
+- Leads table with status, fit score, signal flag and links, and CSV export (E1) with every R2 column plus status and dates.
+- `scripts/acceptance-m4.ts` runs the live acceptance checks against a real account.
+
+Tests: 41 Vitest tests and 7 Playwright flows pass, lint and typecheck clean.
+- A fixture run returns 10 leads, each with a reason link that the URL checker accepts, sources from search results, and costs logged.
+- Leads from excluded companies and recently emailed domains are dropped; dead reason links are dropped; an email whose source was not in the search results is dropped and the enrichment provider is used instead; LinkedIn URLs not in search results are dropped.
+- Evidence older than 90 days is flagged No recent signal.
+- A run with a tiny cost cap stops as `stopped_cost_cap`.
+- Rejection reasons reach the next run's prompt; the 4th run in a day is refused.
+- Apollo and Hunter adapters map their responses and send the user's key; the key is stored encrypted.
+- CSV export has every R2 column; another user's leads never appear.
+- Playwright: start a run, watch progress, see 10 leads, reject one with a reason, download the CSV.
+
+Open issues:
+- The live acceptance run (`pnpm tsx scripts/acceptance-m4.ts you@example.com`) has not been run: it needs the keys in NEEDS-FROM-ATISHAY.md.
+- The USD 2 cap is still a placeholder until the live run measures the real cost of 10 leads.

@@ -7,6 +7,7 @@ const nav = [
   { href: "/icp", label: "ICP" },
   { href: "/voice", label: "Voice" },
   { href: "/strategy", label: "Follow ups" },
+  { href: "/leads", label: "Leads" },
   { href: "/settings", label: "Settings" },
 ];
 

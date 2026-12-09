@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { setUpIcp, signIn } from "./helpers";
+
+test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) => {
+  await signIn(page, "research@acme.test");
+  await setUpIcp(page);
+
+  await page.goto("/leads");
+  await page.getByRole("button", { name: "Find leads" }).click();
+  await expect(page).toHaveURL(/\/runs\//);
+  await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
+  await expect(page.getByTestId("run-progress")).toHaveText("10 of 10 leads");
+  await expect(page.getByTestId("lead-row")).toHaveCount(10);
+  await expect(page.getByText("No recent signal")).toBeVisible();
+
+  await page.getByRole("link", { name: "All leads" }).click();
+  const row = page.getByTestId("lead-row").filter({ hasText: "Helio Health" });
+  // The table can re-render while the page settles, which closes the Reject box; retry from a fresh load.
+  await expect(async () => {
+    await page.reload();
+    await row.getByText("Reject", { exact: true }).click();
+    await row.getByLabel("Reason for rejecting Helio Health").fill("Already works with a competitor");
+    await row.getByRole("button", { name: "Reject lead" }).click({ timeout: 5_000 });
+  }).toPass({ timeout: 45_000 });
+  await expect(page.getByTestId("lead-row").filter({ hasText: "Helio Health" })).toContainText("Rejected");
+
+  const res = await page.request.get("/api/leads/export");
+  expect(res.status()).toBe(200);
+  const csv = await res.text();
+  const lines = csv.trim().split("\r\n");
+  expect(lines[0]).toContain("company,website,stakeholder_name");
+  expect(lines).toHaveLength(11);
+  expect(csv).toContain("Already works with a competitor");
+});

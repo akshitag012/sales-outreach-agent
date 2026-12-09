@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
+  RunContext,
   GapQuestion,
   IcpSections,
   QualityResult,
@@ -165,7 +166,11 @@ export const researchRuns = pgTable(
     trigger: text("trigger", { enum: ["manual", "daily"] }).notNull().default("manual"),
     leadTarget: integer("lead_target").notNull().default(10),
     leadsCompleted: integer("leads_completed").notNull().default(0),
-    costUsd: numeric("cost_usd", { precision: 10, scale: 4, mode: "number" })
+    /** Lead attempts, including ones discarded by validation. */
+    attempts: integer("attempts").notNull().default(0),
+    /** Exclusions and rejection reasons computed once at the start of the run (R3, R7). */
+    context: jsonb("context").$type<RunContext | null>(),
+    costUsd: numeric("cost_usd", { precision: 12, scale: 6, mode: "number" })
       .notNull()
       .default(0),
     costCapUsd: numeric("cost_cap_usd", { precision: 10, scale: 4, mode: "number" })

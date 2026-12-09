@@ -99,3 +99,88 @@ registerDefaultHandler("voice_profile", (req) => {
     },
   };
 });
+
+/* ---------- Lead research ---------- */
+
+type PoolEntry = {
+  company: string;
+  domain: string;
+  person: string;
+  title: string;
+  persona: string;
+  daysAgo: number;
+  signal: string;
+  linkedin: boolean;
+  publicEmail: boolean;
+};
+
+const NAMED: PoolEntry[] = [
+  { company: "Helio Health", domain: "helio-health.test", person: "Anika Rao", title: "Head of HR", persona: "People leader", daysAgo: 12, signal: "raised a Series B and plans to double its team", linkedin: true, publicEmail: false },
+  { company: "KiteKart", domain: "kitekart.test", person: "Farhan Ali", title: "L&D Manager", persona: "Learning owner", daysAgo: 20, signal: "opened a new Pune office with 300 hires", linkedin: false, publicEmail: false },
+  { company: "Ridgeline Learning", domain: "ridgeline-learning.test", person: "Isha Menon", title: "Head of HR", persona: "People leader", daysAgo: 35, signal: "announced an annual offsite for 600 staff", linkedin: true, publicEmail: false },
+  { company: "Copperleaf Bank", domain: "copperleaf.test", person: "Rhea Kapoor", title: "Head of HR", persona: "People leader", daysAgo: 200, signal: "won a best workplaces award", linkedin: true, publicEmail: true },
+];
+
+const GENERATED: PoolEntry[] = Array.from({ length: 30 }, (_, i) => ({
+  company: `Fixture Company ${i + 1}`,
+  domain: `fixture-co-${i + 1}.test`,
+  person: `Person ${String.fromCharCode(65 + (i % 26))} Example`,
+  title: i % 2 ? "L&D Manager" : "Head of HR",
+  persona: i % 2 ? "Learning owner" : "People leader",
+  daysAgo: 5 + i,
+  signal: `is hiring ${50 + i * 10} people this quarter`,
+  linkedin: i % 3 !== 0,
+  publicEmail: i % 2 === 0,
+}));
+
+export const RESEARCH_POOL = [...NAMED, ...GENERATED];
+
+registerDefaultHandler("lead_research", (req) => {
+  const v = readInput<{
+    today: string;
+    excludedCompanies: string[];
+    excludedDomains: string[];
+    foundThisRun: string[];
+  }>(req.user);
+  const taken = new Set([...v.excludedCompanies, ...v.foundThisRun].map((c) => c.toLowerCase()));
+  const pick = RESEARCH_POOL.find((p) => !taken.has(p.company.toLowerCase()) && !v.excludedDomains.includes(p.domain));
+  if (!pick) return { json: { none: true, why: "no more companies in the fixture pool" } };
+  return { json: fixtureLeadJson(pick, v.today), searchResults: fixtureSearchResults(pick), webSearches: 3 };
+});
+
+export function fixtureLeadJson(p: PoolEntry, today: string) {
+  const date = new Date(Date.parse(today) - p.daysAgo * 86_400_000).toISOString().slice(0, 10);
+  const base = `https://${p.domain}`;
+  const slug = p.person.toLowerCase().replace(/\s+/g, "-");
+  return {
+    company: p.company,
+    website: base,
+    stakeholderName: p.person,
+    title: p.title,
+    subPersona: p.persona,
+    fitScore: 4,
+    reason: `${p.company} ${p.signal}.`,
+    reasonUrl: `https://news.example.test/${p.domain}/announcement`,
+    reasonDate: date,
+    linkedinUrl: p.linkedin ? `https://www.linkedin.com/in/${slug}` : null,
+    email: p.publicEmail ? `hello@${p.domain}` : null,
+    emailSourceUrl: p.publicEmail ? `${base}/contact` : null,
+    evidence: [
+      { url: `https://news.example.test/${p.domain}/announcement`, publishedOn: date, quote: `${p.company} ${p.signal}.`, kind: "reason" },
+      { url: `${base}/about`, publishedOn: null, quote: `${p.company} team page`, kind: "company" },
+      { url: `${base}/team`, publishedOn: null, quote: `${p.person}, ${p.title}`, kind: "stakeholder" },
+    ],
+  };
+}
+
+export function fixtureSearchResults(p: PoolEntry) {
+  const base = `https://${p.domain}`;
+  const slug = p.person.toLowerCase().replace(/\s+/g, "-");
+  return [
+    { url: `https://news.example.test/${p.domain}/announcement`, title: `${p.company} news` },
+    { url: `${base}/about`, title: p.company },
+    { url: `${base}/team`, title: `${p.company} team` },
+    ...(p.publicEmail ? [{ url: `${base}/contact`, title: "Contact" }] : []),
+    ...(p.linkedin ? [{ url: `https://www.linkedin.com/in/${slug}`, title: `${p.person} | LinkedIn` }] : []),
+  ];
+}

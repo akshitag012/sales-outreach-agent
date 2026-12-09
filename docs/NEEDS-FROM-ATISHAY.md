@@ -16,7 +16,16 @@ Put each value in `.env.local` (see `.env.example`). Never commit them.
 | Live client discovery, drafting and research (M2 onwards) | `ANTHROPIC_API_KEY` | console.anthropic.com, or run `ant auth login` on the Mac |
 | Recording real Gmail fixtures and the M5 acceptance run | A test Gmail account | A Google account added as a test user on the OAuth consent screen, with some client and outreach mail in it |
 
+| Background jobs in production (M4) | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Create an Inngest app (free tier), copy both keys, and add the Vercel integration so it finds `/api/inngest`. Locally you can run `npx inngest-cli dev` and set `INNGEST_DEV=1` instead. Without them, jobs run in process, which is fine for local use. |
+| Email lookup (optional, per user) | Apollo or Hunter API key | Each user pastes their own key in Settings. For the acceptance run, a free Hunter or Apollo account is enough. Without one, only emails found on public pages are used. |
+
 More rows are added below as later milestones need them.
+
+## How to run the M4 live acceptance
+
+1. Fill in `DATABASE_URL`, `AUTH_SECRET`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `ENCRYPTION_KEY` and `ANTHROPIC_API_KEY` in `.env.local`, run `pnpm db:migrate`, then `pnpm dev`.
+2. Sign in with the test Gmail account, connect Google, and save an ICP.
+3. Run `pnpm tsx --env-file=.env.local scripts/acceptance-m4.ts <that email>`. It does one full run and one run capped at USD 0.05 and prints PASS or FAIL for each check. Note that it uses 2 of the 3 runs allowed per day.
 
 ## Decisions to confirm
 
@@ -24,3 +33,4 @@ More rows are added below as later milestones need them.
 2. **Auth.js is version 5 beta** (`next-auth@5.0.0-beta.32`). Auth.js v5 has been in beta for a long time and is what the Auth.js docs recommend for the App Router. The stable v4 does not support the App Router as well.
 3. **shadcn/ui.** The UI uses a few small hand written components in `components/ui.tsx` styled the same way, rather than running the shadcn CLI. Easy to swap later.
 4. **Sessions are JWT cookies, not database sessions.** This keeps Auth.js out of the schema in the PRD. After Delete all my data the old cookie is rejected because the `users` row no longer exists.
+5. **Cost cap per run.** The PRD's USD 2 is a placeholder. At fixture prices one lead costs roughly one Sonnet call with up to 5 web searches. Please confirm the cap after the first live run prints its cost.
