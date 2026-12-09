@@ -8,6 +8,7 @@ const nav = [
   { href: "/voice", label: "Voice" },
   { href: "/strategy", label: "Follow ups" },
   { href: "/leads", label: "Leads" },
+  { href: "/drafts", label: "Drafts" },
   { href: "/settings", label: "Settings" },
 ];
 

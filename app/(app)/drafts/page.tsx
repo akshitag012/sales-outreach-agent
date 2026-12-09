@@ -1,0 +1,131 @@
+import Link from "next/link";
+import { requireUser } from "@/auth";
+import { AutoRefresh } from "@/components/auto-refresh";
+import { Badge, Button, Card, PageHeader } from "@/components/ui";
+import { listQueue } from "@/lib/services/drafts";
+import { draftLeadsAction, markSentAction } from "./actions";
+import { CopyAndOpen } from "./copy-and-open";
+import { DraftCard } from "./draft-card";
+
+const gmailDraftLink = (messageId: string) => `https://mail.google.com/mail/u/0/#drafts?compose=${messageId}`;
+
+export default async function DraftsPage() {
+  const { db, user } = await requireUser();
+  const q = await listQueue(db, user.id);
+  const linkedinToSend = q.approved.filter((r) => r.message.channel === "linkedin");
+  const emailsApproved = q.approved.filter((r) => r.message.channel === "email").slice(0, 20);
+
+  return (
+    <>
+      <PageHeader
+        title="Drafts"
+        description="Every draft waits for you. Approving an email creates a draft in your Gmail, addressed to the lead; you send it from Gmail. Nothing is sent from this app."
+        actions={
+          q.undrafted.length > 0 ? (
+            <form action={draftLeadsAction}>
+              <Button type="submit">Draft {q.undrafted.length} new lead{q.undrafted.length === 1 ? "" : "s"}</Button>
+            </form>
+          ) : undefined
+        }
+      />
+
+      {q.drafting.length > 0 && (
+        <Card className="mb-6" title={`Writing ${q.drafting.length} draft${q.drafting.length === 1 ? "" : "s"}...`} description={q.drafting.map((l) => l.company).join(", ")}>
+          <AutoRefresh />
+        </Card>
+      )}
+
+      {q.failed.length > 0 && (
+        <Card className="mb-6" title="Could not draft">
+          <ul className="flex flex-col gap-2 text-sm">
+            {q.failed.map((l) => (
+              <li key={l.id} className="flex items-center gap-3">
+                <span className="font-medium">{l.company}</span>
+                <span className="text-zinc-600">{l.draftError}</span>
+                {(l.email || l.linkedinUrl) && (
+                  <form action={draftLeadsAction} className="ml-auto">
+                    <input type="hidden" name="leadId" value={l.id} />
+                    <button className="text-xs underline">Try again</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <section className="mb-8 flex flex-col gap-4" data-testid="queue">
+        <h2 className="text-lg font-semibold">Waiting for approval ({q.toReview.length})</h2>
+        {q.toReview.length === 0 && (
+          <p className="text-sm text-zinc-500">
+            Nothing to review. New leads from <Link href="/leads" className="underline">a research run</Link> are drafted automatically.
+          </p>
+        )}
+        {q.toReview.map(({ message: m, lead: l }) => (
+          <DraftCard
+            key={m.id}
+            messageId={m.id}
+            channel={m.channel}
+            stepNumber={m.stepNumber}
+            subject={m.subject}
+            body={m.generatedText}
+            flaggedReasons={m.status === "flagged" ? (m.quality?.reasons ?? []) : null}
+            lead={{
+              company: l.company,
+              stakeholderName: l.stakeholderName,
+              title: l.title,
+              email: m.toEmail ?? l.email,
+              linkedinUrl: l.linkedinUrl,
+              reason: l.reason,
+              reasonUrl: l.reasonUrl,
+            }}
+          />
+        ))}
+      </section>
+
+      {linkedinToSend.length > 0 && (
+        <Card className="mb-6" title="LinkedIn messages to send" description="Copy and open puts the message on your clipboard and opens the profile. Paste it, send it yourself, then mark it as sent.">
+          <ul className="flex flex-col gap-4">
+            {linkedinToSend.map(({ message: m, lead: l }) => (
+              <li key={m.id} className="flex flex-col gap-2 border-t border-zinc-100 pt-3" data-testid="linkedin-to-send">
+                <div className="flex items-center gap-3">
+                  <span className="font-medium">{l.company}</span>
+                  <span className="text-sm text-zinc-600">{l.stakeholderName}</span>
+                </div>
+                <p className="whitespace-pre-wrap rounded bg-zinc-50 p-2 text-sm">{m.approvedText}</p>
+                <div className="flex items-center gap-3">
+                  {l.linkedinUrl && <CopyAndOpen text={m.approvedText ?? ""} url={l.linkedinUrl} company={l.company} />}
+                  <form action={markSentAction}>
+                    <input type="hidden" name="messageId" value={m.id} />
+                    <Button type="submit" variant="secondary" aria-label={`Mark ${l.company} as sent`}>
+                      Mark as sent
+                    </Button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {emailsApproved.length > 0 && (
+        <Card title="In your Gmail drafts" description="Send these from Gmail. The daily check notices when they are sent.">
+          <ul className="flex flex-col gap-2 text-sm">
+            {emailsApproved.map(({ message: m, lead: l }) => (
+              <li key={m.id} className="flex items-center gap-3" data-testid="gmail-draft">
+                <span className="font-medium">{l.company}</span>
+                <span className="text-zinc-600">{m.subject}</span>
+                <Badge tone="green">Gmail draft</Badge>
+                {m.gmailMessageId && (
+                  <a href={gmailDraftLink(m.gmailMessageId)} target="_blank" rel="noreferrer" className="ml-auto underline">
+                    Open in Gmail
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}

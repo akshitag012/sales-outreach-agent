@@ -230,6 +230,10 @@ export const leads = pgTable(
     lastOutreachAt: timestamp("last_outreach_at", { withTimezone: true }),
     nextTouchAt: timestamp("next_touch_at", { withTimezone: true }),
     rejectedReason: text("rejected_reason"),
+    /** Set while a draft job is queued for this lead; cleared when it finishes. */
+    draftRequestedAt: timestamp("draft_requested_at", { withTimezone: true }),
+    /** Why the last drafting attempt failed, shown to the user. */
+    draftError: text("draft_error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

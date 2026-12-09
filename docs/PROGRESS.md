@@ -97,3 +97,36 @@ Tests: 41 Vitest tests and 7 Playwright flows pass, lint and typecheck clean.
 Open issues:
 - The live acceptance run (`pnpm tsx scripts/acceptance-m4.ts you@example.com`) has not been run: it needs the keys in NEEDS-FROM-ATISHAY.md.
 - The USD 2 cap is still a placeholder until the live run measures the real cost of 10 leads.
+
+## M5 Drafts and approval (branch `m5-drafts-approval`, stacked on M4)
+
+Covers D1 to D7, plus Mark as sent (T4) and Copy and open (T6) for LinkedIn.
+
+Built:
+- Draft writer (Sonnet) and quality check (Haiku) in `/prompts`, adapted from the workshop outreach skill and written for any company: the voice comes from the user's learned notes and examples or their hook idea, the offer from their ICP, and the persona's concerns from "who to contact".
+- D1: a lead with an email gets an email (subject plus body under 120 words); a lead with only LinkedIn gets a message under 300 characters; a lead with neither is listed under "Could not draft" with the reason. Limits are checked in code before the model check.
+- D2: the draft opens with the lead's reason, is shaped by the sub persona, and mentions earlier contact found in Gmail (from or to the lead's domain, 2 years) or Calendar (attendees at the domain, 12 months). Only headers are read.
+- D3: a failing draft is rewritten once with the problems found, then flagged with the reasons shown on the card.
+- D4: the Drafts page lists drafts waiting for approval with approve, edit then approve, reject (rejects the lead with a reason, R7) and feedback (stores the note and redrafts in the background).
+- D5: approving an email calls Gmail `drafts.create` addressed to the lead and stores the draft, message and thread IDs. Nothing is sent. The page links each Gmail draft.
+- D6: the last 20 feedback notes go into every drafting prompt.
+- D7: generated text, approved text and character edit distance are stored; `draft_approved` records the edited flag and distance, and `gmail_draft_created` is tracked.
+- LinkedIn: after approval, Copy and open copies the message and opens the profile in a new tab for the user to paste and send; Mark as sent moves the lead to Sent and schedules follow up 1 from the strategy.
+- After every research run, each new lead is drafted automatically (one Inngest step per lead). The Drafts page has a button for undrafted leads and a Try again for failed ones.
+- Home checklist gains "Approve your first draft".
+- `scripts/acceptance-m5.ts` runs the live acceptance checks.
+
+Tests: 53 Vitest tests and 8 Playwright flows pass, lint and typecheck clean.
+- Every contactable lead from a 10 lead run gets a draft within the limits that contains its reason; writer runs on Sonnet and the check on Haiku.
+- Prior contact in Gmail is passed to the writer and mentioned; none for other companies.
+- Quality failure once leads to a rewrite with the reasons; twice leads to Flagged; an over limit draft is caught in code without a model call; invalid JSON twice marks the lead failed.
+- Approving an email creates a Gmail draft in the fixture mailbox addressed to the lead, nothing is sent, and the IDs are stored; edits store the edit distance; a second approval is refused.
+- LinkedIn approval does not touch Gmail; Mark as sent sets Sent and follow up 1 three days later.
+- A feedback note changes the next draft (no greeting, shorter), and only the newest 20 notes are used.
+- Rejecting a draft rejects the lead with the reason. Another user cannot see or act on the drafts.
+- The Google client has no send method, and the `messages.send` grep test still passes.
+- Playwright: run, 8 drafts appear, approve an email, redraft with feedback, edit and approve a LinkedIn message, Copy and open (LinkedIn blocked in the test browser), Mark as sent, reject.
+
+Open issues:
+- The live acceptance run (`pnpm tsx --env-file=.env.local scripts/acceptance-m5.ts you@example.com`) needs the same keys as M4 and a test Gmail account.
+- Follow up drafts (steps 1 to 3) and Gmail sent and reply detection come in M6.
