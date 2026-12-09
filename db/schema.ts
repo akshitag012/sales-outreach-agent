@@ -1,0 +1,352 @@
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type {
+  GapQuestion,
+  IcpSections,
+  QualityResult,
+  VoiceExample,
+  VoiceNotes,
+} from "@/lib/types";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+const userId = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+/** One row per workspace (A1). */
+export const users = pgTable("users", {
+  id: id(),
+  email: text("email").notNull().unique(),
+  name: text("name"),
+  timeZone: text("time_zone").notNull().default("UTC"),
+  /** R8: the user's own enrichment provider and key (encrypted). */
+  enrichmentProvider: text("enrichment_provider", {
+    enum: ["apollo", "hunter"],
+  }),
+  enrichmentKeyEnc: text("enrichment_key_enc"),
+  /** R1: leads per run, 5 to 25. */
+  leadTarget: integer("lead_target").notNull().default(10),
+  dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Encrypted OAuth tokens for Gmail and Calendar (A2, A3). */
+export const googleConnections = pgTable(
+  "google_connections",
+  {
+    id: id(),
+    userId: userId(),
+    googleEmail: text("google_email"),
+    scopes: text("scopes").notNull(),
+    accessTokenEnc: text("access_token_enc").notNull(),
+    refreshTokenEnc: text("refresh_token_enc"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("google_connections_user_idx").on(t.userId)],
+);
+
+/** Output of client discovery (I1, I2). */
+export const clients = pgTable(
+  "clients",
+  {
+    id: id(),
+    userId: userId(),
+    company: text("company").notNull(),
+    domain: text("domain"),
+    evidenceType: text("evidence_type", {
+      enum: ["proposal", "invoice", "signed_document", "repeat_meetings", "other"],
+    }).notNull(),
+    /** Gmail message ID or Calendar event ID. */
+    evidenceRef: text("evidence_ref").notNull(),
+    evidenceUrl: text("evidence_url"),
+    evidenceNote: text("evidence_note"),
+    kept: boolean("kept").notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("clients_user_idx").on(t.userId)],
+);
+
+/** Six ICP sections with evidence references (I3, I4, I6). */
+export const icpVersions = pgTable(
+  "icp_versions",
+  {
+    id: id(),
+    userId: userId(),
+    version: integer("version").notNull(),
+    sections: jsonb("sections").$type<IcpSections>().notNull(),
+    gapQuestions: jsonb("gap_questions").$type<GapQuestion[]>().notNull().default([]),
+    source: text("source", { enum: ["discovery", "questionnaire"] }).notNull(),
+    isCurrent: boolean("is_current").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("icp_versions_user_idx").on(t.userId),
+    uniqueIndex("icp_versions_user_version_idx").on(t.userId, t.version),
+  ],
+);
+
+/** Voice used for drafting (V1, V2, V3). */
+export const voiceProfiles = pgTable(
+  "voice_profiles",
+  {
+    id: id(),
+    userId: userId(),
+    mode: text("mode", { enum: ["learned", "hook"] }).notNull(),
+    notes: jsonb("notes").$type<VoiceNotes | null>(),
+    examples: jsonb("examples").$type<VoiceExample[]>().notNull().default([]),
+    hookText: text("hook_text"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("voice_profiles_user_idx").on(t.userId)],
+);
+
+/** Follow up strategy, steps 1 to 3 (V4). */
+export const sequenceSteps = pgTable(
+  "sequence_steps",
+  {
+    id: id(),
+    userId: userId(),
+    stepNumber: integer("step_number").notNull(),
+    purpose: text("purpose").notNull(),
+    delayDays: integer("delay_days").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("sequence_steps_user_step_idx").on(t.userId, t.stepNumber)],
+);
+
+/** One row per research run (R1, I6). */
+export const researchRuns = pgTable(
+  "research_runs",
+  {
+    id: id(),
+    userId: userId(),
+    icpVersionId: uuid("icp_version_id").references(() => icpVersions.id, {
+      onDelete: "set null",
+    }),
+    status: text("status", {
+      enum: ["queued", "running", "completed", "stopped_cost_cap", "failed"],
+    })
+      .notNull()
+      .default("queued"),
+    trigger: text("trigger", { enum: ["manual", "daily"] }).notNull().default("manual"),
+    leadTarget: integer("lead_target").notNull().default(10),
+    leadsCompleted: integer("leads_completed").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 10, scale: 4, mode: "number" })
+      .notNull()
+      .default(0),
+    costCapUsd: numeric("cost_cap_usd", { precision: 10, scale: 4, mode: "number" })
+      .notNull()
+      .default(2),
+    error: text("error"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("research_runs_user_idx").on(t.userId)],
+);
+
+export const LEAD_STATUSES = [
+  "not_contacted",
+  "drafted",
+  "approved",
+  "sent",
+  "follow_up_needed",
+  "replied",
+  "closed",
+  "rejected",
+] as const;
+export type LeadStatus = (typeof LEAD_STATUSES)[number];
+
+/** The leads table shown to the user (R2). */
+export const leads = pgTable(
+  "leads",
+  {
+    id: id(),
+    userId: userId(),
+    runId: uuid("run_id").references(() => researchRuns.id, { onDelete: "set null" }),
+    company: text("company").notNull(),
+    domain: text("domain"),
+    website: text("website"),
+    stakeholderName: text("stakeholder_name"),
+    title: text("title"),
+    email: text("email"),
+    /** R4: "apollo", "hunter" or the URL of the public page. Required when email is set. */
+    emailSource: text("email_source"),
+    linkedinUrl: text("linkedin_url"),
+    /** R5: the web search result the LinkedIn URL came from. */
+    linkedinSource: text("linkedin_source"),
+    reason: text("reason"),
+    reasonUrl: text("reason_url"),
+    reasonDate: date("reason_date"),
+    subPersona: text("sub_persona"),
+    fitScore: integer("fit_score"),
+    /** R6 */
+    noRecentSignal: boolean("no_recent_signal").notNull().default(false),
+    outreachStatus: text("outreach_status", { enum: LEAD_STATUSES })
+      .notNull()
+      .default("not_contacted"),
+    /** Highest sequence step sent so far: 0 is the first outreach. */
+    currentStep: integer("current_step").notNull().default(0),
+    lastOutreachAt: timestamp("last_outreach_at", { withTimezone: true }),
+    nextTouchAt: timestamp("next_touch_at", { withTimezone: true }),
+    rejectedReason: text("rejected_reason"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("leads_user_idx").on(t.userId)],
+);
+
+/** Sources behind each lead. */
+export const evidence = pgTable(
+  "evidence",
+  {
+    id: id(),
+    userId: userId(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    publishedOn: date("published_on"),
+    quote: text("quote"),
+    kind: text("kind", {
+      enum: ["reason", "company", "stakeholder", "email", "linkedin", "other"],
+    }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("evidence_user_idx").on(t.userId), index("evidence_lead_idx").on(t.leadId)],
+);
+
+export const MESSAGE_STATUSES = [
+  "drafted",
+  "flagged",
+  "approved",
+  "rejected",
+  "sent",
+  "superseded",
+] as const;
+
+/** Every draft and its outcome (D1 to D7, T1 to T4). */
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    userId: userId(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    channel: text("channel", { enum: ["email", "linkedin"] }).notNull(),
+    stepNumber: integer("step_number").notNull().default(0),
+    toEmail: text("to_email"),
+    subject: text("subject"),
+    generatedText: text("generated_text").notNull(),
+    approvedText: text("approved_text"),
+    editDistance: integer("edit_distance"),
+    quality: jsonb("quality").$type<QualityResult | null>(),
+    status: text("status", { enum: MESSAGE_STATUSES }).notNull().default("drafted"),
+    gmailDraftId: text("gmail_draft_id"),
+    gmailMessageId: text("gmail_message_id"),
+    gmailThreadId: text("gmail_thread_id"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("messages_user_idx").on(t.userId), index("messages_lead_idx").on(t.leadId)],
+);
+
+/** User feedback reused in prompts (D6). */
+export const feedbackNotes = pgTable(
+  "feedback_notes",
+  {
+    id: id(),
+    userId: userId(),
+    messageId: uuid("message_id").references(() => messages.id, { onDelete: "set null" }),
+    text: text("text").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("feedback_notes_user_idx").on(t.userId)],
+);
+
+/** Cost and audit trail for every LLM call. */
+export const llmCalls = pgTable(
+  "llm_calls",
+  {
+    id: id(),
+    userId: userId(),
+    runId: uuid("run_id").references(() => researchRuns.id, { onDelete: "set null" }),
+    step: text("step").notNull(),
+    model: text("model").notNull(),
+    promptVersion: text("prompt_version").notNull(),
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    webSearches: integer("web_searches").notNull().default(0),
+    costUsd: numeric("cost_usd", { precision: 10, scale: 6, mode: "number" })
+      .notNull()
+      .default(0),
+    ok: boolean("ok").notNull().default(true),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("llm_calls_user_idx").on(t.userId)],
+);
+
+/** Audit log of user and system actions. */
+export const events = pgTable(
+  "events",
+  {
+    id: id(),
+    userId: userId(),
+    type: text("type").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("events_user_idx").on(t.userId), index("events_type_idx").on(t.type)],
+);
+
+/** Every table that holds per-user rows. Delete all my data walks this list. */
+export const userOwnedTables = [
+  events,
+  llmCalls,
+  feedbackNotes,
+  messages,
+  evidence,
+  leads,
+  researchRuns,
+  sequenceSteps,
+  voiceProfiles,
+  icpVersions,
+  clients,
+  googleConnections,
+] as const;
+

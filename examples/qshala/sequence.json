@@ -1,0 +1,5 @@
+[
+  { "stepNumber": 1, "delayDays": 3, "purpose": "Share social proof: examples of similar clients" },
+  { "stepNumber": 2, "delayDays": 7, "purpose": "Share a new value proposition of the service" },
+  { "stepNumber": 3, "delayDays": 14, "purpose": "Address top objections such as pricing or effort on the client's side" }
+]

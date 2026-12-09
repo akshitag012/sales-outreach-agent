@@ -1,0 +1,68 @@
+import { redirect } from "next/navigation";
+import { auth, signIn, testLoginEnabled } from "@/auth";
+import { getDb } from "@/db";
+import { getUser } from "@/db/queries/users";
+import { Button, Card, inputClass } from "@/components/ui";
+
+export default async function Landing(props: PageProps<"/">) {
+  const params = await props.searchParams;
+  const session = await auth();
+  if (session?.user?.id) {
+    const user = await getUser(await getDb(), session.user.id);
+    if (user) redirect("/dashboard");
+  }
+
+  async function google() {
+    "use server";
+    await signIn("google", { redirectTo: "/dashboard" });
+  }
+
+  async function testLogin(formData: FormData) {
+    "use server";
+    await signIn("test-login", {
+      email: formData.get("email"),
+      name: formData.get("name"),
+      redirectTo: "/dashboard",
+    });
+  }
+
+  return (
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-6 py-16">
+      <div>
+        <h1 className="text-3xl font-semibold text-zinc-900">Outreach agent</h1>
+        <p className="mt-3 text-zinc-600">
+          Ten researched leads per run, an outreach draft for each in your own voice, and follow
+          ups until they reply. You approve everything. Approved emails become Gmail drafts: this
+          app never sends a message.
+        </p>
+      </div>
+      {params.deleted === "1" && (
+        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+          Your workspace and all of its data were deleted.
+        </p>
+      )}
+      <Card>
+        <form action={google}>
+          <Button type="submit" className="w-full">
+            Sign in with Google
+          </Button>
+        </form>
+        <p className="mt-3 text-xs text-zinc-500">
+          Sign in asks only for your name and email. Gmail and Calendar access is requested on
+          the next screen, with an explanation of what each is used for.
+        </p>
+      </Card>
+      {testLoginEnabled && (
+        <Card title="Test sign in" description="Local and test runs only. Disabled in production.">
+          <form action={testLogin} className="flex flex-col gap-3">
+            <input name="email" type="email" required placeholder="you@example.com" aria-label="Test email" className={inputClass} />
+            <input name="name" placeholder="Name (optional)" aria-label="Test name" className={inputClass} />
+            <Button type="submit" variant="secondary">
+              Sign in as test user
+            </Button>
+          </form>
+        </Card>
+      )}
+    </main>
+  );
+}
