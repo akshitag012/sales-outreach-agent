@@ -55,24 +55,29 @@ const lead = (rows: (typeof s.leads.$inferSelect)[], company: string) => rows.fi
 const writerCalls = () => fixtureLog().filter((r) => r.step === "draft_writer");
 
 describe("M5 acceptance: drafts and approval (D1 to D7)", () => {
-  it("drafts every contactable lead within the D1 limits, opening with the reason (D1, D2)", async () => {
+  it("drafts an email and a LinkedIn message where both exist, within the D1 limits, opening with the reason (D1, D2)", async () => {
     const { user, deps, rows } = await withLeads();
     expect(rows).toHaveLength(10);
     const msgs = await draftAll(user.id, deps);
     const contactable = rows.filter((l) => l.email || l.linkedinUrl);
-    expect(msgs).toHaveLength(contactable.length);
+    // One message per channel we can reach the lead on: email, LinkedIn, or both.
+    for (const l of rows) {
+      const mine = msgs.filter((m) => m.leadId === l.id).map((m) => m.channel).sort();
+      expect(mine).toEqual([...(l.email ? ["email"] : []), ...(l.linkedinUrl ? ["linkedin"] : [])].sort());
+    }
+    expect(rows.filter((l) => l.email && l.linkedinUrl).length).toBeGreaterThan(0);
+    expect(msgs).toHaveLength(rows.filter((l) => l.email).length + rows.filter((l) => l.linkedinUrl).length);
     for (const m of msgs) {
       const l = rows.find((x) => x.id === m.leadId)!;
       expect(m.status).toBe("drafted");
       expect(m.quality?.pass).toBe(true);
       expect(m.generatedText).toContain(l.reason!);
-      if (l.email) {
-        expect(m.channel).toBe("email");
+      if (m.channel === "email") {
         expect(m.toEmail).toBe(l.email);
         expect(m.subject).toBeTruthy();
         expect(wordCount(m.generatedText)).toBeLessThan(EMAIL_MAX_WORDS);
       } else {
-        expect(m.channel).toBe("linkedin");
+        expect(l.linkedinUrl).toBeTruthy();
         expect(m.subject).toBeNull();
         expect(m.generatedText.length).toBeLessThan(LINKEDIN_MAX_CHARS);
       }
@@ -91,7 +96,7 @@ describe("M5 acceptance: drafts and approval (D1 to D7)", () => {
     const calls = await db.select().from(s.llmCalls).where(eq(s.llmCalls.userId, user.id));
     expect(calls.filter((c) => c.step === "draft_writer").every((c) => c.model.includes("sonnet"))).toBe(true);
     expect(calls.filter((c) => c.step === "quality_check").every((c) => c.model.includes("haiku"))).toBe(true);
-    expect(calls.filter((c) => c.step === "quality_check")).toHaveLength(contactable.length);
+    expect(calls.filter((c) => c.step === "quality_check")).toHaveLength(msgs.length);
   });
 
   it("mentions earlier contact found in Gmail or Calendar (D2)", async () => {
@@ -131,6 +136,9 @@ describe("M5 acceptance: drafts and approval (D1 to D7)", () => {
     expect(writerCalls()).toHaveLength(2);
     expect(readInput<DraftWriterVars>(writerCalls()[1]!.user).fixFromLastAttempt).toEqual(["Claims a client that is not in the evidence."]);
 
+    // A draft waiting for approval is left alone; only a cleared one is drafted again.
+    expect(await draftLead(db, user.id, helio.id, deps)).toBeNull();
+    await db.update(s.messages).set({ status: "superseded" }).where(eq(s.messages.id, fixed.id));
     fixtureLog().length = 0;
     setFixtureHandler("quality_check", () => ({ json: { pass: false, reasons: ["Two asks."] } }));
     const flagged = (await draftLead(db, user.id, helio.id, deps))!;

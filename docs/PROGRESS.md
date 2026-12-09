@@ -160,3 +160,18 @@ Open issues:
 - The digest is sent with Resend and needs `RESEND_API_KEY` and `DIGEST_FROM_EMAIL`. Without them the daily job runs and records the digest as skipped.
 - Sentry is not wired in yet (no DSN); errors are logged to the console and job failures show in Inngest.
 - The admin page computes metrics in memory per user, which is fine for the pilot's 5 users.
+
+## Email and LinkedIn drafts, and dictation (branch `both-channels-dictation`, stacked on M6)
+
+Asked for after M6: draft on both channels when we can, and let people speak instead of type.
+
+Built:
+- Channel choice: a lead with a found email and a LinkedIn profile gets two drafts, one email and one LinkedIn message. A lead with only a LinkedIn profile gets a LinkedIn draft; a lead with only an email gets an email draft. No email is ever guessed (R8 still holds).
+- Drafts page: one card per lead with the person, their email, a link to their LinkedIn profile and the reason. Each channel has its own editor, length counter, Approve, Redraft with feedback, and (when the lead has both) Skip. The user can approve either or both. Rejecting the lead still rejects everything for that lead.
+- Follow ups go out on each channel that was actually sent at step 1: send only the email and only the email gets follow ups; send both and both do. A reply on either channel stops both.
+- Dictation: a microphone button on the text boxes (drafts, feedback, reject reasons, ICP answers, voice examples, notes, strategy). It uses the browser's own speech recognition (Chrome, Edge, Safari); Firefox shows no button. No new dependency and the app never receives audio; Chrome sends audio to Google's speech service and Safari to Apple's.
+
+Tests: 66 Vitest tests and 10 Playwright flows. New: a lead with both channels gets both drafts; skipping one does not reject the lead and is not redrafted; follow ups follow the channels sent; the digest counts drafts per message.
+
+Open issues:
+- Dictation needs microphone permission and an internet connection in Chrome. It is not covered by automated tests (browsers in tests have no microphone).

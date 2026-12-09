@@ -1,5 +1,6 @@
 "use client";
 
+import { Dictate } from "@/components/dictate";
 import { useState, useTransition } from "react";
 import { Button, Card, inputClass } from "@/components/ui";
 import type { VoiceCandidate } from "@/lib/services/voice";
@@ -105,14 +106,15 @@ export function VoiceSetup({ initialHook }: { initialHook?: string | null }) {
             >
               <div className="flex flex-col gap-3" data-testid="paste-examples">
                 {pasted.map((p, i) => (
-                  <textarea
-                    key={i}
-                    className={inputClass}
-                    rows={5}
-                    value={p}
-                    aria-label={`Pasted example ${i + 1}`}
-                    onChange={(e) => setPasted((ps) => ps.map((x, j) => (j === i ? e.target.value : x)))}
-                  />
+                  <Dictate key={i}>
+                    <textarea
+                      className={inputClass}
+                      rows={5}
+                      value={p}
+                      aria-label={`Pasted example ${i + 1}`}
+                      onChange={(e) => setPasted((ps) => ps.map((x, j) => (j === i ? e.target.value : x)))}
+                    />
+                  </Dictate>
                 ))}
                 {pasted.length < 10 && (
                   <button type="button" className="self-start text-sm underline" onClick={() => setPasted((p) => [...p, ""])}>
@@ -138,7 +140,9 @@ export function VoiceSetup({ initialHook }: { initialHook?: string | null }) {
           title="Hook idea"
           description="Describe the hook every first message should use. For example: open with a 3 question quiz about the lead's organisation and make the quiz the reason to reply."
         >
-          <textarea className={inputClass} rows={4} value={hook} aria-label="Hook idea" onChange={(e) => setHook(e.target.value)} />
+          <Dictate>
+            <textarea className={inputClass} rows={4} value={hook} aria-label="Hook idea" onChange={(e) => setHook(e.target.value)} />
+          </Dictate>
           <Button type="button" className="mt-3" onClick={saveHook} disabled={pending}>
             Save hook
           </Button>

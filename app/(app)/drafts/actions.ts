@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
-import { addFeedback, approveMessage, markMessageSent, rejectDraft, requestDrafts } from "@/lib/services/drafts";
+import { addFeedback, approveMessage, markMessageSent, rejectDraft, requestDrafts, skipMessage } from "@/lib/services/drafts";
 
 const done = () => revalidatePath("/drafts");
 
@@ -49,4 +49,15 @@ export async function draftLeadsAction(formData: FormData) {
   const leadIds = await requestDrafts(db, user.id, one ? [String(one)] : undefined);
   if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
   done();
+}
+
+export async function skipAction(input: { messageId: string }) {
+  const { db, user } = await requireUser();
+  try {
+    await skipMessage(db, user.id, input.messageId);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  done();
+  return {};
 }

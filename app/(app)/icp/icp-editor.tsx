@@ -1,5 +1,6 @@
 "use client";
 
+import { Dictate } from "@/components/dictate";
 import { useState, useTransition } from "react";
 import { Button, Card, inputClass } from "@/components/ui";
 import { ICP_SECTION_LABELS, type ContactLine, type GapQuestion, type IcpLine, type IcpSections } from "@/lib/types";
@@ -90,15 +91,17 @@ export function IcpEditor({
             {questions.map((q, i) => (
               <label key={q.id} className="flex flex-col gap-1 text-sm">
                 <span className="font-medium text-zinc-800">{q.question}</span>
-                <textarea
-                  className={inputClass}
-                  rows={2}
-                  value={q.answer ?? ""}
-                  aria-label={q.question}
-                  onChange={(e) =>
-                    setQuestions((qs) => qs.map((x, j) => (j === i ? { ...x, answer: e.target.value } : x)))
-                  }
-                />
+                <Dictate>
+                  <textarea
+                    className={inputClass}
+                    rows={2}
+                    value={q.answer ?? ""}
+                    aria-label={q.question}
+                    onChange={(e) =>
+                      setQuestions((qs) => qs.map((x, j) => (j === i ? { ...x, answer: e.target.value } : x)))
+                    }
+                  />
+                </Dictate>
               </label>
             ))}
             {canRedraft && (
@@ -119,35 +122,43 @@ export function IcpEditor({
               <li key={i} className="flex flex-col gap-2 rounded-md border border-zinc-100 p-2" data-testid="icp-line">
                 {key === "whoToContact" ? (
                   <div className="grid gap-2 md:grid-cols-3">
-                    <input
-                      className={inputClass}
-                      placeholder="Job title"
-                      aria-label="Job title"
-                      value={(line as ContactLine).title}
-                      onChange={(e) => update("whoToContact", i, { title: e.target.value })}
-                    />
-                    <input
-                      className={inputClass}
-                      placeholder="Sub persona"
-                      aria-label="Sub persona"
-                      value={(line as ContactLine).subPersona}
-                      onChange={(e) => update("whoToContact", i, { subPersona: e.target.value })}
-                    />
-                    <input
-                      className={inputClass}
-                      placeholder="Cares about"
-                      aria-label="Cares about"
-                      value={(line as ContactLine).caresAbout}
-                      onChange={(e) => update("whoToContact", i, { caresAbout: e.target.value })}
-                    />
+                    <Dictate>
+                      <input
+                        className={inputClass}
+                        placeholder="Job title"
+                        aria-label="Job title"
+                        value={(line as ContactLine).title}
+                        onChange={(e) => update("whoToContact", i, { title: e.target.value })}
+                      />
+                    </Dictate>
+                    <Dictate>
+                      <input
+                        className={inputClass}
+                        placeholder="Sub persona"
+                        aria-label="Sub persona"
+                        value={(line as ContactLine).subPersona}
+                        onChange={(e) => update("whoToContact", i, { subPersona: e.target.value })}
+                      />
+                    </Dictate>
+                    <Dictate>
+                      <input
+                        className={inputClass}
+                        placeholder="Cares about"
+                        aria-label="Cares about"
+                        value={(line as ContactLine).caresAbout}
+                        onChange={(e) => update("whoToContact", i, { caresAbout: e.target.value })}
+                      />
+                    </Dictate>
                   </div>
                 ) : (
-                  <input
-                    className={inputClass}
-                    aria-label={`${ICP_SECTION_LABELS[key]} line`}
-                    value={line.text}
-                    onChange={(e) => update(key, i, { text: e.target.value })}
-                  />
+                  <Dictate>
+                    <input
+                      className={inputClass}
+                      aria-label={`${ICP_SECTION_LABELS[key]} line`}
+                      value={line.text}
+                      onChange={(e) => update(key, i, { text: e.target.value })}
+                    />
+                  </Dictate>
                 )}
                 <div className="flex items-center justify-between">
                   <EvidenceBadge evidence={line.evidence} />

@@ -1,3 +1,4 @@
+import { Dictate } from "@/components/dictate";
 import type { leads } from "@/db/schema";
 import { Badge } from "@/components/ui";
 import { markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
@@ -116,13 +117,15 @@ export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowRe
                       <summary className="cursor-pointer text-xs text-zinc-600 underline">Reject</summary>
                       <form action={rejectLeadAction} className="mt-2 flex flex-col gap-2">
                         <input type="hidden" name="leadId" value={l.id} />
-                        <input
-                          name="reason"
-                          required
-                          placeholder="Why is this a bad fit?"
-                          aria-label={`Reason for rejecting ${l.company}`}
-                          className="w-48 rounded border border-zinc-300 px-2 py-1 text-xs"
-                        />
+                        <Dictate className="w-56">
+                          <input
+                            name="reason"
+                            required
+                            placeholder="Why is this a bad fit?"
+                            aria-label={`Reason for rejecting ${l.company}`}
+                            className="w-full rounded border border-zinc-300 px-2 py-1 text-xs"
+                          />
+                        </Dictate>
                         <button className="self-start rounded bg-zinc-900 px-2 py-1 text-xs text-white">Reject lead</button>
                       </form>
                     </details>

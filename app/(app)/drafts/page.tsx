@@ -5,7 +5,7 @@ import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { listQueue } from "@/lib/services/drafts";
 import { draftLeadsAction, markSentAction } from "./actions";
 import { CopyAndOpen } from "./copy-and-open";
-import { DraftCard } from "./draft-card";
+import { LeadDrafts } from "./draft-card";
 
 const gmailDraftLink = (messageId: string) => `https://mail.google.com/mail/u/0/#drafts?compose=${messageId}`;
 
@@ -13,6 +13,15 @@ export default async function DraftsPage() {
   const { db, user } = await requireUser();
   const q = await listQueue(db, user.id);
   const linkedinToSend = q.approved.filter((r) => r.message.channel === "linkedin");
+  // One card per lead and step, holding its email and LinkedIn drafts.
+  const byKey = new Map<string, { lead: (typeof q.toReview)[number]["lead"]; drafts: (typeof q.toReview)[number]["message"][] }>();
+  for (const { message, lead } of q.toReview) {
+    const key = `${lead.id}:${message.stepNumber}`;
+    const g = byKey.get(key) ?? { lead, drafts: [] };
+    g.drafts.push(message);
+    byKey.set(key, g);
+  }
+  const groups = [...byKey.values()];
   const emailsApproved = q.approved.filter((r) => r.message.channel === "email").slice(0, 20);
 
   return (
@@ -55,30 +64,37 @@ export default async function DraftsPage() {
       )}
 
       <section className="mb-8 flex flex-col gap-4" data-testid="queue">
-        <h2 className="text-lg font-semibold">Waiting for approval ({q.toReview.length})</h2>
-        {q.toReview.length === 0 && (
+        <h2 className="text-lg font-semibold">Waiting for approval ({groups.length})</h2>
+        {groups.length === 0 && (
           <p className="text-sm text-zinc-500">
             Nothing to review. New leads from <Link href="/leads" className="underline">a research run</Link> are drafted automatically.
           </p>
         )}
-        {q.toReview.map(({ message: m, lead: l }) => (
-          <DraftCard
-            key={m.id}
-            messageId={m.id}
-            channel={m.channel}
-            stepNumber={m.stepNumber}
-            subject={m.subject}
-            body={m.generatedText}
-            flaggedReasons={m.status === "flagged" ? (m.quality?.reasons ?? []) : null}
+        {groups.map((g) => (
+          <LeadDrafts
+            key={`${g.lead.id}-${g.drafts[0]!.stepNumber}`}
             lead={{
-              company: l.company,
-              stakeholderName: l.stakeholderName,
-              title: l.title,
-              email: m.toEmail ?? l.email,
-              linkedinUrl: l.linkedinUrl,
-              reason: l.reason,
-              reasonUrl: l.reasonUrl,
+              company: g.lead.company,
+              stakeholderName: g.lead.stakeholderName,
+              title: g.lead.title,
+              email: g.lead.email,
+              linkedinUrl: g.lead.linkedinUrl,
+              reason: g.lead.reason,
+              reasonUrl: g.lead.reasonUrl,
             }}
+            drafts={g.drafts
+              .sort((a, b) => (a.channel === "email" ? -1 : 1) - (b.channel === "email" ? -1 : 1))
+              .map((m) => ({
+                messageId: m.id,
+                channel: m.channel,
+                stepNumber: m.stepNumber,
+                subject: m.subject,
+                body: m.generatedText,
+                flaggedReasons: m.status === "flagged" ? (m.quality?.reasons ?? []) : null,
+              }))}
+            done={q.approved
+              .filter((r) => r.lead.id === g.lead.id)
+              .map((r) => ({ channel: r.message.channel, status: r.message.channel === "email" ? "in Gmail drafts" : "approved" }))}
           />
         ))}
       </section>

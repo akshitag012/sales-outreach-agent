@@ -9,7 +9,7 @@ import { fixtureMailbox, resetFixtureMailboxes, simulateReply, simulateSend } fr
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { fixtureCheckUrl } from "@/lib/links";
 import { isAdmin, userMetrics } from "@/lib/services/admin";
-import { approveMessage, draftLeads, markMessageSent, requestDrafts } from "@/lib/services/drafts";
+import { approveMessage, draftLeadMessages, draftLeads, markMessageSent, requestDrafts, skipMessage } from "@/lib/services/drafts";
 import { createRun, executeRun, type ResearchDeps } from "@/lib/services/research";
 import { advanceSequences, buildDigest, markReplied, runDaily, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
 import { wordCount } from "@/lib/text";
@@ -49,11 +49,17 @@ async function setUp(email = EMAIL) {
 
 const leadOf = async (id: string) => (await db.query.leads.findFirst({ where: eq(s.leads.id, id) }))!;
 const msgOf = async (id: string) => (await db.query.messages.findFirst({ where: eq(s.messages.id, id) }))!;
-const activeFor = (leadId: string) =>
+const activeFor = (leadId: string, channel?: "email" | "linkedin") =>
   db
     .select()
     .from(s.messages)
-    .where(and(eq(s.messages.leadId, leadId), inArray(s.messages.status, ["drafted", "flagged"])));
+    .where(
+      and(
+        eq(s.messages.leadId, leadId),
+        inArray(s.messages.status, ["drafted", "flagged"]),
+        ...(channel ? [eq(s.messages.channel, channel)] : []),
+      ),
+    );
 
 describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
   it("a Gmail draft the user sends moves the lead to Sent (T1)", async () => {
@@ -81,11 +87,11 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     const approved = await approveMessage(db, user.id, m.id, {}, deps(T0));
     simulateSend(EMAIL, approved.gmailDraftId!, T0);
     await runDaily(db, user.id, deps(at(1)));
-    expect(await activeFor(m.leadId)).toHaveLength(0); // not due yet
+    expect(await activeFor(m.leadId, "email")).toHaveLength(0); // not due yet
 
     fixtureLog().length = 0;
     await runDaily(db, user.id, deps(at(3, 1)));
-    const [f1] = await activeFor(m.leadId);
+    const [f1] = await activeFor(m.leadId, "email");
     expect(f1).toBeDefined();
     expect(f1!.stepNumber).toBe(1);
     expect(f1!.channel).toBe("email");
@@ -119,11 +125,12 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     const lead = await leadOf(m.leadId);
     expect(lead.outreachStatus).toBe("replied");
     expect(lead.nextTouchAt).toBeNull();
-    expect(await activeFor(m.leadId)).toHaveLength(0);
+    expect(await activeFor(m.leadId, "email")).toHaveLength(0);
     await runDaily(db, user.id, deps(at(10)));
     await runDaily(db, user.id, deps(at(30)));
     const all = await db.select().from(s.messages).where(eq(s.messages.leadId, m.leadId));
-    expect(all.map((x) => x.stepNumber)).toEqual([0]);
+    expect(all.filter((x) => x.stepNumber > 0)).toEqual([]); // no follow up on any channel
+    expect(all.filter((x) => x.status === "drafted" || x.status === "flagged")).toEqual([]); // the LinkedIn draft left the queue too
     expect((await db.select().from(s.events).where(eq(s.events.type, "reply_detected"))).length).toBe(1);
   });
 
@@ -133,11 +140,11 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     const approved = await approveMessage(db, user.id, m.id, {}, deps(T0));
     simulateSend(EMAIL, approved.gmailDraftId!, T0);
     await runDaily(db, user.id, deps(at(3, 1)));
-    expect(await activeFor(m.leadId)).toHaveLength(1);
+    expect(await activeFor(m.leadId, "email")).toHaveLength(1);
     simulateReply(EMAIL, approved.gmailThreadId!, at(3, 5));
     await syncGmail(db, user.id, deps(at(3, 6)));
     expect((await leadOf(m.leadId)).outreachStatus).toBe("replied");
-    expect(await activeFor(m.leadId)).toHaveLength(0);
+    expect(await activeFor(m.leadId, "email")).toHaveLength(0);
   });
 
   it("runs the full sequence: follow ups 1 to 3 on the strategy delays, then Closed", async () => {
@@ -149,7 +156,7 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     for (const [step, delay] of [[1, 3], [2, 7], [3, 14]] as const) {
       day += delay;
       await runDaily(db, user.id, deps(at(day, 4)));
-      const [f] = await activeFor(m.leadId);
+      const [f] = await activeFor(m.leadId, "email");
       expect(f?.stepNumber).toBe(step);
       a = await approveMessage(db, user.id, f!.id, {}, deps(at(day, 4)));
       simulateSend(EMAIL, a.gmailDraftId!, at(day, 4));
@@ -160,7 +167,7 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect((await leadOf(m.leadId)).outreachStatus).toBe("sent");
     await runDaily(db, user.id, deps(at(day + 14, 4)));
     expect((await leadOf(m.leadId)).outreachStatus).toBe("closed");
-    expect(await activeFor(m.leadId)).toHaveLength(0);
+    expect(await activeFor(m.leadId, "email")).toHaveLength(0);
   });
 
   it("LinkedIn: Mark as sent, then a LinkedIn follow up under 300 characters; Mark as replied stops it (T4)", async () => {
@@ -274,5 +281,47 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect(metrics.costPerLead).toBeGreaterThan(0);
     expect(metrics.costPerApprovedDraft).toBeGreaterThan(0);
     expect(metrics.minutesToFirstApproval).not.toBeNull();
+  });
+});
+
+describe("Either or both channels", () => {
+  it("a lead with email and LinkedIn: skip one, approve the other, and follow ups use only the channel sent", async () => {
+    const { user, deps, msgs } = await setUp();
+    const copperLead = msgs.find((m) => m.channel === "linkedin" && msgs.some((x) => x.leadId === m.leadId && x.channel === "email"))!.leadId;
+    const email = msgs.find((m) => m.leadId === copperLead && m.channel === "email")!;
+    const li = msgs.find((m) => m.leadId === copperLead && m.channel === "linkedin")!;
+
+    await skipMessage(db, user.id, li.id);
+    expect((await msgOf(li.id)).status).toBe("rejected");
+    expect((await leadOf(copperLead)).outreachStatus).toBe("drafted"); // the lead is not rejected
+    // A skipped channel is not drafted again.
+    expect(await draftLeadMessages(db, user.id, copperLead, deps(T0))).toEqual([]);
+
+    const a = await approveMessage(db, user.id, email.id, {}, deps(T0));
+    simulateSend(EMAIL, a.gmailDraftId!, T0);
+    await runDaily(db, user.id, deps(at(3, 1)));
+    const active = await activeFor(copperLead);
+    expect(active.map((m) => [m.channel, m.stepNumber])).toEqual([["email", 1]]);
+  });
+
+  it("both channels approved and sent: follow ups are drafted on both", async () => {
+    const { user, deps, msgs } = await setUp();
+    const both = msgs.find((m) => m.channel === "linkedin" && msgs.some((x) => x.leadId === m.leadId && x.channel === "email"))!.leadId;
+    const email = msgs.find((m) => m.leadId === both && m.channel === "email")!;
+    const li = msgs.find((m) => m.leadId === both && m.channel === "linkedin")!;
+    const a = await approveMessage(db, user.id, email.id, {}, deps(T0));
+    expect((await leadOf(both)).outreachStatus).toBe("approved");
+    simulateSend(EMAIL, a.gmailDraftId!, T0);
+    await syncGmail(db, user.id, deps(at(0, 1)));
+    expect((await leadOf(both)).outreachStatus).toBe("sent");
+    // Approving the LinkedIn message after the email went out keeps the lead at Sent.
+    await approveMessage(db, user.id, li.id, {}, deps(at(0, 2)));
+    expect((await leadOf(both)).outreachStatus).toBe("sent");
+    await markMessageSent(db, user.id, li.id, at(0, 2));
+    await runDaily(db, user.id, deps(at(3, 3)));
+    const active = await activeFor(both);
+    expect(active.map((m) => m.channel).sort()).toEqual(["email", "linkedin"]);
+    expect(active.every((m) => m.stepNumber === 1)).toBe(true);
+    expect(active.find((m) => m.channel === "email")!.gmailThreadId).toBe(a.gmailThreadId);
   });
 });

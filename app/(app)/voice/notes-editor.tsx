@@ -1,5 +1,6 @@
 "use client";
 
+import { Dictate } from "@/components/dictate";
 import { useState, useTransition } from "react";
 import { Button, Card, inputClass } from "@/components/ui";
 import type { VoiceNotes } from "@/lib/types";
@@ -23,12 +24,16 @@ export function NotesEditor({ notes }: { notes: VoiceNotes }) {
         {FIELDS.map((f) => (
           <label key={f.key} className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{f.label}</span>
-            <textarea className={inputClass} rows={2} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+            <Dictate>
+              <textarea className={inputClass} rows={2} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+            </Dictate>
           </label>
         ))}
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Phrases to avoid (one per line)</span>
-          <textarea className={inputClass} rows={3} value={avoid} onChange={(e) => setAvoid(e.target.value)} />
+          <Dictate>
+            <textarea className={inputClass} rows={3} value={avoid} onChange={(e) => setAvoid(e.target.value)} />
+          </Dictate>
         </label>
         <div className="flex items-center gap-3">
           <Button
