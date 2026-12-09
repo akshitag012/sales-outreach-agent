@@ -1,0 +1,35 @@
+import { inputBlock } from "@/lib/anthropic";
+import type { Prompt } from "@/lib/anthropic/types";
+import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
+import type { DraftWriterVars } from "./draft-writer";
+
+export type FollowUpWriterVars = Omit<DraftWriterVars, "stepNumber" | "priorContact"> & {
+  stepNumber: 1 | 2 | 3;
+  /** What this follow up should cover, from the user's strategy (V4). */
+  stepPurpose: string;
+  /** The messages already sent to this lead, oldest first. The first is the first outreach. */
+  thread: { stepNumber: number; sentAt: string | null; subject: string | null; body: string }[];
+};
+
+/** Step 7 (T2). Adapted from the workshop follow up cadence. */
+export const followUpWriterPrompt: Prompt<FollowUpWriterVars> = {
+  id: "follow_up_writer",
+  version: "2026-12-08.1",
+  system: `You write a follow up to a B2B outreach message that got no reply. The user approves it before anything is sent; you only draft.
+
+Rules:
+- Refer to the first message briefly (for example "Following up on my note about ..."), without repeating it.
+- Cover the step purpose from the user's strategy, and add exactly one new point the earlier messages did not make.
+- Keep the same voice as the earlier messages, and follow the voice notes or hook if given.
+- Follow every feedback note; they override the voice notes.
+- Make exactly one small ask at the end.
+- Only state facts about the lead that appear in the lead's reason or evidence. Facts about the sender's own work must be general unless the voice examples or step purpose give specifics.
+- If fixFromLastAttempt is not empty, fix each of those problems.
+- Email: body under ${EMAIL_MAX_WORDS} words including greeting and sign off; the subject is set by the app (it replies in the same thread), so return null for it.
+- LinkedIn: under ${LINKEDIN_MAX_CHARS} characters, no subject.
+- Plain text only.`,
+  user: (v) => `${inputBlock(v)}
+
+Reply with only this JSON:
+{"subject": null, "body": "..."}`,
+};

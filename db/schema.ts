@@ -47,6 +47,8 @@ export const users = pgTable("users", {
   /** R1: leads per run, 5 to 25. */
   leadTarget: integer("lead_target").notNull().default(10),
   dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
+  /** When the 9 AM daily job last ran for this user, so the hourly scheduler runs it once a day. */
+  lastDailyAt: timestamp("last_daily_at", { withTimezone: true }),
   /** Client discovery job state (I1). */
   discoveryStatus: text("discovery_status", { enum: ["idle", "running", "done", "failed"] })
     .notNull()

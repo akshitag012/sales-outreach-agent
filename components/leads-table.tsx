@@ -1,6 +1,6 @@
 import type { leads } from "@/db/schema";
 import { Badge } from "@/components/ui";
-import { rejectLeadAction } from "@/app/(app)/leads/actions";
+import { markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
 
 type Lead = typeof leads.$inferSelect;
 
@@ -95,6 +95,19 @@ export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowRe
               <td className="py-3 pr-3">
                 <Badge tone={STATUS_TONE[l.outreachStatus]}>{STATUS_LABEL[l.outreachStatus]}</Badge>
                 {l.rejectedReason && <div className="mt-1 text-xs text-zinc-500">{l.rejectedReason}</div>}
+                {l.nextTouchAt && (l.outreachStatus === "sent" || l.outreachStatus === "follow_up_needed") && (
+                  <div className="mt-1 text-xs text-zinc-500">
+                    {l.currentStep >= 3 ? "Closes" : `Follow up ${l.currentStep + 1}`} {l.nextTouchAt.toISOString().slice(0, 10)}
+                  </div>
+                )}
+                {(l.outreachStatus === "sent" || l.outreachStatus === "follow_up_needed") && (
+                  <form action={markRepliedAction} className="mt-1">
+                    <input type="hidden" name="leadId" value={l.id} />
+                    <button className="text-xs underline" aria-label={`Mark ${l.company} as replied`}>
+                      Mark as replied
+                    </button>
+                  </form>
+                )}
               </td>
               {allowReject && (
                 <td className="py-3">

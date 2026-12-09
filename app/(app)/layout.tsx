@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requireUser, signOut } from "@/auth";
+import { isAdmin } from "@/lib/services/admin";
 
 const nav = [
   { href: "/dashboard", label: "Home" },
@@ -28,7 +29,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Outreach agent
           </Link>
           <nav className="flex flex-1 gap-1">
-            {nav.map((n) => (
+            {[...nav, ...(isAdmin(user.email) ? [{ href: "/admin", label: "Admin" }] : [])].map((n) => (
               <Link key={n.href} href={n.href} className="rounded px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
                 {n.label}
               </Link>

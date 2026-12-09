@@ -130,3 +130,33 @@ Tests: 53 Vitest tests and 8 Playwright flows pass, lint and typecheck clean.
 Open issues:
 - The live acceptance run (`pnpm tsx --env-file=.env.local scripts/acceptance-m5.ts you@example.com`) needs the same keys as M4 and a test Gmail account.
 - Follow up drafts (steps 1 to 3) and Gmail sent and reply detection come in M6.
+
+## M6 Tracking and digest (branch `m6-tracking-digest`, stacked on M5)
+
+Covers T1 to T5, plus the admin page.
+
+Built:
+- Gmail sync (T1), read only: an approved Gmail draft that no longer exists is checked against its thread. A SENT message means the user sent it (lead moves to Sent, follow up 1 is scheduled from the strategy); no SENT message means the user deleted the draft (lead goes back with a note). A message in a sent thread that is not the user's and is newer than the first outreach is a reply.
+- Sequences (T2, T3): a Sent lead whose next touch is due moves to Follow up needed, and the follow up writer (Sonnet, new prompt) drafts step 1, 2 or 3 from the strategy's purpose, the earlier messages, the voice and the feedback notes. Follow ups go through the same quality check and approval queue, and an approved email follow up becomes a Gmail draft in the first email's thread with a `Re:` subject. After step 3 and its delay with no reply, the lead closes. A reply sets Replied, removes any pending draft for that lead and stops the sequence.
+- LinkedIn (T4): Mark as sent on the Drafts page and Mark as replied on the Leads table. LinkedIn follow ups stay in LinkedIn.
+- Daily job: an hourly Inngest cron finds users whose local time is 9 AM and who have not had today's run, then runs Gmail sync, due follow ups, the digest, and (if turned on in Settings) a research run. Settings has a new "Every morning" switch for the research part.
+- Digest (T5): drafts awaiting approval, follow ups due today and replies found since yesterday, emailed to the user through Resend (plain text and HTML, links to the Drafts page). The home page shows the same three counts and a Check Gmail now button.
+- Admin page `/admin`, only for `ADMIN_EMAILS`: minutes from sign up to first approved draft, share approved without edits, leads rejected with recent reasons, replies per contacted lead, cost per lead, cost per approved draft and total cost.
+- Test only route `/api/test/fixtures` (404 unless the test login and fixtures are on outside production) lets the Playwright flow simulate a send, a reply and the clock.
+
+Tests: 64 Vitest tests and 10 Playwright flows pass, lint and typecheck clean.
+- A Gmail draft marked sent in the fixture moves the lead to Sent with follow up 1 three days later.
+- With the clock 3 days on, follow up 1 is drafted in the same thread, refers to the first email and uses the strategy's step 1 purpose; nothing is drafted on day 1.
+- A reply moves the lead to Replied and no further draft is created on later days; a reply while a follow up waits for approval removes it.
+- A full sequence runs follow ups 1 to 3 on the 3, 7 and 14 day delays, then closes the lead.
+- LinkedIn follow ups stay under 300 characters; Mark as replied stops them.
+- A deleted Gmail draft puts the lead back with a note.
+- The digest shows the correct three counts and lists, ignores other users, and drops yesterday's replies the next day.
+- The scheduler picks a user at 9 AM in Asia/Kolkata, once a day.
+- Admin metrics and the ADMIN_EMAILS check.
+- Playwright: approve, send in the fixture, Check Gmail now, Sent; 3 days on, follow up drafted and digest subject "8 drafts to approve, 1 follow up due, 0 replies"; reply, Replied, follow up leaves the queue; admin page for admins only.
+
+Open issues:
+- The digest is sent with Resend and needs `RESEND_API_KEY` and `DIGEST_FROM_EMAIL`. Without them the daily job runs and records the digest as skipped.
+- Sentry is not wired in yet (no DSN); errors are logged to the console and job failures show in Inngest.
+- The admin page computes metrics in memory per user, which is fine for the pilot's 5 users.

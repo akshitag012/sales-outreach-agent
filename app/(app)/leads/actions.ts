@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { enqueue } from "@/lib/jobs";
 import { createRun, rejectLead } from "@/lib/services/research";
+import { markReplied } from "@/lib/services/tracking";
 
 export async function startRunAction() {
   const { db, user } = await requireUser();
@@ -22,5 +23,12 @@ export async function startRunAction() {
 export async function rejectLeadAction(formData: FormData) {
   const { db, user } = await requireUser();
   await rejectLead(db, user.id, String(formData.get("leadId")), String(formData.get("reason") ?? ""));
+  revalidatePath("/leads");
+}
+
+/** T4: the user marks a lead as replied (LinkedIn, or an email reply Gmail sync has not seen yet). */
+export async function markRepliedAction(formData: FormData) {
+  const { db, user } = await requireUser();
+  await markReplied(db, user.id, String(formData.get("leadId")), new Date(), "manual");
   revalidatePath("/leads");
 }
