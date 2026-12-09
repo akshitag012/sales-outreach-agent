@@ -1,0 +1,62 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./types";
+
+export class LlmRefusalError extends Error {}
+
+let client: Anthropic | undefined;
+
+export const liveTransport: LlmTransport = {
+  async complete(req: LlmRequest): Promise<LlmResponse> {
+    client ??= new Anthropic();
+    const isHaiku = req.model.includes("haiku");
+    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.user }];
+    const tools: Anthropic.Beta.BetaToolUnion[] = req.webSearch
+      ? [{ type: "web_search_20260209", name: "web_search", max_uses: req.webSearch.maxUses }]
+      : [];
+    const out: LlmResponse = {
+      text: "",
+      model: req.model,
+      inputTokens: 0,
+      outputTokens: 0,
+      webSearches: 0,
+      searchResults: [],
+    };
+
+    // Web search turns can pause; resume up to 5 times.
+    for (let turn = 0; turn < 6; turn++) {
+      const stream = client.beta.messages.stream({
+        model: req.model,
+        max_tokens: req.maxTokens,
+        system: req.system,
+        messages,
+        ...(tools.length ? { tools } : {}),
+        output_config: { effort: isHaiku ? "low" : "medium" },
+        // Refusal fallback (server side). Haiku has no server-side fallback.
+        ...(isHaiku ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+      });
+      const res = await stream.finalMessage();
+      out.model = res.model;
+      out.inputTokens += res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0);
+      out.outputTokens += res.usage.output_tokens;
+      out.webSearches += res.usage.server_tool_use?.web_search_requests ?? 0;
+      for (const block of res.content) {
+        if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+          for (const r of block.content) {
+            out.searchResults.push({ url: r.url, title: r.title, pageAge: r.page_age ?? undefined } satisfies SearchResult);
+          }
+        }
+      }
+      if (res.stop_reason === "refusal") throw new LlmRefusalError(`The model declined the ${req.step} step`);
+      if (res.stop_reason === "pause_turn") {
+        messages.push({ role: "assistant", content: res.content });
+        continue;
+      }
+      out.text = res.content
+        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join("\n");
+      return out;
+    }
+    throw new Error(`The ${req.step} step paused too many times`);
+  },
+};

@@ -46,6 +46,12 @@ export const users = pgTable("users", {
   /** R1: leads per run, 5 to 25. */
   leadTarget: integer("lead_target").notNull().default(10),
   dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
+  /** Client discovery job state (I1). */
+  discoveryStatus: text("discovery_status", { enum: ["idle", "running", "done", "failed"] })
+    .notNull()
+    .default("idle"),
+  discoveryError: text("discovery_error"),
+  discoveredAt: timestamp("discovered_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -99,6 +105,8 @@ export const icpVersions = pgTable(
     sections: jsonb("sections").$type<IcpSections>().notNull(),
     gapQuestions: jsonb("gap_questions").$type<GapQuestion[]>().notNull().default([]),
     source: text("source", { enum: ["discovery", "questionnaire"] }).notNull(),
+    /** A draft is the unsaved output of the ICP step (version 0, at most one per user). */
+    status: text("status", { enum: ["draft", "saved"] }).notNull().default("saved"),
     isCurrent: boolean("is_current").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
