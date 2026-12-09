@@ -39,7 +39,7 @@ export function setUrlChecker(c: UrlChecker | undefined) {
   g.__checkUrl = c;
 }
 export function getUrlChecker(): UrlChecker {
-  return g.__checkUrl ?? (process.env.USE_FIXTURES === "1" ? fixtureCheckUrl : liveCheckUrl);
+  return g.__checkUrl ?? (process.env.USE_FIXTURES === "1" && process.env.LIVE_MODEL !== "1" ? fixtureCheckUrl : liveCheckUrl);
 }
 
 /** Normalises a URL for comparison: no fragment, no tracking parameters, no trailing slash. */

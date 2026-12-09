@@ -21,7 +21,8 @@ export function setTransport(t: LlmTransport | undefined) {
 
 async function transport(): Promise<LlmTransport> {
   if (g.__llm) return g.__llm;
-  if (process.env.USE_FIXTURES === "1") {
+  // LIVE_MODEL=1 keeps sample Google, email lookup and mail but calls the real model (a demo with real drafts).
+  if (process.env.USE_FIXTURES === "1" && process.env.LIVE_MODEL !== "1") {
     const { fixtureTransport } = await import("./fixture");
     g.__llm = fixtureTransport;
     return g.__llm;
