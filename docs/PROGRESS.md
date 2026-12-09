@@ -193,3 +193,15 @@ Tests: 73 Vitest tests (7 new) and 11 Playwright flows (1 new).
 
 Open issues:
 - Sample companies come from the model's own knowledge, so a name can be out of date. The page says they are examples, not leads. Running real research for 5 samples would cost about half a lead run each time.
+
+## Digest on the home page only (branch `digest-home-only`, stacked on `live-model-demo`)
+
+Decided by Atishay on 9 Dec 2026: no digest email for now.
+
+- Removed the Resend mailer, `RESEND_API_KEY` and `DIGEST_FROM_EMAIL`. The app now sends no email of any kind.
+- The home page "Today" card shows the three counts and, under them, the follow ups due, the replies since yesterday and the first 5 drafts awaiting approval.
+- The 9 AM job still syncs Gmail and drafts due follow ups (and runs research if turned on).
+- A new guardrail test fails if a mail provider or digest mailer comes back.
+- Later, optional and not built: email the digest from the user's own Gmail to themselves with the existing `gmail.compose` scope, in one module the no-send test allows.
+
+Tests: 74 Vitest tests and 11 Playwright flows.

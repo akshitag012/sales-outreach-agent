@@ -22,7 +22,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="flex flex-col gap-6">
-        <Card title="Time zone" description="The daily run and digest arrive at 9:00 AM in this time zone.">
+        <Card title="Time zone" description="The daily run happens at 9:00 AM in this time zone.">
           <form action={saveTimeZoneAction} className="flex gap-3">
             <select name="timeZone" defaultValue={user.timeZone} className={inputClass} aria-label="Time zone">
               {zones.map((z) => (
@@ -42,7 +42,7 @@ export default async function SettingsPage() {
 
         <Card
           title="Every morning"
-          description="At 9:00 AM the app checks Gmail for sent emails and replies, drafts the follow ups that are due and emails you a digest. Turn this on to also find new leads every morning."
+          description="At 9:00 AM the app checks Gmail for sent emails and replies, drafts the follow ups that are due and updates the summary on your home page. Turn this on to also find new leads every morning."
         >
           <form action={saveDailyRunAction} className="flex items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
