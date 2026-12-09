@@ -205,3 +205,16 @@ Decided by Atishay on 9 Dec 2026: no digest email for now.
 - Later, optional and not built: email the digest from the user's own Gmail to themselves with the existing `gmail.compose` scope, in one module the no-send test allows.
 
 Tests: 74 Vitest tests and 11 Playwright flows.
+
+## Digest email to yourself, opt in (branch `digest-gmail-self`, stacked on `digest-home-only`)
+
+Asked for by Atishay on 9 Dec 2026: "send it to yourself, and they can opt-in or opt-out".
+
+- Settings has "Email me my daily digest", shown only once Gmail is connected, off by default. Home offers it once after Gmail connects (Yes, email me / No thanks).
+- At the 9 AM job, if opted in and there is something to report, the home page digest is emailed from the user's Gmail to their own connected address.
+- `lib/google/self-digest.ts` is the only code that sends. Its send function takes no recipient. It checks that the live Gmail account matches the stored connection, and refuses any message whose To, Cc or Bcc is not exactly the user's own address. It uses `gmail.compose`, so there is no new scope and no mail service. A failed digest email never stops the daily run.
+- The no-send guard test now allows that file and no other.
+- In sample-data mode the digest lands in the user's own sample mailbox.
+- Migration 0006 adds `users.digest_email_enabled` and `users.digest_email_offered`.
+
+Tests: 81 Vitest tests (7 new) and 12 Playwright flows (1 new). New tests cover: nothing sent when opted out or with nothing to report; one message from and to the user with the home page lists; a refused send when the Gmail account changed; company names cannot add headers and extra To, Cc or Bcc addresses are refused; one user's opt in never sends to another user.

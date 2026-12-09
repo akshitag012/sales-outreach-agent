@@ -219,8 +219,9 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect(res.digest.awaitingApproval).toHaveLength(awaiting);
     expect(res.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
     expect(res.digest.replies).toEqual([{ company: company(second), at: at(1).toISOString() }]);
-    // Nothing is emailed: the daily run only builds the digest for the home page (see the guardrail test).
-    expect(Object.keys(res).sort()).toEqual(["closed", "digest", "followUpsDrafted", "sync"]);
+    // Not opted in, so nothing is emailed.
+    expect(res.emailed).toEqual({ sent: false, skipped: "not opted in" });
+    expect(Object.keys(res).sort()).toEqual(["closed", "digest", "emailed", "followUpsDrafted", "sync"]);
 
     // The next day, yesterday's reply is no longer counted.
     const next = await buildDigest(db, user.id, at(4, 2));
