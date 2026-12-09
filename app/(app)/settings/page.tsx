@@ -7,6 +7,7 @@ import {
   disconnectGoogleAction,
   saveEnrichmentAction,
   saveDailyRunAction,
+  saveDigestEmailAction,
   saveLeadTargetAction,
   saveTimeZoneAction,
 } from "./actions";
@@ -52,6 +53,21 @@ export default async function SettingsPage() {
             <Button type="submit" variant="secondary">Save</Button>
           </form>
         </Card>
+
+        {conn?.googleEmail && (
+          <Card
+            title="Email me my daily digest"
+            description={`Each morning at 9:00 AM, if there is something to report, the app emails the summary from your Gmail to ${conn.googleEmail} and nobody else. It uses the Gmail permission you already gave. Off unless you turn it on.`}
+          >
+            <form action={saveDigestEmailAction} className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="digestEmail" defaultChecked={user.digestEmailEnabled} aria-label="Email me my daily digest" />
+                Email me my daily digest
+              </label>
+              <Button type="submit" variant="secondary">Save</Button>
+            </form>
+          </Card>
+        )}
 
         <Card
           title="Email lookup"

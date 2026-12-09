@@ -57,3 +57,14 @@ export async function saveDailyRunAction(formData: FormData) {
   await db.update(users).set({ dailyRunEnabled: formData.get("dailyRun") === "on" }).where(eq(users.id, user.id));
   revalidatePath("/settings");
 }
+
+/** T5: opt in or out of the daily digest email, sent from the user's own Gmail to themselves. */
+export async function saveDigestEmailAction(formData: FormData) {
+  const { db, user } = await requireUser();
+  await db
+    .update(users)
+    .set({ digestEmailEnabled: formData.get("digestEmail") === "on", digestEmailOffered: true })
+    .where(eq(users.id, user.id));
+  revalidatePath("/settings");
+  revalidatePath("/dashboard");
+}

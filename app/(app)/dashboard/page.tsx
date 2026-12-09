@@ -2,12 +2,13 @@ import Link from "next/link";
 import { requireUser } from "@/auth";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { buildDigest } from "@/lib/services/tracking";
-import { runDailyNowAction } from "./actions";
+import { connectedEmail } from "@/lib/google/tokens";
+import { answerDigestOfferAction, runDailyNowAction } from "./actions";
 import { setupSteps } from "@/lib/services/setup";
 
 export default async function Dashboard() {
   const { db, user } = await requireUser();
-  const [steps, digest] = await Promise.all([setupSteps(db, user.id), buildDigest(db, user.id)]);
+  const [steps, digest, gmail] = await Promise.all([setupSteps(db, user.id), buildDigest(db, user.id), connectedEmail(db, user.id)]);
   const next = steps.find((s) => !s.done);
   return (
     <>
@@ -15,6 +16,19 @@ export default async function Dashboard() {
         title={`Welcome${user.name ? `, ${user.name}` : ""}`}
         description="Set up your workspace in a few steps, then find leads."
       />
+      {gmail && !user.digestEmailOffered && (
+        <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" data-testid="digest-offer">
+          <p className="font-medium">Get this summary by email each morning?</p>
+          <p className="mt-1">
+            At 9:00 AM, when there is something to report, the app emails it from your Gmail to {gmail} and nobody else. You can turn it off
+            any time in Settings.
+          </p>
+          <form action={answerDigestOfferAction} className="mt-3 flex gap-3">
+            <Button type="submit" name="answer" value="yes">Yes, email me</Button>
+            <Button type="submit" name="answer" value="no" variant="secondary">No thanks</Button>
+          </form>
+        </div>
+      )}
       <div className="grid gap-6 md:grid-cols-2">
         <Card title="Setup">
           <ol className="flex flex-col gap-2 text-sm" data-testid="setup-steps">
@@ -34,7 +48,7 @@ export default async function Dashboard() {
         </Card>
         <Card
           title="Today"
-          description={`Every morning at 9:00 AM (${user.timeZone}) the app checks Gmail and drafts the follow ups that are due. This is your summary.`}
+          description={`Every morning at 9:00 AM (${user.timeZone}) the app checks Gmail and drafts the follow ups that are due. This is your summary${user.digestEmailEnabled ? ", also emailed to you" : ""}.`}
         >
           <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-sm" data-testid="today">
             <dt>

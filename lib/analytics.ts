@@ -9,6 +9,8 @@ export type AnalyticsEvent =
   | "icp_saved"
   | "icp_samples_shown"
   | "icp_revised"
+  | "digest_emailed"
+  | "digest_email_refused"
   | "voice_saved"
   | "run_completed"
   | "lead_rejected"
