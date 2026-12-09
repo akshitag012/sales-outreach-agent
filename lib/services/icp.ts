@@ -5,27 +5,25 @@ import { clients, icpVersions, users } from "@/db/schema";
 import { runStep } from "@/lib/anthropic";
 import { track } from "@/lib/analytics";
 import { domainOf } from "@/lib/domains";
+import { SECTION_KEYS, lineKeys } from "@/lib/icp-diff";
 import {
   GapQuestionSchema,
+  ICP_SECTION_LABELS,
   IcpSectionsSchema,
   type GapQuestion,
   type IcpLine,
+  type IcpSample,
   type IcpSections,
 } from "@/lib/types";
 import { icpDraftPrompt } from "@/prompts/icp-draft";
+import { icpRevisePrompt, type IcpReviseVars } from "@/prompts/icp-revise";
+import { icpSamplesPrompt } from "@/prompts/icp-samples";
 
 /** I5: below this many clients the app shows the questionnaire instead of drafting. */
 export const MIN_CLIENTS_FOR_DRAFT = 5;
 export const MAX_GAP_QUESTIONS = 5;
 
-export const SECTION_KEYS = [
-  "whoWeSellTo",
-  "moreLikeThis",
-  "whyNowSignals",
-  "whoToContact",
-  "exclusions",
-  "fitScoreRule",
-] as const satisfies readonly (keyof IcpSections)[];
+export { SECTION_KEYS, diffSections, lineKey } from "@/lib/icp-diff";
 
 export function emptySections(): IcpSections {
   return { whoWeSellTo: [], moreLikeThis: [], whyNowSignals: [], whoToContact: [], exclusions: [], fitScoreRule: [] };
@@ -116,20 +114,6 @@ export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = 
   return row!;
 }
 
-function lineKeys(s: IcpSections) {
-  const keys = new Set<string>();
-  for (const k of SECTION_KEYS) {
-    for (const l of s[k]) {
-      // JSONB reorders keys, so compare sorted entries.
-      const fields = Object.entries(l)
-        .filter(([f]) => f !== "evidence")
-        .sort(([a], [b]) => a.localeCompare(b));
-      keys.add(`${k}:${JSON.stringify(fields)}`);
-    }
-  }
-  return keys;
-}
-
 /** Number of lines added, removed or changed between two versions. */
 export function countEditedLines(before: IcpSections | null, after: IcpSections) {
   if (!before) return SECTION_KEYS.reduce((n, k) => n + after[k].length, 0);
@@ -190,3 +174,150 @@ export function everyLineHasEvidence(s: IcpSections) {
     s[k].every((l) => ["client", "answer", "guess"].includes(l.evidence.type) && (l.evidence.type !== "client" || !!l.evidence.ref)),
   );
 }
+
+/* ---------- Checking the ICP with sample companies, and redrafting it from feedback ---------- */
+
+export const SAMPLE_COUNT = 5;
+
+/** The version the ICP page is showing: the unsaved draft if there is one, otherwise the current version. */
+export async function workingIcp(db: Db, userId: string) {
+  return (
+    (await getDraft(db, userId)) ??
+    (await db.query.icpVersions.findFirst({ where: and(eq(icpVersions.userId, userId), eq(icpVersions.isCurrent, true)) }))
+  );
+}
+
+function plainIcp(s: IcpSections) {
+  const out = {} as Record<keyof IcpSections, string[]>;
+  for (const k of SECTION_KEYS) {
+    out[k] = s[k].map((l) => ("title" in l && l.title ? `${l.title} (${l.subPersona}): cares about ${l.caresAbout}` : l.text));
+  }
+  return out;
+}
+
+const SamplesSchema = z.object({
+  samples: z.array(z.object({ company: z.string().min(1), domain: z.string().optional(), reason: z.string().min(1) })).min(1),
+});
+
+/** Names 5 companies the working ICP would pick, each with a one line reason, and stores them on that version. */
+export async function sampleCompanies(db: Db, userId: string): Promise<IcpSample[]> {
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  const icp = await workingIcp(db, userId);
+  if (!user || !icp) throw new Error("Draft or save an ICP first");
+  const exclude = [
+    ...icp.sections.moreLikeThis.map((l) => l.text),
+    ...(await listClients(db, userId)).map((c) => c.company),
+    ...(icp.samples ?? []).map((x) => x.company),
+  ];
+  const { data } = await runStep(db, {
+    userId,
+    prompt: icpSamplesPrompt,
+    vars: { userDomain: domainOf(user.email), icp: plainIcp(icp.sections), exclude: [...new Set(exclude)] },
+    schema: SamplesSchema,
+    tier: "sonnet",
+  });
+  const lower = new Set(exclude.map((x) => x.toLowerCase()));
+  const samples: IcpSample[] = data.samples
+    .filter((x) => !lower.has(x.company.toLowerCase()))
+    .slice(0, SAMPLE_COUNT)
+    .map((x, i) => ({ id: `s${Date.now().toString(36)}${i}`, company: x.company, domain: x.domain, reason: x.reason }));
+  await db.update(icpVersions).set({ samples }).where(and(eq(icpVersions.userId, userId), eq(icpVersions.id, icp.id)));
+  await track(db, userId, "icp_samples_shown", { count: samples.length });
+  return samples;
+}
+
+export const ReviseIcpSchema = z.object({
+  request: z.string().max(4000).default(""),
+  votes: z
+    .array(z.object({ id: z.string(), vote: z.enum(["up", "down"]).optional(), note: z.string().max(1000).optional() }))
+    .max(20)
+    .default([]),
+});
+
+/**
+ * Redrafts the working ICP from thumbs up or down on sample companies and a free text "what should change".
+ * The result is a draft (I6: nothing is versioned until the user saves) that remembers what it started from,
+ * so the page can highlight the changes.
+ */
+export async function reviseIcp(db: Db, userId: string, input: z.input<typeof ReviseIcpSchema>) {
+  const { request, votes } = ReviseIcpSchema.parse(input);
+  const icp = await workingIcp(db, userId);
+  if (!icp) throw new Error("Draft or save an ICP first");
+
+  // Only votes on this version's own samples count.
+  const byId = new Map(votes.map((v) => [v.id, v]));
+  const samples = (icp.samples ?? []).map((x) => {
+    const v = byId.get(x.id);
+    return v ? { ...x, vote: v.vote, note: v.note?.trim() || undefined } : x;
+  });
+  const feedback: IcpReviseVars["feedback"] = samples
+    .filter((x) => x.vote)
+    .map((x) => ({
+      id: `f-${x.id}`,
+      kind: x.vote === "up" ? ("good_fit" as const) : ("not_a_fit" as const),
+      company: x.company,
+      companyReason: x.reason,
+      text: x.note ?? "",
+    }));
+  if (request.trim()) feedback.push({ id: "f-request", kind: "change_request", text: request.trim() });
+  if (feedback.length === 0) throw new Error("Rate a sample company or say what should change");
+
+  const { data } = await runStep(db, {
+    userId,
+    prompt: icpRevisePrompt,
+    vars: { sections: icp.sections, feedback },
+    schema: z.object({ sections: IcpSectionsSchema, summary: z.string().min(1) }),
+    tier: "sonnet",
+  });
+
+  // I4: evidence may cite a kept client, an earlier answer or this feedback; anything else becomes a guess.
+  const kept = (await listClients(db, userId)).filter((c) => c.kept);
+  const answerIds = new Set<string>([
+    ...icp.gapQuestions.filter((q) => q.answer?.trim()).map((q) => q.id),
+    ...feedback.map((f) => f.id),
+    ...(icp.source === "questionnaire" ? SECTION_KEYS : []),
+  ]);
+  const sections = sanitizeEvidence(data.sections, new Map(kept.map((c) => [c.id, c.company])), answerIds);
+  for (const k of SECTION_KEYS) {
+    for (const l of sections[k]) if (l.evidence.type === "answer" && l.evidence.ref?.startsWith("f-")) l.evidence.label = "Your feedback";
+  }
+
+  const base = icp.revision && icp.status === "draft" ? icp.revision : null;
+  const current = await db.query.icpVersions.findFirst({ where: and(eq(icpVersions.userId, userId), eq(icpVersions.isCurrent, true)) });
+  await db.delete(icpVersions).where(and(eq(icpVersions.userId, userId), eq(icpVersions.status, "draft")));
+  const [row] = await db
+    .insert(icpVersions)
+    .values({
+      userId,
+      version: 0,
+      status: "draft",
+      source: icp.source,
+      sections,
+      gapQuestions: icp.gapQuestions,
+      isCurrent: false,
+      samples: null,
+      revision: {
+        // Highlights compare against what the user last saw saved, across several rounds of feedback.
+        baseSections: base?.baseSections ?? icp.sections,
+        basedOnVersion: base?.basedOnVersion ?? (icp.status === "saved" ? icp.version : (current?.version ?? 0)),
+        summary: data.summary,
+        request: request.trim() || null,
+      },
+    })
+    .returning();
+  await track(db, userId, "icp_revised", {
+    votesUp: feedback.filter((f) => f.kind === "good_fit").length,
+    votesDown: feedback.filter((f) => f.kind === "not_a_fit").length,
+    request: !!request.trim(),
+    changedLines: countEditedLines(icp.sections, sections),
+  });
+  return row!;
+}
+
+/** Drops the unsaved draft, going back to the current version. */
+export async function discardDraft(db: Db, userId: string) {
+  await db.delete(icpVersions).where(and(eq(icpVersions.userId, userId), eq(icpVersions.status, "draft")));
+}
+
+/** Section labels in display order. */
+export const SECTION_ORDER = SECTION_KEYS.map((k) => ({ key: k, label: ICP_SECTION_LABELS[k] }));

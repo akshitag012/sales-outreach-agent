@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { users } from "@/db/schema";
 import { enqueue } from "@/lib/jobs";
-import { draftIcp, saveIcp, setClientKept } from "@/lib/services/icp";
+import { discardDraft, draftIcp, reviseIcp, sampleCompanies, saveIcp, setClientKept, type ReviseIcpSchema } from "@/lib/services/icp";
+import type { z } from "zod";
 import type { GapQuestion, IcpSections } from "@/lib/types";
 
 export async function startDiscoveryAction() {
@@ -45,4 +46,32 @@ export async function saveIcpAction(input: {
     return { error: (e as Error).message };
   }
   redirect("/icp?saved=1");
+}
+
+export async function sampleCompaniesAction(): Promise<{ error?: string }> {
+  const { db, user } = await requireUser();
+  try {
+    await sampleCompanies(db, user.id);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/icp");
+  return {};
+}
+
+export async function reviseIcpAction(input: z.input<typeof ReviseIcpSchema>): Promise<{ error?: string }> {
+  const { db, user } = await requireUser();
+  try {
+    await reviseIcp(db, user.id, input);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  revalidatePath("/icp");
+  return {};
+}
+
+export async function discardDraftAction() {
+  const { db, user } = await requireUser();
+  await discardDraft(db, user.id);
+  redirect("/icp");
 }
