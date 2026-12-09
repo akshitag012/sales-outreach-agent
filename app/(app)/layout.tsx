@@ -5,6 +5,8 @@ const nav = [
   { href: "/dashboard", label: "Home" },
   { href: "/connect", label: "Connect" },
   { href: "/icp", label: "ICP" },
+  { href: "/voice", label: "Voice" },
+  { href: "/strategy", label: "Follow ups" },
   { href: "/settings", label: "Settings" },
 ];
 

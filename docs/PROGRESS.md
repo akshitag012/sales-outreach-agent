@@ -47,3 +47,21 @@ Tests: 22 Vitest tests and 3 Playwright flows pass.
 Open issues:
 - Fixtures are hand written in the Gmail and Calendar API shapes, not recorded from a live account. Recording needs the OAuth client and a test Gmail account (see NEEDS-FROM-ATISHAY.md).
 - Discovery runs with `after()` inside the request. It moves to Inngest with the other jobs in M4.
+
+## M3 Voice and follow up strategy (branch `m3-voice-strategy`, stacked on M2)
+
+Covers V1 to V4.
+
+Built:
+- Voice option A (V1): finds first emails sent to external, non client, non free mail recipients in the last 6 months, keeps threads where the recipient replied, and ranks by reply speed and closeness to a typical cold email length. Shows the 10 strongest with checkboxes. With fewer than 5 it asks for pasted examples. Bodies are only stored for the examples the user keeps, and kept Gmail IDs are re-read from Gmail and must be the user's own sent mail.
+- Voice notes (V3): Sonnet turns kept examples into opening, length, tone, ask and phrases to avoid; the user can edit them. Up to 10 examples stored.
+- Voice option B (V2): free text hook idea.
+- Follow up strategy (V4): 3 steps with purpose and delay in days after the previous touch; defaults 3, 7 and 14 days; accept defaults or edit.
+- Setup checklist and navigation include Voice and Follow ups.
+
+Tests: 30 Vitest tests and 6 Playwright flows pass.
+- 12 replied outreach emails in the fixture: the app shows 10; the unanswered email is excluded.
+- 3 replied emails: the paste examples box appears (Vitest and Playwright).
+- A 3 step strategy saves and reloads with edited values; invalid strategies are rejected.
+
+Open issues: none new.

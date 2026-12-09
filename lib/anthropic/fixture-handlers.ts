@@ -83,3 +83,19 @@ registerDefaultHandler("icp_draft", (req) => {
     },
   };
 });
+
+registerDefaultHandler("voice_profile", (req) => {
+  const v = readInput<{ examples: { subject?: string; body: string }[] }>(req.user);
+  const words = v.examples.map((e) => e.body.split(/\s+/).filter(Boolean).length);
+  const avg = Math.round(words.reduce((a, b) => a + b, 0) / Math.max(1, words.length));
+  const firstLine = v.examples[0]?.body.split("\n")[0] ?? "Hi";
+  return {
+    json: {
+      opening: `Greets by first name ("${firstLine.slice(0, 30)}"), then names something specific about the company.`,
+      length: `About ${avg} words in 2 or 3 short paragraphs.`,
+      tone: "Friendly and direct, no jargon.",
+      ask: "Asks for a 15 minute call with a suggested week.",
+      avoid: ["I hope this email finds you well", "Long introductions about us"],
+    },
+  };
+});
