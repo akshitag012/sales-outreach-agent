@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { setUpIcp, signIn } from "./helpers";
 
-test("M6: sent detection, follow up after 3 days, reply stops the sequence, digest counts", async ({ page }) => {
+test("M6: sent detection, follow up after 3 days, reply stops the sequence, home page digest", async ({ page }) => {
   await signIn(page, "tracking@acme.test");
   await setUpIcp(page);
   await page.goto("/leads");
@@ -31,9 +31,13 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, dige
   // T2 and T5: three days later the daily job drafts follow up 1 and emails the digest.
   const day3 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 3.1 } })).json();
   expect(day3.followUpsDrafted).toBe(1);
-  // 8 leads, 3 of them with both an email and a LinkedIn draft, plus the follow up, less the approved email.
-  expect(day3.mail.subject).toBe("11 drafts to approve, 1 follow up due, 0 replies");
-  expect(day3.mail.to).toBe("tracking@acme.test");
+  // The home page digest: drafts awaiting approval, follow ups due, replies. Nothing is emailed.
+  expect(day3.digest.awaitingApproval).toHaveLength(11);
+  expect(day3.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
+  expect(day3.digest.replies).toEqual([]);
+  expect(day3.mail).toBeUndefined();
+  await page.goto("/dashboard");
+  await expect(page.getByTestId("list-follow-ups")).toContainText("Copperleaf Bank: follow up 1");
   await page.goto("/drafts");
   // Only the email went out, so only the email gets a follow up (in the same Gmail thread).
   const followUp = cards.filter({ hasText: "Copperleaf Bank" }).filter({ hasText: "Follow up 1" });

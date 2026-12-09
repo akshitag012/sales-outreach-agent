@@ -4,7 +4,6 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { readInput } from "@/lib/anthropic";
 import { fixtureLog } from "@/lib/anthropic/fixture";
-import { fixtureMailer, fixtureOutbox } from "@/lib/email";
 import { fixtureMailbox, resetFixtureMailboxes, simulateReply, simulateSend } from "@/lib/google/fixture";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { fixtureCheckUrl } from "@/lib/links";
@@ -21,7 +20,6 @@ beforeEach(async () => {
   db = await testDb();
   resetFixtureMailboxes();
   fixtureLog().length = 0;
-  fixtureOutbox().length = 0;
 });
 afterEach(() => {
   delete process.env.ADMIN_EMAILS;
@@ -39,7 +37,7 @@ async function setUp(email = EMAIL) {
   const run = await createRun(db, user.id);
   await executeRun(db, run.id, base);
   await draftLeads(db, user.id, await requestDrafts(db, user.id), base);
-  const deps = (now: Date) => ({ ...base, now: () => now, mailer: fixtureMailer });
+  const deps = (now: Date) => ({ ...base, now: () => now });
   const msgs = await db.select().from(s.messages).where(eq(s.messages.userId, user.id));
   const leadsOf = await db.select().from(s.leads).where(eq(s.leads.userId, user.id));
   const company = (m: (typeof msgs)[number]) => leadsOf.find((l) => l.id === m.leadId)!.company;
@@ -202,7 +200,7 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect((await msgOf(m.id)).status).toBe("superseded");
   });
 
-  it("the digest shows the correct three counts (T5)", async () => {
+  it("the home page digest shows the correct three counts (T5) and nothing is emailed", async () => {
     const { user, deps, msgs, byCompany, company } = await setUp();
     const emails = msgs.filter((m) => m.channel === "email");
     const copper = byCompany("Copperleaf Bank");
@@ -215,21 +213,14 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     simulateReply(EMAIL, secondApproved.gmailThreadId!, at(1));
     // Another user's activity never shows up.
     await setUp("other@beta.test");
-    fixtureOutbox().length = 0;
 
     const res = await runDaily(db, user.id, deps(at(3, 1)));
     const awaiting = msgs.length - 2 + 1; // first drafts not approved, plus Copperleaf follow up 1
-    expect(res.digest!.digest.awaitingApproval).toHaveLength(awaiting);
-    expect(res.digest!.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
-    expect(res.digest!.digest.replies).toEqual([{ company: company(second), at: at(1).toISOString() }]);
-    expect(fixtureOutbox()).toHaveLength(1);
-    const mail = fixtureOutbox()[0]!;
-    expect(mail.to).toBe(EMAIL);
-    expect(mail.subject).toBe(`${awaiting} drafts to approve, 1 follow up due, 1 reply`);
-    expect(mail.text).toContain(`Drafts awaiting approval (${awaiting})`);
-    expect(mail.text).toContain("Follow ups due today (1)");
-    expect(mail.text).toContain(`Replies since yesterday (1)\n- ${company(second)}`);
-    expect(mail.text).not.toContain("other@beta.test");
+    expect(res.digest.awaitingApproval).toHaveLength(awaiting);
+    expect(res.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
+    expect(res.digest.replies).toEqual([{ company: company(second), at: at(1).toISOString() }]);
+    // Nothing is emailed: the daily run only builds the digest for the home page (see the guardrail test).
+    expect(Object.keys(res).sort()).toEqual(["closed", "digest", "followUpsDrafted", "sync"]);
 
     // The next day, yesterday's reply is no longer counted.
     const next = await buildDigest(db, user.id, at(4, 2));

@@ -3,7 +3,7 @@ import { getDeps } from "@/lib/deps";
 import { draftLead } from "@/lib/services/drafts";
 import { prepareRun, researchNextLead } from "@/lib/services/research";
 import { inngest } from "./client";
-import { advanceSequences, sendDigest, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
+import { advanceSequences, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
 import { requestDrafts } from "@/lib/services/drafts";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -93,7 +93,7 @@ export const dailyUserFn = inngest.createFunction(
       const { followUps } = await advanceSequences(db, userId);
       return requestDrafts(db, userId, followUps);
     });
-    // Drafted before the digest, so the digest lists them.
+    // Drafted before the user opens the home page, so its digest lists them.
     for (const id of leadIds) {
       await step.run(`follow-up-${id}`, async () => {
         try {
@@ -103,11 +103,9 @@ export const dailyUserFn = inngest.createFunction(
         }
       });
     }
-    await step.run("digest", async () => {
-      const db = await getDb();
-      const res = await sendDigest(db, userId, {});
-      await db.update(users).set({ lastDailyAt: new Date() }).where(eq(users.id, userId));
-      return { skipped: res?.skipped ?? null };
+    // T5: the digest lives on the home page and is built when the user opens it; nothing is emailed.
+    await step.run("done", async () => {
+      await (await getDb()).update(users).set({ lastDailyAt: new Date() }).where(eq(users.id, userId));
     });
     const runId = await step.run("research", async () => startDailyResearch(await getDb(), userId));
     if (runId) await step.sendEvent("research", { name: "research/run.requested", data: { userId, runId } });

@@ -7,7 +7,6 @@ import { auth, testLoginEnabled } from "@/auth";
 import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { getDeps } from "@/lib/deps";
-import { fixtureMailer, fixtureOutbox } from "@/lib/email";
 import { fixtureMailbox, simulateReply, simulateSend } from "@/lib/google/fixture";
 import { runDaily } from "@/lib/services/tracking";
 
@@ -35,8 +34,8 @@ export async function POST(req: NextRequest) {
   }
   if (body.action === "daily") {
     const now = new Date(Date.now() + (body.days ?? 0) * 86_400_000);
-    const res = await runDaily(db, user.id, { ...(await getDeps()), now: () => now, mailer: fixtureMailer });
-    return NextResponse.json({ ...res, digest: res.digest?.digest, mail: fixtureOutbox().at(-1) ?? null });
+    const res = await runDaily(db, user.id, { ...(await getDeps()), now: () => now });
+    return NextResponse.json(res);
   }
   return NextResponse.json({ error: "unknown action" }, { status: 400 });
 }

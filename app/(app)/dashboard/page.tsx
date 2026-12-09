@@ -34,7 +34,7 @@ export default async function Dashboard() {
         </Card>
         <Card
           title="Today"
-          description={`Every morning at 9:00 AM (${user.timeZone}) the app checks Gmail, drafts due follow ups and emails you this summary.`}
+          description={`Every morning at 9:00 AM (${user.timeZone}) the app checks Gmail and drafts the follow ups that are due. This is your summary.`}
         >
           <dl className="grid grid-cols-[1fr_auto] gap-y-2 text-sm" data-testid="today">
             <dt>
@@ -46,6 +46,16 @@ export default async function Dashboard() {
             <dt>Replies since yesterday</dt>
             <dd data-testid="count-replies">{digest.replies.length}</dd>
           </dl>
+          <DigestList title="Follow ups due" testId="list-follow-ups" items={digest.followUpsDue.map((f) => `${f.company}: follow up ${f.stepNumber}`)} />
+          <DigestList title="Replies since yesterday" testId="list-replies" items={digest.replies.map((r) => r.company)} />
+          <DigestList
+            title="Drafts awaiting approval"
+            testId="list-awaiting"
+            items={digest.awaitingApproval.map(
+              (a) => `${a.company}: ${a.stepNumber === 0 ? "first outreach" : `follow up ${a.stepNumber}`} (${a.channel === "email" ? "email" : "LinkedIn"})`,
+            )}
+            max={5}
+          />
           <form action={runDailyNowAction} className="mt-4">
             <Button type="submit" variant="secondary">Check Gmail now</Button>
           </form>
@@ -65,5 +75,24 @@ export default async function Dashboard() {
         </Card>
       </div>
     </>
+  );
+}
+
+function DigestList({ title, items, testId, max = 10 }: { title: string; items: string[]; testId: string; max?: number }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-3 text-sm" data-testid={testId}>
+      <p className="font-medium text-zinc-800">{title}</p>
+      <ul className="mt-1 list-disc pl-5 text-zinc-600">
+        {items.slice(0, max).map((i, n) => (
+          <li key={n}>{i}</li>
+        ))}
+      </ul>
+      {items.length > max && (
+        <Link href="/drafts" className="text-xs underline">
+          and {items.length - max} more
+        </Link>
+      )}
+    </div>
   );
 }
