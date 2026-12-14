@@ -42,13 +42,15 @@ export function getUrlChecker(): UrlChecker {
   return g.__checkUrl ?? (process.env.USE_FIXTURES === "1" && process.env.LIVE_MODEL !== "1" ? fixtureCheckUrl : liveCheckUrl);
 }
 
-/** Normalises a URL for comparison: no fragment, no tracking parameters, no trailing slash. */
+/** Normalises a URL for comparison: https, no www, no fragment, no tracking parameters, no trailing slash. */
 export function normalizeUrl(url: string): string {
   try {
     const u = new URL(url.trim());
     u.hash = "";
     for (const k of [...u.searchParams.keys()]) if (k.startsWith("utm_")) u.searchParams.delete(k);
     u.hostname = u.hostname.replace(/^www\./, "");
+    // Search engines sometimes list the http address of a page the model cites as https.
+    if (u.protocol === "http:") u.protocol = "https:";
     return u.toString().replace(/\/$/, "");
   } catch {
     return url.trim();

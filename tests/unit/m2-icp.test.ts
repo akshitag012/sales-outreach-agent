@@ -2,8 +2,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { runStep } from "@/lib/anthropic";
-import { setFixtureHandler } from "@/lib/anthropic/fixture";
+import { runStep } from "@/lib/llm";
+import { setFixtureHandler } from "@/lib/llm/fixture";
 import { resetFixtureMailboxes } from "@/lib/google/fixture";
 import { discoverClients } from "@/lib/services/discovery";
 import {

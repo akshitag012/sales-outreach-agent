@@ -1,5 +1,5 @@
-import { inputBlock } from "@/lib/anthropic";
-import type { Prompt } from "@/lib/anthropic/types";
+import { inputBlock } from "@/lib/llm";
+import type { Prompt } from "@/lib/llm/types";
 
 export type IcpDraftVars = {
   userDomain: string;

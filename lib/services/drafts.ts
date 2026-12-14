@@ -10,7 +10,7 @@ import type { Db } from "@/db";
 import { getCurrentIcp } from "@/db/queries/scoped";
 import { evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
-import { runStep } from "@/lib/anthropic";
+import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
 import { getAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
