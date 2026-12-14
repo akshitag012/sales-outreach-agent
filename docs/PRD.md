@@ -271,6 +271,8 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 
 ## Decisions log
 
+- 14 Dec 2026, default model mix (Atishay's choice after the live comparison): open models through OpenRouter for client discovery, ICP, research, person profiles and the quality check; Claude for the draft writer and the follow up writer, since those write the text the lead reads. Set by LLM_PROVIDER=openrouter with LLM_PROVIDER_DRAFT_WRITER and LLM_PROVIDER_FOLLOW_UP_WRITER set to anthropic, documented in .env.example. Drafting on Claude adds about USD 0.02 per run of 5 leads.
+
 - 14 Dec 2026, sender name and signature: drafts were signing off with the company name. The app now strips any sign off the model writes and appends the user's own (Settings, prefilled from Google's profile name on connect). Applied in code, so it holds on every provider. Sample accounts: Ananya Rao (portea@) and Kabir Mehta (coaching@), both fictional.
 
 - 7 Dec 2026. The product is generic. QShala is the first example configuration (two ICPs, corporate and schools, the October to March school season, the quiz hook), kept as sample data in `examples/qshala/`, not as code.
