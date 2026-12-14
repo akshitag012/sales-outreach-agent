@@ -101,3 +101,11 @@ describe("LLM providers", () => {
     ]);
   });
 });
+
+import { normalizeUrl } from "@/lib/links";
+describe("URL matching against search results", () => {
+  it("treats http and https, and www, as the same page", () => {
+    expect(normalizeUrl("http://deccanherald.com/a/b/")).toBe(normalizeUrl("https://www.deccanherald.com/a/b"));
+    expect(normalizeUrl("https://x.test/p?utm_source=n#top")).toBe(normalizeUrl("https://x.test/p"));
+  });
+});
