@@ -61,6 +61,12 @@ export default async function Landing(props: PageProps<"/">) {
               Sign in as test user
             </Button>
           </form>
+          <p className="mt-3 text-xs text-zinc-500" data-testid="sample-accounts">
+            Sample inboxes: <code>portea@acme.test</code> (home healthcare sold to employers, insurers, hospitals and senior
+            living), <code>coaching@acme.test</code> (AI workshops for companies, business schools and founder programmes),{" "}
+            <code>demo@acme.test</code> (general), or an address starting with <code>empty</code> for no history. Every
+            company and person in them is made up.
+          </p>
         </Card>
       )}
     </main>

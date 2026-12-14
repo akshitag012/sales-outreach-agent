@@ -3,11 +3,14 @@
  * Scenarios are picked from the connected user's email address:
  *   empty...@  no clients, no outreach (questionnaire path)
  *   few...@    3 clients and 3 replied outreach emails (paste examples path)
+ *   portea...@    a home healthcare company's B2B clients (see sample-businesses.ts)
+ *   coaching...@  an AI coaching and workshop business's clients (see sample-businesses.ts)
  *   anything   8 client threads, noise, and 12 replied outreach emails
  */
 import type { CalendarEvent, MessageFull } from "./types";
+import { SAMPLE_BUSINESSES, type SampleBusiness } from "./sample-businesses";
 
-export type Scenario = "default" | "empty" | "few";
+export type Scenario = "default" | "empty" | "few" | "portea" | "coaching";
 
 export type Mailbox = {
   userEmail: string;
@@ -20,6 +23,8 @@ export function scenarioFor(email: string): Scenario {
   const local = email.split("@")[0]!.toLowerCase();
   if (local.startsWith("empty")) return "empty";
   if (local.startsWith("few")) return "few";
+  if (local.startsWith("portea")) return "portea";
+  if (local.startsWith("coaching")) return "coaching";
   return "default";
 }
 
@@ -141,12 +146,61 @@ function noise(me: string) {
   ];
 }
 
+function businessMailbox(me: string, b: SampleBusiness) {
+  const messages: MessageFull[] = [];
+  const events: CalendarEvent[] = [];
+  for (const c of b.clients) {
+    const them = `${c.contact.name} <${c.contact.email}>`;
+    for (const t of c.threads) {
+      let threadId: string | undefined;
+      t.messages.forEach((m, i) => {
+        const out = m.from === "me";
+        const made = msg({
+          from: out ? me : them,
+          to: [out ? c.contact.email : me],
+          threadId,
+          subject: i === 0 ? t.subject : `Re: ${t.subject}`,
+          snippet: m.body.replace(/\s+/g, " ").slice(0, 140),
+          body: m.body,
+          date: ago(m.daysAgo),
+        });
+        threadId ??= made.threadId;
+        messages.push(made);
+      });
+    }
+    if (c.meetings) {
+      for (let k = 0; k < c.meetings.count; k++) {
+        const id = `ev-${c.domain}-${k}`;
+        events.push({
+          id,
+          summary: c.meetings.title,
+          start: ago(c.meetings.firstDaysAgo - k * 30),
+          htmlLink: `https://calendar.google.com/calendar/event?eid=${id}`,
+          attendees: [me, c.contact.email],
+          organizer: me,
+        });
+      }
+    }
+  }
+  for (const o of b.outreach) {
+    const to = `${o.name.toLowerCase().replace(/[^a-z]/g, "")}@${o.domain}`;
+    const first = msg({ from: me, to: [to], subject: o.subject, snippet: o.body.replace(/\s+/g, " ").slice(0, 140), body: o.body, date: ago(o.daysAgo) });
+    messages.push(
+      first,
+      msg({ from: `${o.name} <${to}>`, to: [me], threadId: first.threadId, subject: `Re: ${o.subject}`, snippet: o.reply, body: o.reply, date: ago(o.daysAgo - 1) }),
+    );
+  }
+  return { messages: [...messages, ...noise(me)], events };
+}
+
 export function buildMailbox(userEmail: string): Mailbox {
   const me = userEmail.toLowerCase();
   const scenario = scenarioFor(me);
   let messages: MessageFull[] = [];
   let events: CalendarEvent[] = [];
-  if (scenario === "default") {
+  if (scenario === "portea" || scenario === "coaching") {
+    ({ messages, events } = businessMailbox(me, SAMPLE_BUSINESSES[scenario]));
+  } else if (scenario === "default") {
     const c = clientThreads(me, CLIENTS);
     messages = [...c.messages, ...outreach(me, 12), ...noise(me)];
     events = c.events;
