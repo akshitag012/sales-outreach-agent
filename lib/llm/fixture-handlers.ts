@@ -235,7 +235,6 @@ export function fixtureSearchResults(p: PoolEntry) {
 registerDefaultHandler("draft_writer", (req) => {
   const v = readInput<DraftWriterVars>(req.user);
   const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
-  const me = (v.sender.name ?? v.sender.email.split("@")[0] ?? "").split(" ")[0];
   const notes = v.feedbackNotes.join(" ").toLowerCase();
   const shorter = notes.includes("shorter");
   const noGreeting = notes.includes("greeting");
@@ -243,7 +242,7 @@ registerDefaultHandler("draft_writer", (req) => {
   const offer = v.whatWeSell[0]?.toLowerCase() ?? "teams like yours";
   const ask = "Would a 20 minute call next week be useful?";
   if (v.channel === "linkedin") {
-    const body = `${noGreeting ? "" : `Hi ${first}, `}saw that ${v.lead.reason} ${ask} ${me}`.trim();
+    const body = `${noGreeting ? "" : `Hi ${first}, `}saw that ${v.lead.reason} ${ask}`.trim();
     return { json: { subject: null, body } };
   }
   const lines = [
@@ -253,7 +252,7 @@ registerDefaultHandler("draft_writer", (req) => {
     shorter ? "" : `We work with ${offer}, and ${v.voice?.mode === "hook" ? v.voice.hookText : "we keep it simple for your side"}.`,
     ask,
   ].filter(Boolean);
-  const body = `${noGreeting ? "" : `Hi ${first},\n\n`}${lines.join(" ")}\n\n${me}`;
+  const body = `${noGreeting ? "" : `Hi ${first},\n\n`}${lines.join(" ")}`;
   return { json: { subject: `${v.lead.company} and a quick idea`, body } };
 });
 
@@ -269,13 +268,12 @@ registerDefaultHandler("quality_check", (req) => {
 registerDefaultHandler("follow_up_writer", (req) => {
   const v = readInput<FollowUpWriterVars>(req.user);
   const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
-  const me = (v.sender.name ?? v.sender.email.split("@")[0] ?? "").split(" ")[0];
   const point = v.stepPurpose.split(/[:.]/)[0]!.toLowerCase();
   const ask = "Would a 20 minute call next week be useful?";
   if (v.channel === "linkedin") {
-    return { json: { subject: null, body: `Hi ${first}, following up on my note about ${v.lead.company}. One more thought: ${point}. ${ask} ${me}` } };
+    return { json: { subject: null, body: `Hi ${first}, following up on my note about ${v.lead.company}. One more thought: ${point}. ${ask}` } };
   }
-  const body = `Hi ${first},\n\nFollowing up on my note about ${v.lead.company} (step ${v.stepNumber}). One more thought: ${point}. ${ask}\n\n${me}`;
+  const body = `Hi ${first},\n\nFollowing up on my note about ${v.lead.company} (step ${v.stepNumber}). One more thought: ${point}. ${ask}`;
   return { json: { subject: null, body } };
 });
 

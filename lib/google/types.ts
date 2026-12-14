@@ -58,6 +58,8 @@ export interface GoogleApi {
   exchangeCode(code: string, redirectUri: string): Promise<TokenSet>;
   refreshAccessToken(refreshToken: string): Promise<TokenSet>;
   getUserEmail(accessToken: string): Promise<string>;
+  /** The profile name Google has for the user, if the granted scopes include it, and a suggested signature. */
+  getProfileName(accessToken: string): Promise<{ name: string | null; signature: string | null }>;
   /** Revokes an OAuth token (A3). */
   revokeToken(token: string): Promise<void>;
   /** Gmail search, returning headers and snippets only. */
