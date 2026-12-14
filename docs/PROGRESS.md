@@ -228,3 +228,17 @@ Reported by Atishay on 14 Dec 2026: "Show 5 sample companies" and "Redraft ICP" 
 - Test: a Playwright flow slows the server by 3 seconds and checks the progress shows within 1 second, only one request is sent, and a failed call shows an error.
 
 Tests: 81 Vitest tests and 13 Playwright flows.
+
+## Demo: two realistic sample accounts (branch `demo-sample-businesses`, stacked on `icp-progress-fix`)
+
+Atishay chose on 14 Dec 2026 to base the demo data on two businesses, as two test accounts.
+
+- `portea@acme.test`: a home healthcare company's B2B book. 9 clients: employers with parent care benefits, an insurer, a TPA, a hospital's post-discharge programme and senior living. Plus 6 first outreach emails that got replies.
+- `coaching@acme.test`: an AI coaching and workshop business. 9 clients: corporate L&D and CHRO workshops, business school electives and founder programmes. Plus 5 replied outreach emails.
+- The threads are proposals, signed agreements, SOWs, purchase orders and invoices in INR, plus recurring review meetings in Calendar, set in Indian cities.
+- Every company and person is made up and on a `.test` domain. A unit test checks this.
+- The data lives in `lib/google/sample-businesses.ts`, and the address picks it (`portea...@`, `coaching...@`). `demo@acme.test`, `few...@` and `empty...@` are unchanged.
+- The sign-in page lists the sample accounts.
+- The ICP, sample companies and lead research come from the live model when `LIVE_MODEL=1`.
+
+Tests: 88 Vitest tests (7 new) and 15 Playwright flows (2 new).
