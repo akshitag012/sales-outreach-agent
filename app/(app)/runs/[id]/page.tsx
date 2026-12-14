@@ -59,6 +59,11 @@ export default async function RunPage(props: PageProps<"/runs/[id]">) {
           </p>
         )}
         {run.status === "failed" && <p className="mt-3 text-sm text-red-700">{run.error}</p>}
+        {run.status !== "failed" && run.leadsCompleted === 0 && run.error && (
+          <p className="mt-3 text-sm text-amber-800" data-testid="run-no-leads">
+            No leads found. Last reason: {run.error}
+          </p>
+        )}
       </Card>
       <Card>
         <LeadsTable rows={rows} />

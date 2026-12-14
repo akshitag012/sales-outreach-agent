@@ -278,3 +278,32 @@ registerDefaultHandler("follow_up_writer", (req) => {
   const body = `Hi ${first},\n\nFollowing up on my note about ${v.lead.company} (step ${v.stepNumber}). One more thought: ${point}. ${ask}\n\n${me}`;
   return { json: { subject: null, body } };
 });
+
+/* ---------- Person profile (R2, R5) ---------- */
+
+registerDefaultHandler("person_profile", (req) => {
+  const v = readInput<{ today: string; name: string; title: string; company: string; domain: string }>(req.user);
+  const p = RESEARCH_POOL.find((x) => x.company.toLowerCase() === v.company.toLowerCase());
+  if (!p) return { json: { linkedinUrl: null, about: [] }, searchResults: [], webSearches: 1 };
+  const slug = p.person.toLowerCase().replace(/\s+/g, "-");
+  const talkDate = new Date(Date.parse(v.today) - (p.daysAgo + 30) * 86_400_000).toISOString().slice(0, 10);
+  const searchResults = [
+    // Same name at another company: must not be picked.
+    { url: `https://www.linkedin.com/in/${slug}-consulting`, title: `${p.person} - Consultant - Brightline Advisory | LinkedIn` },
+    ...(p.linkedin ? [{ url: `https://www.linkedin.com/in/${slug}-${p.domain.split(".")[0]}`, title: `${p.person} - ${p.title} - ${p.company} | LinkedIn` }] : []),
+    { url: `https://${p.domain}/team`, title: `${p.company} team` },
+    { url: `https://news.example.test/${p.domain}/talk`, title: `${p.person} on building teams` },
+  ];
+  return {
+    json: {
+      linkedinUrl: p.linkedin ? searchResults[1]!.url : searchResults[0]!.url,
+      about: [
+        { text: `${p.title} at ${p.company}, listed on the company's team page.`, url: `https://${p.domain}/team`, date: null, guess: false },
+        { text: `Spoke about onboarding new hires at a people leaders' meetup in ${talkDate.slice(0, 7)}.`, url: `https://news.example.test/${p.domain}/talk`, date: talkDate, guess: false },
+        { text: "Probably owns the budget for team programmes.", url: null, date: null, guess: true },
+      ],
+    },
+    searchResults,
+    webSearches: 2,
+  };
+});

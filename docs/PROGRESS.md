@@ -242,3 +242,19 @@ Atishay chose on 14 Dec 2026 to base the demo data on two businesses, as two tes
 - The ICP, sample companies and lead research come from the live model when `LIVE_MODEL=1`.
 
 Tests: 88 Vitest tests (7 new) and 15 Playwright flows (2 new).
+
+## LinkedIn URL and "About" profile per lead (branch `lead-linkedin-profile`, stacked on `demo-sample-businesses`)
+
+Requested by Atishay on 14 Dec 2026.
+
+- New step `person_profile` (`prompts/person-profile.ts`, `lib/services/person-profile.ts`) runs once each lead's stakeholder is chosen. It is one Sonnet call with up to 4 web searches.
+- LinkedIn URL: accepted only when it is a linkedin.com/in/ search result whose title names the person and the company. The title is stored as `linkedin_source`.
+  - Apollo's `linkedin_url` is the second source.
+  - Otherwise the lead shows "LinkedIn not found".
+  - No linkedin.com page is fetched.
+- About: 2 to 4 lines, each with a search result URL and date, or labelled Guess. They are stored in `leads.about` (migration 0007).
+  - Sourced lines are also stored as stakeholder evidence, for drafting and the quality check.
+- Shown on the lead row ("About {name}" expands) and on the draft card. In the CSV export: an `about` column, and `linkedin_url` reads "LinkedIn not found" when the profile ran and found none.
+- The draft writer gets the About lines and may use sourced ones only. The research prompt prefers stakeholders with a public footprint.
+
+Tests: 92 Vitest tests (4 new) and 16 Playwright flows (1 new).

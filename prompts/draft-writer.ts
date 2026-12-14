@@ -20,6 +20,8 @@ export type DraftWriterVars = {
     reason: string | null;
     reasonUrl: string | null;
     reasonDate: string | null;
+    /** R2: "About {name}". Lines with guess true are inferences, not facts. */
+    about: { text: string; url: string | null; date: string | null; guess: boolean }[];
   };
   /** What this sub persona cares about, from the ICP's "who to contact" section. */
   personaCaresAbout: string | null;
@@ -38,12 +40,13 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: "2026-12-07.1",
+  version: "2026-12-14.1",
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
 Rules:
 - Open with the lead's reason (why this company, why now), in your own words. Do not open with a compliment or with "I hope this finds you well".
 - Shape the message to the sub persona and what they care about.
+- lead.about describes the person. You may refer to one sourced line (guess false), such as a recent talk or article, if it fits naturally. Never state a guess line as fact, and never mention LinkedIn.
 - If priorContact is not empty, mention the earlier contact briefly and accurately (for example "since we spoke in March").
 - Make exactly one ask, at the end, and keep it small (a short call or a yes or no question).
 - Only state facts about the lead that appear in the lead's reason or evidence. Do not invent numbers, names, clients or results.

@@ -18,10 +18,14 @@ export function apolloProvider(apiKey: string): EnrichmentProvider {
       });
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`Apollo lookup failed with HTTP ${res.status}`);
-      const json = (await res.json()) as { person?: { email?: string | null; email_status?: string | null } };
-      const email = json.person?.email;
-      if (!email || email.includes("email_not_unlocked") || json.person?.email_status === "unavailable") return null;
-      return { email: email.toLowerCase(), source: "apollo" };
+      const json = (await res.json()) as {
+        person?: { email?: string | null; email_status?: string | null; linkedin_url?: string | null };
+      };
+      const raw = json.person?.email;
+      const email = !raw || raw.includes("email_not_unlocked") || json.person?.email_status === "unavailable" ? null : raw.toLowerCase();
+      const linkedinUrl = json.person?.linkedin_url && /linkedin\.com\/in\//i.test(json.person.linkedin_url) ? json.person.linkedin_url : null;
+      if (!email && !linkedinUrl) return null;
+      return { email, linkedinUrl, source: "apollo" };
     },
   };
 }
