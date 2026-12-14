@@ -33,7 +33,7 @@ Covers A2, I1 to I6.
 Built:
 - Connect screen stating what is read, stored and never done, then a second Google OAuth step for `gmail.readonly`, `gmail.compose` and `calendar.readonly` (A2). Tokens are stored encrypted and refreshed automatically (`lib/google/tokens.ts`).
 - `lib/google` live client (Gmail search, message, thread, Calendar events, drafts.create, drafts.get; no send method) and a fixture client with three mailboxes picked by email prefix: default (8 clients, noise, 12 replied outreach emails), `few` (3 clients, 3 outreach emails), `empty`.
-- `lib/anthropic`: the only module that calls the Anthropic SDK. Each step renders a versioned prompt from `/prompts`, validates JSON with Zod, retries once on invalid output, and writes `llm_calls` with tokens, cost and prompt version. Sonnet calls use the server side refusal fallback. A fixture transport stands in for the model in tests.
+- `lib/llm`: the only module that calls the Anthropic SDK. Each step renders a versioned prompt from `/prompts`, validates JSON with Zod, retries once on invalid output, and writes `llm_calls` with tokens, cost and prompt version. Sonnet calls use the server side refusal fallback. A fixture transport stands in for the model in tests.
 - Client discovery (I1): Gmail search for commercial terms over 12 months plus Calendar events, grouped by external domain (own domain, free mail and notification senders excluded), classified by Sonnet. Only evidence IDs the app actually read are accepted. Stores company, evidence type, message or event ID and a link; no bodies. Runs after the response and the page polls.
 - Client review (I2), ICP draft with six sections and evidence or Guess on every line (I3, I4), up to 5 gap questions with redraft from answers, questionnaire when fewer than 5 clients are found (I5), and versioned saves with `icp_saved` recording edited line count (I6).
 - Home page setup checklist.
@@ -258,3 +258,18 @@ Requested by Atishay on 14 Dec 2026.
 - The draft writer gets the About lines and may use sourced ones only. The research prompt prefers stakeholders with a public footprint.
 
 Tests: 92 Vitest tests (4 new) and 16 Playwright flows (1 new).
+
+## OpenRouter and open models (branch `openrouter-provider`, stacked on `lead-linkedin-profile`)
+
+Requested by Atishay on 14 Dec 2026, instead of raising the USD 2 run cap.
+
+- `lib/anthropic` is now `lib/llm`: one provider interface with two adapters, `anthropic.ts` (SDK) and `openrouter.ts` (Chat Completions over fetch).
+- Configuration: `LLM_PROVIDER` picks the provider for every step. `LLM_PROVIDER_<STEP>` and `LLM_MODEL_<STEP>` override a single step.
+- Defaults: `deepseek/deepseek-v4.1-flash` for the strong tier and `qwen/qwen4-35b-a3b` for the fast tier. Both were picked from OpenRouter's live list; prices are in the PRD Decisions log.
+- Web search uses the `openrouter:web_search` server tool. The engine comes from `OPENROUTER_SEARCH_ENGINE` (default `parallel`).
+- Search results are read from the response's citations, never from URLs the model wrote.
+- Cost per call is OpenRouter's `usage.cost`.
+- `scripts/compare-providers.ts` runs 5 leads per provider on a copy of the demo database and prints cost per lead, the LinkedIn match rate and the drafts.
+- Open: the live comparison waits for `OPENROUTER_API_KEY` in `.env.local`. OpenRouter server tools are in beta, so the response shape for search results is read defensively and needs a check on the first live call.
+
+Tests: 97 Vitest tests (5 new) and 16 Playwright flows.

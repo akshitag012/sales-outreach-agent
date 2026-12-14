@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, users } from "@/db/schema";
-import { runStep } from "@/lib/anthropic";
+import { runStep } from "@/lib/llm";
 import { domainOf, emailAddress, isExternal } from "@/lib/domains";
 import type { GoogleApi } from "@/lib/google";
 import { getAccessToken } from "@/lib/google/tokens";

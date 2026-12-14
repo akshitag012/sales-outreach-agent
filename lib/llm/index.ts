@@ -1,5 +1,5 @@
 /**
- * The only module that talks to the Anthropic API. Every LLM step:
+ * The only module that talks to a model provider (Anthropic or OpenRouter). Every LLM step:
  * - renders a versioned prompt from /prompts,
  * - returns JSON validated against a Zod schema (one retry on invalid output),
  * - records tokens, cost and prompt version in llm_calls.
@@ -8,8 +8,9 @@ import type { z } from "zod";
 import type { Db } from "@/db";
 import { llmCalls } from "@/db/schema";
 import { costUsd } from "./pricing";
-import type { LlmResponse, LlmTransport, ModelTier, Prompt } from "./types";
-import { liveTransport } from "./live";
+import type { LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
+import { liveTransport } from "./anthropic";
+import { openRouterTransport } from "./openrouter";
 
 export type * from "./types";
 
@@ -19,21 +20,41 @@ export function setTransport(t: LlmTransport | undefined) {
   g.__llm = t;
 }
 
-async function transport(): Promise<LlmTransport> {
+async function transport(provider: Provider): Promise<LlmTransport> {
   if (g.__llm) return g.__llm;
   // LIVE_MODEL=1 keeps sample Google, email lookup and mail but calls the real model (a demo with real drafts).
   if (process.env.USE_FIXTURES === "1" && process.env.LIVE_MODEL !== "1") {
     const { fixtureTransport } = await import("./fixture");
-    g.__llm = fixtureTransport;
-    return g.__llm;
+    return fixtureTransport;
   }
-  return liveTransport;
+  return provider === "openrouter" ? openRouterTransport : liveTransport;
 }
 
-export function modelFor(tier: ModelTier) {
-  return tier === "haiku"
-    ? (process.env.ANTHROPIC_MODEL_HAIKU ?? "claude-haiku-5-5")
-    : (process.env.ANTHROPIC_MODEL_SONNET ?? "claude-sonnet-5-5");
+/** Defaults chosen from OpenRouter's model list on 14 Dec 2026 (see the PRD Decisions log). */
+export const OPENROUTER_DEFAULTS = { strong: "deepseek/deepseek-v4.1-flash", fast: "qwen/qwen4-35b-a3b" } as const;
+
+const envKey = (step: string) => step.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+
+/**
+ * Provider and model for one pipeline step. LLM_PROVIDER picks the provider for every step;
+ * LLM_PROVIDER_<STEP> and LLM_MODEL_<STEP> (for example LLM_MODEL_LEAD_RESEARCH) override one step.
+ */
+export function modelFor(tier: ModelTier, step = ""): { provider: Provider; model: string } {
+  const env = process.env;
+  const p = (step && env[`LLM_PROVIDER_${envKey(step)}`]) || env.LLM_PROVIDER || "anthropic";
+  const provider: Provider = p === "openrouter" ? "openrouter" : "anthropic";
+  const override = step ? env[`LLM_MODEL_${envKey(step)}`] : undefined;
+  if (override) return { provider, model: override };
+  if (provider === "openrouter") {
+    return {
+      provider,
+      model: tier === "haiku" ? (env.OPENROUTER_MODEL_FAST ?? OPENROUTER_DEFAULTS.fast) : (env.OPENROUTER_MODEL_STRONG ?? OPENROUTER_DEFAULTS.strong),
+    };
+  }
+  return {
+    provider,
+    model: tier === "haiku" ? (env.ANTHROPIC_MODEL_HAIKU ?? "claude-haiku-5-5") : (env.ANTHROPIC_MODEL_SONNET ?? "claude-sonnet-5-5"),
+  };
 }
 
 export class LlmStepError extends Error {
@@ -71,8 +92,8 @@ export async function runStep<V, S extends z.ZodType>(
     webSearch?: { maxUses: number };
   },
 ): Promise<StepResult<z.infer<S>>> {
-  const t = await transport();
-  const model = modelFor(opts.tier);
+  const { provider, model } = modelFor(opts.tier, opts.prompt.id);
+  const t = await transport(provider);
   const base = opts.prompt.user(opts.vars);
   let user = base;
   let total = 0;
@@ -88,7 +109,7 @@ export async function runStep<V, S extends z.ZodType>(
         maxTokens: opts.maxTokens ?? 8000,
         webSearch: opts.webSearch,
       });
-      const cost = costUsd(response.model, response.inputTokens, response.outputTokens, response.webSearches);
+      const cost = response.costUsd ?? costUsd(response.model, response.inputTokens, response.outputTokens, response.webSearches);
       total += cost;
       const parsed = opts.schema.safeParse(safeExtract(response.text));
       await db.insert(llmCalls).values({

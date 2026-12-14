@@ -14,6 +14,7 @@ Put each value in `.env.local` (see `.env.example`). Never commit them.
 | Token encryption | `ENCRYPTION_KEY` | `openssl rand -base64 32` |
 
 | Live client discovery, drafting and research (M2 onwards) | `ANTHROPIC_API_KEY` | console.anthropic.com, or run `ant auth login` on the Mac |
+| Running on open models through OpenRouter (optional, much cheaper) | `OPENROUTER_API_KEY`, then `LLM_PROVIDER=openrouter` | openrouter.ai/keys; add a few dollars of credit. Put the key in `.env.local` in both `~/sales-outreach-agent` and `~/sales-outreach-agent-demo`. |
 | Recording real Gmail fixtures and the M5 acceptance run | A test Gmail account | A Google account added as a test user on the OAuth consent screen, with some client and outreach mail in it |
 
 | Background jobs in production (M4) | `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Create an Inngest app (free tier), copy both keys, and add the Vercel integration so it finds `/api/inngest`. Locally you can run `npx inngest-cli dev` and set `INNGEST_DEV=1` instead. Without them, jobs run in process, which is fine for local use. |

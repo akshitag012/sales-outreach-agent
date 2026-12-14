@@ -1,4 +1,6 @@
+/** "sonnet" is the strong tier (research, drafting), "haiku" the fast one (checks, small steps). */
 export type ModelTier = "sonnet" | "haiku";
+export type Provider = "anthropic" | "openrouter";
 
 export type LlmRequest = {
   step: string;
@@ -19,6 +21,8 @@ export type LlmResponse = {
   outputTokens: number;
   webSearches: number;
   searchResults: SearchResult[];
+  /** The provider's own figure for this request, search included, when it reports one (OpenRouter). */
+  costUsd?: number;
 };
 
 export interface LlmTransport {
