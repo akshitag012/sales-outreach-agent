@@ -178,6 +178,7 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
       reason: lead.reason,
       reasonUrl: lead.reasonUrl,
       reasonDate: lead.reasonDate,
+      about: lead.about ?? [],
     },
     personaCaresAbout: persona?.caresAbout ?? null,
     whatWeSell: icp?.sections.whoWeSellTo.map((l) => l.text) ?? [],

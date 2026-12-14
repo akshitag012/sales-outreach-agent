@@ -11,6 +11,8 @@ import { getAccessToken } from "@/lib/google/tokens";
 import { isLinkedIn, normalizeUrl, type UrlChecker } from "@/lib/links";
 import type { RunContext } from "@/lib/types";
 import { leadResearchPrompt } from "@/prompts/lead-research";
+import type { SearchResult } from "@/lib/anthropic/types";
+import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
 export const RUNS_PER_DAY = 3;
@@ -224,7 +226,8 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     if ("none" in res.data) {
       skipNote = res.data.why ?? "no lead found";
     } else {
-      const outcome = await storeLead(db, run, res.data, res.response.searchResults.map((r) => r.url), ctx, deps, now);
+      const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, now);
+      cost += outcome.costUsd;
       if (outcome.ok) stored = true;
       else {
         skipNote = outcome.why;
@@ -264,25 +267,25 @@ async function storeLead(
   db: Db,
   run: typeof researchRuns.$inferSelect,
   lead: FoundLead,
-  searchUrls: string[],
+  searchResults: SearchResult[],
   ctx: RunContext,
   deps: ResearchDeps,
   now: Date,
-): Promise<{ ok: true } | { ok: false; why: string }> {
-  const seen = new Set(searchUrls.map(normalizeUrl));
+): Promise<({ ok: true } | { ok: false; why: string }) & { costUsd: number }> {
+  const seen = new Set(searchResults.map((r) => normalizeUrl(r.url)));
   const fromSearch = (u: string | null | undefined) => !!u && seen.has(normalizeUrl(u));
 
   // R3: exclusions, checked again here whatever the model returned.
   const domain = normalizeDomain(lead.website);
-  if (!domain) return { ok: false, why: `no usable website for ${lead.company}` };
+  if (!domain) return { ok: false, why: `no usable website for ${lead.company}`, costUsd: 0 };
   const companyKey = lead.company.trim().toLowerCase();
   if (ctx.excludedDomains.includes(domain) || ctx.excludedCompanies.includes(companyKey)) {
-    return { ok: false, why: `${lead.company} is excluded` };
+    return { ok: false, why: `${lead.company} is excluded`, costUsd: 0 };
   }
   const dup = await db.query.leads.findFirst({
     where: and(eq(leads.userId, run.userId), sql`(lower(${leads.company}) = ${companyKey} or ${leads.domain} = ${domain})`),
   });
-  if (dup) return { ok: false, why: `${lead.company} is already a lead` };
+  if (dup) return { ok: false, why: `${lead.company} is already a lead`, costUsd: 0 };
 
   // Each claim needs a URL from the search results; the reason link must resolve.
   const evidenceRows = lead.evidence.filter((e) => fromSearch(e.url));
@@ -295,17 +298,21 @@ async function storeLead(
       break;
     }
   }
-  if (!reasonUrl) return { ok: false, why: `no reachable source for the reason at ${lead.company}` };
+  if (!reasonUrl) return { ok: false, why: `no reachable source for the reason at ${lead.company}`, costUsd: 0 };
   const reasonDate =
     reasonUrl === lead.reasonUrl
       ? validDate(lead.reasonDate)
       : validDate(evidenceRows.find((e) => e.url === reasonUrl)?.publishedOn);
 
-  // R5: LinkedIn URL only from web search results.
-  const linkedinUrl =
-    lead.linkedinUrl && /linkedin\.com\/in\//i.test(lead.linkedinUrl) && fromSearch(lead.linkedinUrl)
-      ? lead.linkedinUrl
-      : null;
+  // R2, R5: a dedicated search for the person's LinkedIn URL and a short About, checked against the search results.
+  const profile = await profilePerson(
+    db,
+    { userId: run.userId, runId: run.id, today: isoDate(now) },
+    { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain },
+    searchResults,
+  );
+  let linkedinUrl = profile.linkedinUrl;
+  let linkedinSource = profile.linkedinSource;
 
   // R4: email only with its source. Public page first, then the user's enrichment provider.
   let email: string | null = null;
@@ -314,16 +321,21 @@ async function storeLead(
     email = lead.email.toLowerCase();
     emailSource = lead.emailSourceUrl!;
   }
-  if (!email) {
+  if (!email || !linkedinUrl) {
     const user = (await db.query.users.findFirst({ where: eq(users.id, run.userId) }))!;
     const provider = await providerFor(user);
     const name = splitName(lead.stakeholderName);
     if (provider && name) {
       try {
         const hit = await provider.findEmail({ ...name, domain, company: lead.company });
-        if (hit && EMAIL_RE.test(hit.email)) {
+        if (!email && hit?.email && EMAIL_RE.test(hit.email)) {
           email = hit.email;
           emailSource = hit.source;
+        }
+        // R5: the provider's LinkedIn URL is the second source, used when search found none.
+        if (!linkedinUrl && hit?.linkedinUrl && /linkedin\.com\/in\//i.test(hit.linkedinUrl)) {
+          linkedinUrl = hit.linkedinUrl;
+          linkedinSource = hit.source;
         }
       } catch (e) {
         console.error("Email lookup failed", (e as Error).message);
@@ -350,7 +362,8 @@ async function storeLead(
         email,
         emailSource,
         linkedinUrl,
-        linkedinSource: linkedinUrl ? "web search result" : null,
+        linkedinSource,
+        about: profile.about,
         reason: lead.reason.trim(),
         reasonUrl,
         reasonDate,
@@ -370,6 +383,11 @@ async function storeLead(
     if (!rows.some((r) => normalizeUrl(r.url) === normalizeUrl(reasonUrl!))) {
       rows.unshift({ userId: run.userId, leadId: row!.id, url: reasonUrl!, publishedOn: reasonDate, quote: lead.reason, kind: "reason" });
     }
+    // R2: sourced About lines are evidence too, so drafts may use them and the quality check can verify them.
+    for (const line of profile.about) {
+      if (line.guess || !line.url || rows.some((r) => normalizeUrl(r.url) === normalizeUrl(line.url!))) continue;
+      rows.push({ userId: run.userId, leadId: row!.id, url: line.url, publishedOn: line.date, quote: line.text, kind: "stakeholder" });
+    }
     if (email && emailSource && emailSource.startsWith("http") && !rows.some((r) => r.url === emailSource)) {
       rows.push({ userId: run.userId, leadId: row!.id, url: emailSource, publishedOn: null, quote: email, kind: "email" });
     }
@@ -377,7 +395,7 @@ async function storeLead(
   });
   ctx.excludedDomains.push(domain);
   ctx.excludedCompanies.push(companyKey);
-  return { ok: true };
+  return { ok: true, costUsd: profile.costUsd };
 }
 
 /** Runs a whole research job in one process (inline mode and tests). Inngest runs the same steps durably. */

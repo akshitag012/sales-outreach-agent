@@ -5,6 +5,8 @@ import { Dictate } from "@/components/dictate";
 import { Badge, Button, inputClass } from "@/components/ui";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { wordCount } from "@/lib/text";
+import type { AboutLine } from "@/lib/types";
+import { AboutPerson, LinkedInLink } from "@/components/person-about";
 import { approveAction, feedbackAction, rejectDraftAction, skipAction } from "./actions";
 
 export type ChannelDraft = {
@@ -23,6 +25,7 @@ export type LeadDraftsProps = {
     title: string | null;
     email: string | null;
     linkedinUrl: string | null;
+    about: AboutLine[] | null;
     reason: string | null;
     reasonUrl: string | null;
   };
@@ -46,16 +49,15 @@ export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             {lead.email && <span className="text-zinc-600">{lead.email}</span>}
-            {lead.linkedinUrl && (
-              <a href={lead.linkedinUrl} target="_blank" rel="noreferrer" className="underline" data-testid="linkedin-profile">
-                LinkedIn profile
-              </a>
-            )}
+            <LinkedInLink url={lead.linkedinUrl} about={lead.about} />
             {done.map((d) => (
               <Badge key={d.channel} tone="green">
                 {d.channel === "email" ? "Email" : "LinkedIn"} {d.status}
               </Badge>
             ))}
+          </div>
+          <div className="mt-2 max-w-2xl">
+            <AboutPerson name={lead.stakeholderName} about={lead.about} />
           </div>
           {lead.reason && (
             <p className="mt-2 max-w-2xl text-xs text-zinc-500">

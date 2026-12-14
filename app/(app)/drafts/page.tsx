@@ -79,6 +79,7 @@ export default async function DraftsPage() {
               title: g.lead.title,
               email: g.lead.email,
               linkedinUrl: g.lead.linkedinUrl,
+              about: g.lead.about,
               reason: g.lead.reason,
               reasonUrl: g.lead.reasonUrl,
             }}

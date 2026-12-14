@@ -2,6 +2,13 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import { evidence, leads, messages, type LeadStatus } from "@/db/schema";
 
+/** One line per fact: "text (url, date)", or "Guess: text". */
+export function formatAbout(about: { text: string; url: string | null; date: string | null; guess: boolean }[] | null) {
+  return (about ?? [])
+    .map((a) => (a.guess ? `Guess: ${a.text}` : `${a.text} (${[a.url, a.date].filter(Boolean).join(", ")})`))
+    .join("\n");
+}
+
 /** E1: every column in R2 plus status and dates, and the columns QShala's sheet used. */
 export const CSV_COLUMNS = [
   "company",
@@ -12,6 +19,7 @@ export const CSV_COLUMNS = [
   "email_source",
   "linkedin_url",
   "linkedin_source",
+  "about",
   "reason",
   "reason_url",
   "reason_date",
@@ -75,8 +83,9 @@ export async function leadsCsv(db: Db, userId: string): Promise<string> {
       title: l.title,
       email: l.email,
       email_source: l.emailSource,
-      linkedin_url: l.linkedinUrl,
+      linkedin_url: l.linkedinUrl ?? (l.about ? "LinkedIn not found" : ""),
       linkedin_source: l.linkedinSource,
+      about: formatAbout(l.about),
       reason: l.reason,
       reason_url: l.reasonUrl,
       reason_date: l.reasonDate,

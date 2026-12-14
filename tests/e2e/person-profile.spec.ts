@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { setUpIcp, signIn } from "./helpers";
+
+test("Leads show the contact's LinkedIn (or that none was found) and an About with sources, on the row, the draft card and the CSV", async ({ page }) => {
+  await signIn(page, "profile@acme.test");
+  await setUpIcp(page);
+  await page.goto("/leads");
+  await page.getByRole("button", { name: "Find leads" }).click();
+  await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
+
+  const helio = page.getByTestId("lead-row").filter({ hasText: "Helio Health" });
+  await expect(helio.getByTestId("linkedin-profile")).toHaveAttribute("href", "https://www.linkedin.com/in/anika-rao-helio-health");
+  await helio.getByText("About Anika").click();
+  const lines = helio.getByTestId("about-line");
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(0)).toContainText("Head of HR at Helio Health");
+  await expect(lines.nth(1).getByRole("link", { name: /Source, \d{4}-\d{2}-\d{2}/ })).toHaveAttribute("href", /news\.example\.test\/helio-health\.test\/talk/);
+  await expect(lines.nth(2)).toContainText("Guess");
+
+  // No matching LinkedIn result and no Apollo key: said plainly, nothing guessed.
+  await expect(page.getByTestId("lead-row").filter({ hasText: "KiteKart" }).getByTestId("linkedin-not-found")).toHaveText("LinkedIn not found");
+
+  // The draft card shows the same profile.
+  await expect(async () => {
+    await page.goto("/drafts");
+    await expect(page.getByTestId("draft-card").filter({ hasText: "Helio Health" })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 45_000 });
+  const card = page.getByTestId("draft-card").filter({ hasText: "Helio Health" });
+  await expect(card.getByTestId("person-about")).toContainText("About Anika");
+  await expect(card.getByTestId("linkedin-profile")).toBeVisible();
+
+  const csv = await (await page.request.get("/api/leads/export")).text();
+  expect(csv.split("\r\n")[0]).toContain("linkedin_url,linkedin_source,about");
+  expect(csv).toContain("LinkedIn not found");
+  expect(csv).toContain("Guess: Probably owns the budget");
+});
