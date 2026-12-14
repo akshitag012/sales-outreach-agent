@@ -55,3 +55,39 @@ test("ICP: one page summary, sample companies with thumbs up or down, what shoul
   await expect(page.getByText("Version 2", { exact: true })).toBeVisible();
   await expect(summary).not.toContainText("Add hospitals");
 });
+
+test("ICP: slow model calls show progress at once and block repeat clicks; failures show an error", async ({ page }) => {
+  await signIn(page, "icp-slow@acme.test");
+  await setUpIcp(page);
+
+  // Make the server actions on this page take 3 seconds, like a live model call.
+  let posts = 0;
+  await page.route(/\/icp(\?.*)?$/, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    posts++;
+    await new Promise((r) => setTimeout(r, 3000));
+    return route.continue();
+  });
+
+  const show = page.getByRole("button", { name: "Show 5 sample companies" });
+  await show.click();
+  // Within a moment, not after the call: the button is busy and says what is happening.
+  await expect(page.getByTestId("working")).toContainText("Finding 5 companies", { timeout: 1000 });
+  await expect(page.getByRole("button", { name: "Finding companies..." })).toBeDisabled({ timeout: 1000 });
+  await expect(page.getByTestId("sample-company")).toHaveCount(5, { timeout: 30_000 });
+  await expect(page.getByTestId("working")).toHaveCount(0);
+  expect(posts).toBe(1);
+
+  await page.getByLabel("What should change?").fill("We sell to small and medium businesses with a large sales and marketing team");
+  await page.getByRole("button", { name: "Redraft ICP" }).click();
+  await expect(page.getByTestId("working")).toContainText("Redrafting your ICP", { timeout: 1000 });
+  await expect(page.getByRole("button", { name: "Redrafting..." })).toBeDisabled();
+  await expect(page.getByTestId("revision-summary")).toBeVisible({ timeout: 30_000 });
+
+  // A failed call says so next to the button instead of doing nothing.
+  await page.unroute(/\/icp(\?.*)?$/);
+  await page.route(/\/icp(\?.*)?$/, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 500, body: "boom" }) : route.continue()));
+  await page.getByRole("button", { name: "Show 5 sample companies" }).click();
+  await expect(page.getByTestId("action-error")).toContainText("Something went wrong and nothing was changed");
+  await expect(page.getByRole("button", { name: "Show 5 sample companies" })).toBeEnabled();
+});
