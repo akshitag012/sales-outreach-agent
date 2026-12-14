@@ -273,3 +273,18 @@ Requested by Atishay on 14 Dec 2026, instead of raising the USD 2 run cap.
 - Open: the live comparison waits for `OPENROUTER_API_KEY` in `.env.local`. OpenRouter server tools are in beta, so the response shape for search results is read defensively and needs a check on the first live call.
 
 Tests: 97 Vitest tests (5 new) and 16 Playwright flows.
+
+### Live comparison on portea@acme.test (14 Dec 2026, one run each, same ICP and database copy)
+
+| | Open models via OpenRouter (DeepSeek V4.1 Flash, Parallel search) | Claude Sonnet 5.5 |
+| --- | --- | --- |
+| Leads | 5 of 5 (7 attempts) | 3 of 5, stopped at the USD 2 cap |
+| Research cost per lead | USD 0.083 | USD 0.777 |
+| Drafting cost, all leads | USD 0.003 | USD 0.023 |
+| Time | 656 s | 302 s |
+| LinkedIn found | 2 of 5 | 2 of 3 |
+| About with a sourced line | 5 of 5 | 3 of 3 |
+| Fit scores | 5, 5, 5, 4, 5 | 3, 3, 3 |
+| Failed calls (schema, retried) | 6 | 0 |
+
+The open model's leads matched the ICP more closely: a hospital launching home care, a health insurer scaling home care, the Bajaj healthcare venture, a TPA and an insurer adding nursing at home. Claude picked adjacent employers with older signals. Both wrote usable drafts; one Claude draft was flagged by the quality check. This is one run each, so it is a small sample.
