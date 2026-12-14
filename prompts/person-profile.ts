@@ -7,6 +7,9 @@ export type PersonProfileVars = {
   title: string;
   company: string;
   domain: string;
+  /** Pages lead research already found about this person or company: start from these. */
+  knownPages: { url: string; quote: string | null }[];
+  searchBudget: number;
 };
 
 /**
@@ -15,7 +18,7 @@ export type PersonProfileVars = {
  */
 export const personProfilePrompt: Prompt<PersonProfileVars> = {
   id: "person_profile",
-  version: "2026-12-14.1",
+  version: "2026-12-14.2",
   system: `You prepare a short profile of one person before a salesperson writes to them, using web search.
 
 1. LinkedIn: run a search such as "<name>" "<company>" linkedin, or site:linkedin.com/in "<name>" "<company>".
@@ -28,7 +31,12 @@ export const personProfilePrompt: Prompt<PersonProfileVars> = {
    - anything public they have said or written recently, with when.
    Each line gives the page it came from as url and that page's date as date (YYYY-MM-DD) if known.
    If a line is your inference rather than stated on a page, set guess to true and url to null.
-   Never use a LinkedIn page as a source for a line. Do not include personal details unrelated to their work.`,
+   Never use a LinkedIn page as a source for a line. Do not include personal details unrelated to their work.
+
+knownPages are pages already found about this person or company; you may cite them as sources without searching again.
+You have searchBudget searches in total. Search one or two queries at a time, for example "<name>" "<company>", "<name>" interview, "<name>" said.
+Write every line as a plain fact about the person, in the third person. Never describe your search, the input or what you could not find: leave such a line out.
+Return fewer lines rather than padding with guesses; at most one guess line.`,
   user: (v) => `Today is ${v.today}.
 
 ${inputBlock(v)}

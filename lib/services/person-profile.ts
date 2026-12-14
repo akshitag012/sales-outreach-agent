@@ -6,7 +6,7 @@ import { isLinkedIn, normalizeUrl } from "@/lib/links";
 import type { AboutLine } from "@/lib/types";
 import { personProfilePrompt } from "@/prompts/person-profile";
 
-const SEARCHES = 4;
+const SEARCHES = 6;
 const MAX_LINES = 4;
 
 const ProfileSchema = z.object({
@@ -105,13 +105,14 @@ export async function profilePerson(
   ctx: { userId: string; runId: string; today: string },
   person: { name: string; title: string; company: string; domain: string },
   earlierResults: SearchResult[] = [],
+  knownPages: { url: string; quote: string | null }[] = [],
 ): Promise<PersonProfile> {
   try {
     const res = await runStep(db, {
       userId: ctx.userId,
       runId: ctx.runId,
       prompt: personProfilePrompt,
-      vars: { today: ctx.today, ...person },
+      vars: { today: ctx.today, ...person, knownPages: knownPages.slice(0, 6), searchBudget: SEARCHES },
       schema: ProfileSchema,
       tier: "sonnet",
       maxTokens: 2000,

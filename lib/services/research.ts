@@ -312,6 +312,7 @@ async function storeLead(
     { userId: run.userId, runId: run.id, today: isoDate(now) },
     { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain },
     searchResults,
+    evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
   );
   let linkedinUrl = profile.linkedinUrl;
   let linkedinSource = profile.linkedinSource;
