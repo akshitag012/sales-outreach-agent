@@ -218,3 +218,13 @@ Asked for by Atishay on 9 Dec 2026: "send it to yourself, and they can opt-in or
 - Migration 0006 adds `users.digest_email_enabled` and `users.digest_email_offered`.
 
 Tests: 81 Vitest tests (7 new) and 12 Playwright flows (1 new). New tests cover: nothing sent when opted out or with nothing to report; one message from and to the user with the home page lists; a refused send when the Gmail account changed; company names cannot add headers and extra To, Cc or Bcc addresses are refused; one user's opt in never sends to another user.
+
+## Fix: ICP buttons looked broken with the live model (branch `icp-progress-fix`, stacked on `digest-gmail-self`)
+
+Reported by Atishay on 14 Dec 2026: "Show 5 sample companies" and "Redraft ICP" were "not working".
+
+- Cause: both worked, but with the live model they take about 5 and 15 seconds, and the page showed nothing meanwhile. The busy state was set inside a React transition, so the "Finding companies..." label and the disabled button only appeared after the call had already finished. Repeat clicks started more paid calls, and an unexpected failure showed no message.
+- Fix: the progress line ("Finding 5 companies... about 10 seconds", "Redrafting your ICP... about 20 seconds") and the disabled button appear at once, and repeat clicks are ignored. Errors show next to the button that failed. After a redraft the page scrolls up to the highlighted changes.
+- Test: a Playwright flow slows the server by 3 seconds and checks the progress shows within 1 second, only one request is sent, and a failed call shows an error.
+
+Tests: 81 Vitest tests and 13 Playwright flows.
