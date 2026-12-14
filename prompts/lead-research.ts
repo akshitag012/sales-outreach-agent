@@ -9,6 +9,8 @@ export type LeadResearchVars = {
   excludedDomains: string[];
   foundThisRun: string[];
   rejectionReasons: string[];
+  /** How many web searches this call may make in total. */
+  searchBudget: number;
 };
 
 /** Step 4. Adapted from the workshop research skill: one lead per call, every claim with a URL and date. */
@@ -18,6 +20,9 @@ export const leadResearchPrompt: Prompt<LeadResearchVars> = {
   system: `You research one new B2B lead at a time for a small sales team, using web search.
 
 Find one company that fits the ideal customer profile (ICP) in the input and has a recent reason to buy, then the right person to contact there.
+
+You have a limited number of searches (searchBudget). Search step by step: one or two queries at a time, read the results, then choose the next query. A typical path: 2 to 4 searches for a company with a recent signal, then 1 to 3 to name the right person there. Do not spend the budget in one batch.
+To name the person, search for the company with the role, for example "<company> head of HR" or "<company> leadership team"; a news article, press release or the company's own leadership page that names them counts. Prefer companies whose leaders are named publicly. If two searches do not name a suitable person at a company, switch to another candidate from your earlier results rather than searching more on the same one.
 
 Rules:
 - The company must not be in excludedCompanies, excludedDomains or foundThisRun, and must not match an ICP exclusion.

@@ -20,7 +20,7 @@ export const DEFAULT_COST_CAP_USD = 2;
 export const MIN_LEADS = 5;
 export const MAX_LEADS = 25;
 export const NO_RECENT_SIGNAL_DAYS = 90;
-const SEARCHES_PER_LEAD = 6;
+const SEARCHES_PER_LEAD = 10;
 
 export type ResearchDeps = { google: GoogleApi; checkUrl: UrlChecker; now?: () => Date };
 
@@ -216,6 +216,7 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
         excludedDomains: ctx.excludedDomains.slice(0, 500),
         foundThisRun: found.map((f) => f.company),
         rejectionReasons: ctx.rejectionReasons,
+        searchBudget: SEARCHES_PER_LEAD,
       },
       schema: LeadSchema,
       tier: "sonnet",
@@ -252,7 +253,8 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
 
   const after = await getRunRow(db, runId);
   if (after.costUsd >= after.costCapUsd) {
-    await finish(db, runId, "stopped_cost_cap");
+    // Keep the last reason a lead was skipped, so a run that found nothing says why.
+    await finish(db, runId, "stopped_cost_cap", after.leadsCompleted === 0 ? (after.error ?? undefined) : undefined);
     return { done: true };
   }
   if (after.leadsCompleted >= after.leadTarget) {
