@@ -40,7 +40,10 @@ const userId = () =>
 export const users = pgTable("users", {
   id: id(),
   email: text("email").notNull().unique(),
+  /** The sender's name, from Google sign in or Settings. Drafts sign off with it. */
   name: text("name"),
+  /** Optional sign off appended to every email draft, for example "Ananya Rao\nCorporate Partnerships". */
+  signature: text("signature"),
   timeZone: text("time_zone").notNull().default("UTC"),
   /** R8: the user's own enrichment provider and key (encrypted). */
   enrichmentProvider: text("enrichment_provider", {

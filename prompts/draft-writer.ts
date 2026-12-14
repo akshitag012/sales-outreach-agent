@@ -40,7 +40,7 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: "2026-12-14.1",
+  version: "2026-12-14.3",
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
 Rules:
@@ -53,8 +53,8 @@ Rules:
 - Write in the user's voice: follow the voice notes and examples if given, or build the message around the hook idea if given.
 - Follow every feedback note; they are the user's corrections to earlier drafts and override the voice notes.
 - If fixFromLastAttempt is not empty, fix each of those problems.
-- Email: a subject under 8 words and a body under ${EMAIL_MAX_WORDS} words including the greeting and sign off. Sign off with the sender's first name.
-- LinkedIn: no subject, under ${LINKEDIN_MAX_CHARS} characters in total, no links.
+- Email: a subject under 8 words and a body under ${EMAIL_MAX_WORDS} words including the greeting. Do not write a sign off, closing line or name at the end: the app adds the sender's own signature.
+- LinkedIn: no subject, under ${LINKEDIN_MAX_CHARS} characters in total (keep 20 spare for the sign off the app adds), no links, no sign off or name at the end.
 - Plain text only, no markdown.`,
   user: (v) => `${inputBlock(v)}
 

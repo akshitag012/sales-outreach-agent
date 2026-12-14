@@ -21,6 +21,20 @@ export async function deleteAllDataAction(formData: FormData) {
   await signOut({ redirectTo: "/?deleted=1" });
 }
 
+const SENDER_NAME_MAX = 80;
+const SIGNATURE_MAX = 300;
+
+/** The name and signature drafts sign off with. An empty name is not saved; an empty signature clears it. */
+export async function saveSenderAction(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim().slice(0, SENDER_NAME_MAX);
+  const signature = String(formData.get("signature") ?? "").replace(/\r\n/g, "\n").trim().slice(0, SIGNATURE_MAX);
+  if (!name) return;
+  const { db, user } = await requireUser();
+  await db.update(users).set({ name, signature: signature || null }).where(eq(users.id, user.id));
+  revalidatePath("/settings");
+  revalidatePath("/");
+}
+
 export async function saveTimeZoneAction(formData: FormData) {
   const tz = String(formData.get("timeZone") ?? "");
   if (!Intl.supportedValuesOf("timeZone").includes(tz) && tz !== "UTC") return;

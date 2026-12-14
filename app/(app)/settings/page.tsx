@@ -9,6 +9,7 @@ import {
   saveDailyRunAction,
   saveDigestEmailAction,
   saveLeadTargetAction,
+  saveSenderAction,
   saveTimeZoneAction,
 } from "./actions";
 
@@ -23,6 +24,27 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="flex flex-col gap-6">
+        <Card
+          title="Your name and signature"
+          description="Every draft signs off with this: your full signature on emails, your first name on LinkedIn. Filled in from your Google account when you connect, if it has a name."
+        >
+          <form id="sender" action={saveSenderAction} className="flex flex-col gap-3" data-testid="sender-form">
+            <input name="name" required maxLength={80} defaultValue={user.name ?? ""} placeholder="Your name" className={inputClass} aria-label="Your name" />
+            <textarea
+              name="signature"
+              rows={3}
+              maxLength={300}
+              defaultValue={user.signature ?? ""}
+              placeholder={"Signature for emails (optional), for example:\nAnanya Rao\nCorporate Partnerships"}
+              className={inputClass}
+              aria-label="Email signature"
+            />
+            <div>
+              <Button type="submit" variant="secondary">Save</Button>
+            </div>
+          </form>
+        </Card>
+
         <Card title="Time zone" description="The daily run happens at 9:00 AM in this time zone.">
           <form action={saveTimeZoneAction} className="flex gap-3">
             <select name="timeZone" defaultValue={user.timeZone} className={inputClass} aria-label="Time zone">

@@ -288,3 +288,12 @@ Tests: 97 Vitest tests (5 new) and 16 Playwright flows.
 | Failed calls (schema, retried) | 6 | 0 |
 
 The open model's leads matched the ICP more closely: a hospital launching home care, a health insurer scaling home care, the Bajaj healthcare venture, a TPA and an insurer adding nursing at home. Claude picked adjacent employers with older signals. Both wrote usable drafts; one Claude draft was flagged by the quality check. This is one run each, so it is a small sample.
+
+## Sender name and signature (branch `sender-signature`, stacked on `openrouter-provider`)
+
+- `users.signature` (migration 0008). Settings has a "Your name and signature" card.
+- On Google connect, the name is filled in from the Google profile if empty (`getProfileName`). The sample accounts get Ananya Rao (portea@) and Kabir Mehta (coaching@).
+- The home checklist has a step "Add the name your drafts sign off with" until a name is set.
+- `lib/signature.ts`: the app strips any sign off the model wrote (closings, the sender's name, the company name) and appends the signature on email, or " - FirstName" on LinkedIn, before the limit and quality checks. Writer prompts now say not to sign off.
+- `scripts/set-sample-senders.ts` fills the names in an existing demo database.
+- Tests: 102 Vitest tests (4 new) and 17 Playwright flows (1 new).

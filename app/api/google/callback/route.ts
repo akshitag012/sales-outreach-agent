@@ -5,6 +5,8 @@ import { getUser } from "@/db/queries/users";
 import { track } from "@/lib/analytics";
 import { getGoogle } from "@/lib/google";
 import { saveConnection } from "@/lib/google/tokens";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -24,6 +26,12 @@ export async function GET(req: NextRequest) {
     const tokens = await google.exchangeCode(code, new URL("/api/google/callback", req.url).toString());
     const email = await google.getUserEmail(tokens.accessToken);
     await saveConnection(db, user.id, tokens, email);
+    // Prefill the sender name (and a signature, where one is suggested) only when the user has none yet.
+    if (!user.name || !user.signature) {
+      const hint = await google.getProfileName(tokens.accessToken).catch(() => ({ name: null, signature: null }));
+      const set = { ...(!user.name && hint.name ? { name: hint.name } : {}), ...(!user.signature && hint.signature ? { signature: hint.signature } : {}) };
+      if (Object.keys(set).length) await db.update(users).set(set).where(eq(users.id, user.id));
+    }
     await track(db, user.id, "google_connected", { scopes: tokens.scope });
   } catch (e) {
     console.error("Google connect failed", (e as Error).message);
