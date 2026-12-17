@@ -71,6 +71,7 @@ export const openRouterTransport: LlmTransport = {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Sales outreach agent" },
       body: JSON.stringify(body),
+      signal: req.signal,
     });
     const text = await res.text();
     if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${text.slice(0, 300)}`);
@@ -89,6 +90,7 @@ export const openRouterTransport: LlmTransport = {
       outputTokens: json.usage?.completion_tokens ?? 0,
       webSearches: json.usage?.server_tool_use_details?.web_search_requests ?? 0,
       searchResults: req.webSearch ? collectSearchResults(json.choices) : [],
+      finishReason: json.choices?.[0]?.finish_reason,
       costUsd: typeof json.usage?.cost === "number" ? json.usage.cost : undefined,
     };
   },
