@@ -78,6 +78,13 @@ export function getVoiceProfile(db: Db, userId: string) {
   return db.query.voiceProfiles.findFirst({ where: eq(voiceProfiles.userId, userId) });
 }
 
+/** Notes for a writing prompt, without the fields that are still a guess. */
+export function confirmedNotes({ unconfirmed = [], ...notes }: VoiceNotes): VoiceNotes {
+  const out = { ...notes };
+  for (const field of unconfirmed) delete out[field];
+  return out;
+}
+
 async function upsertProfile(db: Db, userId: string, values: Omit<typeof voiceProfiles.$inferInsert, "userId">) {
   const existing = await getVoiceProfile(db, userId);
   if (existing) {

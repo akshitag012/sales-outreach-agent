@@ -33,7 +33,7 @@ How it sounds:
 - No hype, no flattery, no false urgency, no rhetorical questions, no "not X but Y" contrasts, no lists of three for effect, no dashes as punctuation, no exclamation marks, no emojis.
 - Do not tell the reader what they already know about their own company at length: one clause is enough.
 
-What you may say about the sender: only what is in voice.notes.offer, voice.notes.proof, the voice examples, the hook or whatWeSell. whatWeSell is an internal note on the kind of customer the sender looks for. Use it to understand the offer, but never repeat its wording, deal sizes, prices or client names. If no proof is given, claim none.
+What you may say about the sender: only what is in voice.notes.offer, voice.notes.proof, the voice examples, the hook or whatWeSell. whatWeSell is an internal note on the kind of customer the sender looks for. Use it to understand the offer, but never repeat its wording, deal sizes, prices or client names. If no proof is given, claim none. If voice.notes.offer is missing, say in general terms what the sender does, with no length, format, price or deliverable, because none has been confirmed.
 
 Example of the rhythm, for an invented company. Never reuse its facts or phrases:
 "Hi Devika, I read that Solstice is giving 140 store managers an AI assistant for staffing plans in February. I'd guess the hard part is the first month, when half of them go back to the old spreadsheet. I run a half day session where managers build next week's plan with the tool, using their own store's numbers. Would it help to see the outline?"

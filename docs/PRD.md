@@ -288,6 +288,10 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 9 Dec 2026. Digest email by opt in (Atishay: "send it to yourself, and they can opt-in or opt-out"). Users can opt in (off by default) to get the same digest by email each morning: sent from their own Gmail to their own connected address only, using the `gmail.compose` scope the app already has (no new scope, no mail service), from one module (`lib/google/self-digest.ts`) that takes no recipient and refuses any other address. It is offered once on Home after Gmail connects and can be turned off in Settings. Nothing is sent when there is nothing to report. This is the one exception to "no code path sends email"; the guard test allows that file only.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
 
+- 17 Dec 2026. Past events and guessed offers (Atishay).
+  - A test draft said Northbridge Online "has its inauguration on 11 December", six days after it. The app now compares explicit dates with today in code (`lib/timing.ts`): a lead's reason is corrected, a draft is sent back once and then flagged, and the Drafts page checks again on every view.
+  - Voice notes can mark the offer or proof as unconfirmed. Drafts leave those out until the user corrects or confirms them on the Voice page.
+
 - 17 Dec 2026. The run cost cap holds (Atishay: "let's set a cap behavior").
   - Two earlier runs with a USD 2 cap cost USD 2.53 and USD 2.12. The run compared the cap with money already spent, then paid for one more whole lead. The cost of failed steps was left out of the total.
   - The run now keeps back the expected cost of the next lead: the most one has cost so far in this run plus 25%, or a first estimate per model until it has three calls to go by.

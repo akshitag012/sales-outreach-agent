@@ -16,6 +16,8 @@ export type ChannelDraft = {
   subject: string | null;
   body: string;
   flaggedReasons: string[] | null;
+  /** Dates that have passed but are written as still to come. */
+  timing: string[];
 };
 
 export type LeadDraftsProps = {
@@ -151,6 +153,11 @@ function ChannelEditor({ d, company, canSkip }: { d: ChannelDraft; company: stri
               <li key={r}>{r}</li>
             ))}
           </ul>
+        </div>
+      )}
+      {d.timing.length > 0 && (
+        <div className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="timing-warning">
+          {d.timing.join(" ")}
         </div>
       )}
       {email && (

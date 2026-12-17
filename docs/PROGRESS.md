@@ -314,3 +314,5 @@ Covers R5 (changed) and V5 (new). Requested by Atishay on 17 Dec 2026.
 - Starting voice and shared message rules: `prompts/voice-foundation.ts`. Voice notes gain `offer` and `proof`. No migration is needed.
 - `evals/personas/`: sample personas. Personas about real people go in `evals/personas/private/`, which git ignores, as it does `evals/persona-runs/`.
 - Cost cap: `lib/services/run-budget.ts` estimates the next lead and the run stops before it when it could pass the cap. `LlmStepError` carries the cost of failed calls, so they count. Retries and the About step are skipped when they do not fit.
+- Past events: `lib/timing.ts`, with the Northbridge Online wording as the regression test (`tests/unit/timing.test.ts`). It reads dates with a day in them; "in November" is left to the model check.
+- Guessed offers: `unconfirmed` in the voice notes. Sample personas use it; no migration is needed.

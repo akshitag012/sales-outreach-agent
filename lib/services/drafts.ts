@@ -14,7 +14,7 @@ import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
 import { getAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
-import { getVoiceProfile } from "@/lib/services/voice";
+import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
 import { editDistance, wordCount } from "@/lib/text";
 import type { ContactLine, QualityResult } from "@/lib/types";
@@ -22,6 +22,7 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWrite
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
 import { STARTER_VOICE } from "@/prompts/voice-foundation";
+import { correctReason, timingProblems } from "@/lib/timing";
 import { rejectLead } from "./research";
 import { withSignOff, type Sender } from "@/lib/signature";
 
@@ -135,7 +136,11 @@ export async function writeChecked(
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
-    reasons = limitProblems(o.channel, written);
+    const { today, lead, evidence } = o.checkVars;
+    reasons = [
+      ...limitProblems(o.channel, written),
+      ...timingProblems(`${written.subject ?? ""}\n${written.body}`, today, [lead.reason ?? "", ...evidence.map((e) => e.quote ?? "")]),
+    ];
     if (reasons.length === 0) {
       const { data } = await runStep(db, {
         userId,
@@ -175,12 +180,13 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   );
   // V5: with nothing saved, or only a hook, the starter voice supplies the style.
   const voiceVars: DraftWriterVars["voice"] = {
-    notes: voice?.notes ?? STARTER_VOICE,
+    notes: confirmedNotes(voice?.notes ?? STARTER_VOICE),
     examples: voice?.mode === "learned" ? voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) : [],
     hookText: voice?.mode === "hook" ? voice.hookText : null,
   };
+  const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
   return {
-    today: (deps.now?.() ?? new Date()).toISOString().slice(0, 10),
+    today,
     sender: { name: user?.name ?? null, email: user?.email ?? "" },
     lead: {
       company: lead.company,
@@ -188,7 +194,8 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
       stakeholderName: lead.stakeholderName,
       title: lead.title,
       subPersona: lead.subPersona,
-      reason: lead.reason,
+      // The date may have passed since the lead was researched.
+      reason: lead.reason && correctReason(lead.reason, today, ev.map((e) => e.quote ?? "")),
       reasonUrl: lead.reasonUrl,
       reasonDate: lead.reasonDate,
       about: lead.about ?? [],
@@ -303,7 +310,8 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
         sender: senderOf(user),
         company: lead.company,
         checkVars: {
-          lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: lead.reason },
+          today: ctx.today,
+          lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: ctx.lead.reason },
           evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
           priorContact: checkPrior,
         },

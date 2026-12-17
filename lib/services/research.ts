@@ -13,6 +13,7 @@ import type { RunContext } from "@/lib/types";
 import { leadResearchPrompt } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
 import { findLinkedIn } from "@/lib/services/linkedin-lookup";
+import { correctReason } from "@/lib/timing";
 import { reserveFor } from "@/lib/services/run-budget";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
@@ -386,7 +387,7 @@ async function storeLead(
         linkedinUrl,
         linkedinSource,
         about: profile.about,
-        reason: lead.reason.trim(),
+        reason: correctReason(lead.reason.trim(), isoDate(now), evidenceRows.map((e) => e.quote ?? "")),
         reasonUrl,
         reasonDate,
         subPersona: lead.subPersona.trim(),

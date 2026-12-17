@@ -46,4 +46,16 @@ describe("Starting voice (V5)", () => {
     await db.delete(s.leads).where(eq(s.leads.userId, user.id));
     expect(await voiceUsed(user.id)).toEqual({ notes: mine, examples: [], hookText: "Open with a three question quiz" });
   });
+
+  it("leaves a guessed offer out of drafts until the user confirms it", async () => {
+    const { user } = await userWithIcp(db);
+    const guess = { ...STARTER_VOICE, offer: "I run two hour AI workshops.", proof: "Guest lecturer.", unconfirmed: ["offer" as const] };
+    await saveVoiceNotes(db, user.id, guess);
+    const before = (await voiceUsed(user.id)).notes;
+    expect(before).toEqual({ ...STARTER_VOICE, proof: "Guest lecturer." });
+    expect(JSON.stringify(before)).not.toContain("two hour");
+    await db.delete(s.leads).where(eq(s.leads.userId, user.id));
+    await saveVoiceNotes(db, user.id, { ...guess, unconfirmed: [] });
+    expect((await voiceUsed(user.id)).notes.offer).toBe("I run two hour AI workshops.");
+  });
 });
