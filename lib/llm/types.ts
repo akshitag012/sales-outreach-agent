@@ -9,12 +9,12 @@ export type LlmRequest = {
   user: string;
   maxTokens: number;
   /** Web search server tool (research only). The app never adds web fetch, so no page is loaded by the app. */
-  webSearch?: { maxUses: number };
+  webSearch?: { maxUses: number; /** Only return results from these domains. */ allowedDomains?: string[]; maxResults?: number };
   /** Cancels the request. The app does not set it; the eval bench uses it for timeouts. */
   signal?: AbortSignal;
 };
 
-export type SearchResult = { url: string; title?: string; pageAge?: string };
+export type SearchResult = { url: string; title?: string; pageAge?: string; /** The search engine's excerpt of the page, when the provider returns it. */ excerpt?: string };
 
 export type LlmResponse = {
   text: string;

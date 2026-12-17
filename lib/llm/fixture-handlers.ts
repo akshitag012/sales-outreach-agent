@@ -249,7 +249,7 @@ registerDefaultHandler("draft_writer", (req) => {
     `Saw that ${v.lead.reason}`,
     prior ? `It has been a while since we last spoke (${prior.subject}, ${prior.date.slice(0, 7)}).` : "",
     v.personaCaresAbout ? `Teams at that stage often worry about ${v.personaCaresAbout.toLowerCase()}.` : "",
-    shorter ? "" : `We work with ${offer}, and ${v.voice?.mode === "hook" ? v.voice.hookText : "we keep it simple for your side"}.`,
+    shorter ? "" : `We work with ${offer}, and ${v.voice.hookText ? v.voice.hookText : "we keep it simple for your side"}.`,
     ask,
   ].filter(Boolean);
   const body = `${noGreeting ? "" : `Hi ${first},\n\n`}${lines.join(" ")}`;
@@ -277,24 +277,36 @@ registerDefaultHandler("follow_up_writer", (req) => {
   return { json: { subject: null, body } };
 });
 
-/* ---------- Person profile (R2, R5) ---------- */
+/* ---------- LinkedIn lookup (R5) ---------- */
+
+registerDefaultHandler("linkedin_lookup", (req) => {
+  const v = readInput<{ name: string; company: string }>(req.user);
+  const p = RESEARCH_POOL.find((x) => x.company.toLowerCase() === v.company.toLowerCase());
+  if (!p) return { json: { match: "none", linkedinUrl: null }, searchResults: [], webSearches: 2 };
+  const slug = p.person.toLowerCase().replace(/\s+/g, "-");
+  // Same name at another company: must not be picked.
+  const decoy = { url: `https://www.linkedin.com/in/${slug}-consulting`, title: `${p.person} - Consultant - Brightline Advisory | LinkedIn` };
+  const real = { url: `https://www.linkedin.com/in/${slug}-${p.domain.split(".")[0]}`, title: `${p.person} - ${p.title} - ${p.company} | LinkedIn` };
+  return {
+    json: { match: "same", linkedinUrl: p.linkedin ? real.url : decoy.url, name: p.person, title: p.title, why: "Name and company match." },
+    searchResults: p.linkedin ? [decoy, real] : [decoy],
+    webSearches: p.linkedin ? 1 : 2,
+  };
+});
+
+/* ---------- Person profile (R2) ---------- */
 
 registerDefaultHandler("person_profile", (req) => {
   const v = readInput<{ today: string; name: string; title: string; company: string; domain: string }>(req.user);
   const p = RESEARCH_POOL.find((x) => x.company.toLowerCase() === v.company.toLowerCase());
-  if (!p) return { json: { linkedinUrl: null, about: [] }, searchResults: [], webSearches: 1 };
-  const slug = p.person.toLowerCase().replace(/\s+/g, "-");
+  if (!p) return { json: { about: [] }, searchResults: [], webSearches: 1 };
   const talkDate = new Date(Date.parse(v.today) - (p.daysAgo + 30) * 86_400_000).toISOString().slice(0, 10);
   const searchResults = [
-    // Same name at another company: must not be picked.
-    { url: `https://www.linkedin.com/in/${slug}-consulting`, title: `${p.person} - Consultant - Brightline Advisory | LinkedIn` },
-    ...(p.linkedin ? [{ url: `https://www.linkedin.com/in/${slug}-${p.domain.split(".")[0]}`, title: `${p.person} - ${p.title} - ${p.company} | LinkedIn` }] : []),
     { url: `https://${p.domain}/team`, title: `${p.company} team` },
     { url: `https://news.example.test/${p.domain}/talk`, title: `${p.person} on building teams` },
   ];
   return {
     json: {
-      linkedinUrl: p.linkedin ? searchResults[1]!.url : searchResults[0]!.url,
       about: [
         { text: `${p.title} at ${p.company}, listed on the company's team page.`, url: `https://${p.domain}/team`, date: null, guess: false },
         { text: `Spoke about onboarding new hires at a people leaders' meetup in ${talkDate.slice(0, 7)}.`, url: `https://news.example.test/${p.domain}/talk`, date: talkDate, guess: false },

@@ -12,6 +12,8 @@ import { isLinkedIn, normalizeUrl, type UrlChecker } from "@/lib/links";
 import type { RunContext } from "@/lib/types";
 import { leadResearchPrompt } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
+import { findLinkedIn } from "@/lib/services/linkedin-lookup";
+import { reserveFor } from "@/lib/services/run-budget";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
@@ -181,8 +183,11 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     await finish(db, runId, "completed");
     return { done: true };
   }
-  if (run.costUsd >= run.costCapUsd) {
-    await finish(db, runId, "stopped_cost_cap");
+  const reserve = await reserveFor(db, run.userId, runId);
+  if (run.costUsd + reserve.lead > run.costCapUsd) {
+    // Keep the last reason a lead was skipped, so a run that found nothing says why.
+    const why = run.error ?? (run.attempts === 0 ? "The cost cap is below the expected cost of one lead" : undefined);
+    await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? why : undefined);
     return { done: true };
   }
   if (run.attempts >= run.leadTarget * 2 + 2) {
@@ -222,12 +227,16 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
       tier: "sonnet",
       maxTokens: 6000,
       webSearch: { maxUses: SEARCHES_PER_LEAD },
+      budgetUsd: run.costCapUsd - run.costUsd,
     });
     cost = res.costUsd;
     if ("none" in res.data) {
       skipNote = res.data.why ?? "no lead found";
     } else {
-      const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, now);
+      const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, now, {
+        leftUsd: run.costCapUsd - run.costUsd - cost,
+        profileUsd: reserve.person_profile,
+      });
       cost += outcome.costUsd;
       if (outcome.ok) stored = true;
       else {
@@ -237,6 +246,7 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     }
   } catch (e) {
     if (!(e instanceof LlmStepError)) throw e;
+    cost += e.costUsd;
     skipNote = e.message;
   }
 
@@ -252,11 +262,6 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     .where(eq(researchRuns.id, runId));
 
   const after = await getRunRow(db, runId);
-  if (after.costUsd >= after.costCapUsd) {
-    // Keep the last reason a lead was skipped, so a run that found nothing says why.
-    await finish(db, runId, "stopped_cost_cap", after.leadsCompleted === 0 ? (after.error ?? undefined) : undefined);
-    return { done: true };
-  }
   if (after.leadsCompleted >= after.leadTarget) {
     await finish(db, runId, "completed");
     return { done: true };
@@ -273,6 +278,7 @@ async function storeLead(
   ctx: RunContext,
   deps: ResearchDeps,
   now: Date,
+  budget: { leftUsd: number; profileUsd: number },
 ): Promise<({ ok: true } | { ok: false; why: string }) & { costUsd: number }> {
   const seen = new Set(searchResults.map((r) => normalizeUrl(r.url)));
   const fromSearch = (u: string | null | undefined) => !!u && seen.has(normalizeUrl(u));
@@ -306,28 +312,28 @@ async function storeLead(
       ? validDate(lead.reasonDate)
       : validDate(evidenceRows.find((e) => e.url === reasonUrl)?.publishedOn);
 
-  // R2, R5: a dedicated search for the person's LinkedIn URL and a short About, checked against the search results.
-  const profile = await profilePerson(
-    db,
-    { userId: run.userId, runId: run.id, today: isoDate(now) },
-    { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain },
-    searchResults,
-    evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
-  );
-  let linkedinUrl = profile.linkedinUrl;
-  let linkedinSource = profile.linkedinSource;
+  // R5: every lead needs a LinkedIn profile, so look for it before spending more on the lead.
+  const person = { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain };
+  const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budget.leftUsd);
+  let costUsd = lookup.costUsd;
+  let linkedinUrl = lookup.hit?.linkedinUrl ?? null;
+  let linkedinSource = lookup.hit?.linkedinSource ?? null;
+  const replaced = lookup.hit?.replaced ?? false;
+  const stakeholderName = lookup.hit?.name ?? person.name;
+  const title = lookup.hit?.title ?? person.title;
 
   // R4: email only with its source. Public page first, then the user's enrichment provider.
   let email: string | null = null;
   let emailSource: string | null = null;
-  if (lead.email && EMAIL_RE.test(lead.email) && fromSearch(lead.emailSourceUrl) && !isLinkedIn(lead.emailSourceUrl!)) {
+  // An address printed for the person research named does not belong to their replacement.
+  if (!replaced && lead.email && EMAIL_RE.test(lead.email) && fromSearch(lead.emailSourceUrl) && !isLinkedIn(lead.emailSourceUrl!)) {
     email = lead.email.toLowerCase();
     emailSource = lead.emailSourceUrl!;
   }
   if (!email || !linkedinUrl) {
     const user = (await db.query.users.findFirst({ where: eq(users.id, run.userId) }))!;
     const provider = await providerFor(user);
-    const name = splitName(lead.stakeholderName);
+    const name = splitName(stakeholderName);
     if (provider && name) {
       try {
         const hit = await provider.findEmail({ ...name, domain, company: lead.company });
@@ -345,6 +351,19 @@ async function storeLead(
       }
     }
   }
+  if (!linkedinUrl) return { ok: false, why: `no LinkedIn profile found for ${person.name} at ${person.company}`, costUsd };
+
+  // R2: a short About from public pages, left out when it would not fit under the run's cost cap.
+  const left = budget.leftUsd - costUsd;
+  const profile = left < budget.profileUsd ? { about: [], costUsd: 0 } : await profilePerson(
+    db,
+    { userId: run.userId, runId: run.id, today: isoDate(now) },
+    { ...person, name: stakeholderName, title },
+    searchResults,
+    evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
+    left,
+  );
+  costUsd += profile.costUsd;
 
   // R6
   const cutoff = new Date(now.getTime() - NO_RECENT_SIGNAL_DAYS * 86_400_000);
@@ -360,8 +379,8 @@ async function storeLead(
         company: lead.company.trim(),
         domain,
         website,
-        stakeholderName: lead.stakeholderName.trim(),
-        title: lead.title.trim(),
+        stakeholderName,
+        title,
         email,
         emailSource,
         linkedinUrl,
@@ -375,7 +394,8 @@ async function storeLead(
         noRecentSignal,
       })
       .returning();
-    const rows = evidenceRows.map((e) => ({
+    // Pages about the person research first named say nothing about their replacement.
+    const rows = evidenceRows.filter((e) => !replaced || e.kind !== "stakeholder").map((e) => ({
       userId: run.userId,
       leadId: row!.id,
       url: e.url,
@@ -394,11 +414,14 @@ async function storeLead(
     if (email && emailSource && emailSource.startsWith("http") && !rows.some((r) => r.url === emailSource)) {
       rows.push({ userId: run.userId, leadId: row!.id, url: emailSource, publishedOn: null, quote: email, kind: "email" });
     }
+    if (!rows.some((r) => normalizeUrl(r.url) === normalizeUrl(linkedinUrl!))) {
+      rows.push({ userId: run.userId, leadId: row!.id, url: linkedinUrl!, publishedOn: null, quote: `${stakeholderName}, ${title}`, kind: "linkedin" });
+    }
     await tx.insert(evidence).values(rows);
   });
   ctx.excludedDomains.push(domain);
   ctx.excludedCompanies.push(companyKey);
-  return { ok: true, costUsd: profile.costUsd };
+  return { ok: true, costUsd };
 }
 
 /** Runs a whole research job in one process (inline mode and tests). Inngest runs the same steps durably. */

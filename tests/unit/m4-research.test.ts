@@ -8,6 +8,7 @@ import { encrypt } from "@/lib/crypto";
 import { resetFixtureMailboxes } from "@/lib/google/fixture";
 import { fixtureCheckUrl, liveCheckUrl } from "@/lib/links";
 import { CSV_COLUMNS, leadsCsv } from "@/lib/services/export";
+import { findLinkedIn } from "@/lib/services/linkedin-lookup";
 import { RunLimitError, createRun, executeRun, rejectLead, type ResearchDeps } from "@/lib/services/research";
 import { testDb, userWithIcp } from "../helpers";
 
@@ -20,6 +21,7 @@ beforeEach(async () => {
 afterEach(() => {
   setFixtureHandler("lead_research", undefined);
   setFixtureHandler("person_profile", undefined);
+  setFixtureHandler("linkedin_lookup", undefined);
 });
 
 const deps = (google: ResearchDeps["google"]): ResearchDeps => ({ google, checkUrl: fixtureCheckUrl });
@@ -48,8 +50,13 @@ describe("M4 acceptance: research run (R1 to R7)", () => {
       expect(ev.some((e) => e.kind === "reason" && e.url === l.reasonUrl)).toBe(true);
     }
     const calls = await db.select().from(s.llmCalls).where(eq(s.llmCalls.runId, run.id));
-    // One research call per lead, plus one person profile call per lead (R2, R5).
-    expect(calls.filter((c) => c.step === "lead_research")).toHaveLength(10);
+    // R5: every stored lead has a LinkedIn profile; leads without one are dropped before the About call is paid for.
+    expect(rows.every((l) => /linkedin\.com\/in\//.test(l.linkedinUrl ?? ""))).toBe(true);
+    expect(rows.map((l) => l.company)).not.toContain("KiteKart");
+    const attempts = calls.filter((c) => c.step === "lead_research").length;
+    expect(attempts).toBe(run.attempts);
+    expect(attempts).toBeGreaterThan(10);
+    expect(calls.filter((c) => c.step === "linkedin_lookup")).toHaveLength(attempts);
     expect(calls.filter((c) => c.step === "person_profile")).toHaveLength(10);
     expect(run.costUsd).toBeCloseTo(calls.reduce((a, c) => a + c.costUsd, 0), 4);
     const done = await db.select().from(s.events).where(eq(s.events.type, "run_completed"));
@@ -110,14 +117,22 @@ describe("M4 acceptance: research run (R1 to R7)", () => {
         searchResults: fixtureSearchResults(p),
       };
     });
-    // The profile search also proposes a URL that was not a search result.
-    setFixtureHandler("person_profile", () => ({
-      json: { linkedinUrl: "https://www.linkedin.com/in/anika-rao-guessed", about: [] },
+    // The lookup also proposes a URL that was not a search result.
+    setFixtureHandler("linkedin_lookup", () => ({
+      json: { match: "same", linkedinUrl: "https://www.linkedin.com/in/anika-rao-guessed", name: "Anika Rao", title: "Head of HR" },
       searchResults: [{ url: "https://www.linkedin.com/in/anika-rao-other", title: "Anika Rao - Designer - Somewhere Else | LinkedIn" }],
     }));
+    expect((await runFor(user.id, google)).rows).toHaveLength(0); // no checked profile, so no lead
+
+    setFixtureHandler("linkedin_lookup", undefined);
+    setFixtureHandler("lead_research", () => {
+      setFixtureHandler("lead_research", () => ({ json: { none: true } }));
+      const p = pool("Ridgeline Learning");
+      return { json: { ...fixtureLeadJson(p, "2026-12-07"), email: "isha@ridgeline-learning.test", emailSourceUrl: "https://made-up.test/page" }, searchResults: fixtureSearchResults(p) };
+    });
     const { rows } = await runFor(user.id, google);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ email: null, emailSource: null, linkedinUrl: null });
+    expect(rows[0]).toMatchObject({ email: null, emailSource: null, linkedinUrl: "https://www.linkedin.com/in/isha-menon-ridgeline-learning" });
   });
 
   it("discards a lead whose reason link does not resolve", async () => {
@@ -143,16 +158,49 @@ describe("M4 acceptance: research run (R1 to R7)", () => {
     expect(rows.find((l) => l.company === "Helio Health")!.noRecentSignal).toBe(false);
   });
 
-  it("stops at the cost cap and keeps the leads completed (cost controls)", async () => {
+  const cappedRun = async (costCapUsd: number) => {
     const { user, google } = await userWithIcp(db);
     const run = await createRun(db, user.id);
-    await db.update(s.researchRuns).set({ costCapUsd: 0.05 }).where(eq(s.researchRuns.id, run.id));
+    await db.update(s.researchRuns).set({ costCapUsd }).where(eq(s.researchRuns.id, run.id));
     await executeRun(db, run.id, deps(google));
     const after = (await db.query.researchRuns.findFirst({ where: eq(s.researchRuns.id, run.id) }))!;
+    const calls = await db.select().from(s.llmCalls).where(eq(s.llmCalls.runId, run.id));
+    return { after, calls, logged: calls.reduce((a, c) => a + c.costUsd, 0) };
+  };
+
+  it("stops before a lead that could pass the cost cap, and keeps the leads completed (cost controls)", async () => {
+    const { after, logged } = await cappedRun(0.9);
     expect(after.status).toBe("stopped_cost_cap");
-    expect(after.costUsd).toBeGreaterThanOrEqual(0.05);
+    expect(after.costUsd).toBeLessThanOrEqual(0.9);
+    expect(after.costUsd).toBeCloseTo(logged, 4);
     expect(after.leadsCompleted).toBeGreaterThan(0);
     expect(after.leadsCompleted).toBeLessThan(10);
+  });
+
+  it("spends nothing when the cap is below the expected cost of one lead", async () => {
+    const { after, calls } = await cappedRun(0.05);
+    expect(after.status).toBe("stopped_cost_cap");
+    expect(after.error).toMatch(/below the expected cost of one lead/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("counts calls that gave no usable answer towards the cap", async () => {
+    setFixtureHandler("lead_research", () => ({ json: { nonsense: true }, webSearches: 5 }));
+    const { after, calls, logged } = await cappedRun(0.9);
+    expect(after.leadsCompleted).toBe(0);
+    expect(calls.length).toBeGreaterThan(1);
+    expect(logged).toBeGreaterThan(0.05);
+    expect(after.costUsd).toBeCloseTo(logged, 4);
+    expect(after.costUsd).toBeLessThanOrEqual(0.9);
+  });
+
+  it("does not pay for a retry that would not fit in the budget", async () => {
+    const { user } = await userWithIcp(db);
+    setFixtureHandler("linkedin_lookup", () => ({ json: { nonsense: true }, webSearches: 2 }));
+    const person = { name: "Asha Rao", title: "Head of L&D", company: "Helio Health", domain: "heliohealth.example" };
+    const tight = await findLinkedIn(db, { userId: user.id, runId: null, today: "2026-12-17" }, person, [], 0.03);
+    expect(await db.select().from(s.llmCalls).where(eq(s.llmCalls.step, "linkedin_lookup"))).toHaveLength(1);
+    expect(tight.costUsd).toBeGreaterThan(0.015);
   });
 
   it("passes the last rejection reasons to the next run (R7)", async () => {

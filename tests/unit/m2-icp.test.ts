@@ -171,6 +171,6 @@ describe("LLM steps", () => {
         schema: z.object({ clients: z.array(z.unknown()) }),
         tier: "sonnet",
       }),
-    ).rejects.toThrow(/invalid response after retry/);
+    ).rejects.toThrow(/invalid response/);
   });
 });

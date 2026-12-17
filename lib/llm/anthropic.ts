@@ -11,7 +11,7 @@ export const liveTransport: LlmTransport = {
     const isHaiku = req.model.includes("haiku");
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.user }];
     const tools: Anthropic.Beta.BetaToolUnion[] = req.webSearch
-      ? [{ type: "web_search_20260209", name: "web_search", max_uses: req.webSearch.maxUses }]
+      ? [{ type: "web_search_20260209", name: "web_search", max_uses: req.webSearch.maxUses, ...(req.webSearch.allowedDomains ? { allowed_domains: req.webSearch.allowedDomains } : {}) }]
       : [];
     const out: LlmResponse = {
       text: "",

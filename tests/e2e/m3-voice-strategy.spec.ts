@@ -47,3 +47,16 @@ test("M3: hook idea instead of a learned voice", async ({ page }) => {
   await page.getByRole("button", { name: "Save hook" }).click();
   await expect(page.getByTestId("voice-saved")).toContainText("Using your hook idea.");
 });
+
+test("V5: a new user sees the starting voice, edits it and it is saved", async ({ page }) => {
+  await signIn(page, "starter@acme.test");
+  await connectGoogle(page);
+  await page.goto("/voice");
+  await expect(page.getByText("Starting voice")).toBeVisible();
+  await expect(page.getByLabel("Tone")).toHaveValue(/warm, plain and specific/);
+  await page.getByLabel("What you offer, as you would say it to a stranger").fill("I run two hour AI workshops.");
+  await page.getByRole("button", { name: "Save notes" }).click();
+  await expect(page.getByTestId("voice-saved")).toContainText("Using the starting voice with your edits.");
+  await page.reload();
+  await expect(page.getByLabel("What you offer, as you would say it to a stranger")).toHaveValue("I run two hour AI workshops.");
+});

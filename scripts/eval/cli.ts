@@ -47,13 +47,14 @@ export type PlanRow = { arm: Arm; calls: Record<Step, number>; expectedUsd: numb
 
 /** Expected calls follow the app's 14 Dec live runs: about 1.5 attempts per lead stored and some rewrites. */
 export function planArm(arm: Arm, items: EvalItem[], o: { tracks: Track[]; maxLeads: number; maxDraftLeads: number | null }): PlanRow {
-  const calls: Record<Step, number> = { lead_research: 0, person_profile: 0, draft_writer: 0, follow_up_writer: 0, quality_check: 0 };
+  const calls: Record<Step, number> = { lead_research: 0, linkedin_lookup: 0, person_profile: 0, draft_writer: 0, follow_up_writer: 0, quality_check: 0 };
   let maxCalls = 0;
   for (const item of items) {
     if (o.tracks.includes("research")) {
       calls.lead_research += Math.ceil(o.maxLeads * 1.5);
+      calls.linkedin_lookup += Math.ceil(o.maxLeads * 1.4);
       calls.person_profile += Math.ceil(o.maxLeads * 1.2);
-      maxCalls += o.maxLeads * ATTEMPTS_PER_LEAD * 4;
+      maxCalls += o.maxLeads * ATTEMPTS_PER_LEAD * 6;
     }
     if (o.tracks.includes("drafts")) {
       for (const l of item.draftLeads.slice(0, o.maxDraftLeads ?? undefined)) {
@@ -127,7 +128,7 @@ export async function evalMain(argv: string[], deps: CliDeps = {}): Promise<{ di
   if (!names.length) throw new UsageError(`Pass --models. Available: ${[...Object.keys(config.models), ...Object.keys(config.mixes), "app-default"].join(", ")}`);
   const arms = names.map((n) => resolveArm(n, config, { qualityCheck: values["quality-check"] }));
 
-  const usedSteps = (Object.keys(STEPS) as Step[]).filter((s) => (s === "lead_research" || s === "person_profile" ? tracks.includes("research") : tracks.includes("drafts")));
+  const usedSteps = (Object.keys(STEPS) as Step[]).filter((s) => (s === "lead_research" || s === "linkedin_lookup" || s === "person_profile" ? tracks.includes("research") : tracks.includes("drafts")));
   const plan = arms.map((a) => planArm(a, items, { tracks, maxLeads, maxDraftLeads }));
   const total = plan.reduce((n, p) => n + p.expectedUsd, 0);
 

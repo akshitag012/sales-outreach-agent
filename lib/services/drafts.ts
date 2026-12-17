@@ -21,6 +21,7 @@ import type { ContactLine, QualityResult } from "@/lib/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
+import { STARTER_VOICE } from "@/prompts/voice-foundation";
 import { rejectLead } from "./research";
 import { withSignOff, type Sender } from "@/lib/signature";
 
@@ -172,12 +173,14 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   const persona = icp?.sections.whoToContact.find(
     (c: ContactLine) => c.subPersona.toLowerCase() === (lead.subPersona ?? "").toLowerCase(),
   );
-  const voiceVars: DraftWriterVars["voice"] = !voice
-    ? null
-    : voice.mode === "hook"
-      ? { mode: "hook", hookText: voice.hookText ?? "" }
-      : { mode: "learned", notes: voice.notes, examples: voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) };
+  // V5: with nothing saved, or only a hook, the starter voice supplies the style.
+  const voiceVars: DraftWriterVars["voice"] = {
+    notes: voice?.notes ?? STARTER_VOICE,
+    examples: voice?.mode === "learned" ? voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) : [],
+    hookText: voice?.mode === "hook" ? voice.hookText : null,
+  };
   return {
+    today: (deps.now?.() ?? new Date()).toISOString().slice(0, 10),
     sender: { name: user?.name ?? null, email: user?.email ?? "" },
     lead: {
       company: lead.company,

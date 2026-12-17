@@ -1,0 +1,104 @@
+{
+  "id": "quiz-company",
+  "label": "Rohan, quizzes for companies (QShala example ICP)",
+  "sender": {
+    "name": "Rohan Iyer",
+    "signature": "Rohan Iyer"
+  },
+  "icp": {
+    "whoWeSellTo": [
+      {
+        "text": "Mid-size and large companies in India that run employee engagement or learning programmes",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "HR, L&D and internal communications teams with an annual engagement budget",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "moreLikeThis": [],
+    "whyNowSignals": [
+      {
+        "text": "A recent funding round or fast hiring, which brings new joiners to engage",
+        "evidence": {
+          "type": "answer",
+          "label": "Workshop prompt"
+        }
+      },
+      {
+        "text": "An upcoming Founders Day, annual day or offsite",
+        "evidence": {
+          "type": "answer",
+          "label": "Workshop prompt"
+        }
+      }
+    ],
+    "whoToContact": [
+      {
+        "text": "Head of HR",
+        "title": "Head of HR",
+        "subPersona": "People leader",
+        "caresAbout": "Engagement scores and retention of new joiners",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "L&D Manager",
+        "title": "L&D Manager",
+        "subPersona": "Learning owner",
+        "caresAbout": "Participation and measurable learning outcomes",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "exclusions": [
+      {
+        "text": "Company types that enquired and never bought",
+        "evidence": {
+          "type": "answer",
+          "label": "Workshop prompt"
+        }
+      }
+    ],
+    "fitScoreRule": [
+      {
+        "text": "5: 500+ employees, a why now signal in the last 90 days, and a named HR or L&D contact",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "3: right size and sector but no recent signal",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "1: under 100 employees or in an excluded category",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ]
+  },
+  "voice": {
+    "opening": "Hi and first name, then one quiz question about their company built only from the lead's evidence.",
+    "length": "Email 50 to 80 words. LinkedIn 2 or 3 sentences.",
+    "tone": "Playful and curious, never silly. Plain words.",
+    "ask": "Ask if they want the other two questions.",
+    "avoid": [
+      "I hope this finds you well",
+      "I came across your profile",
+      "I wanted to reach out",
+      "Leverage, unlock, game changer, journey, 10x"
+    ],
+    "offer": "We write and host live quizzes for company events: founders days, offsites and new joiner weeks, with questions about the company itself.",
+    "proof": ""
+  }
+}

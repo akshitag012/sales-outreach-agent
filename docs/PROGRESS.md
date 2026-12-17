@@ -80,7 +80,7 @@ Built:
 - LinkedIn (R5): only URLs that appear in search results.
 - No recent signal (R6): evidence older than 90 days is flagged.
 - Reject with reason (R7): the last 20 reasons go to the next run's prompt.
-- Cost cap: default USD 2 per run. The run checks the cap before and after each lead and ends as `stopped_cost_cap` with the leads it has. Every model call is logged in `llm_calls` with tokens, web searches and cost.
+- Cost cap: default USD 2 per run. The run sets money aside for the next lead and ends as `stopped_cost_cap`, with the leads it has, when that lead could pass the cap (`lib/services/run-budget.ts`). Every model call is logged in `llm_calls` with tokens, web searches and cost.
 - Leads table with status, fit score, signal flag and links, and CSV export (E1) with every R2 column plus status and dates.
 - `scripts/acceptance-m4.ts` runs the live acceptance checks against a real account.
 
@@ -304,3 +304,13 @@ The open model's leads matched the ICP more closely: a hospital launching home c
 - App changes: model requests accept an optional abort signal and responses carry an optional finish reason (`lib/llm`). Nothing in the app uses them yet.
 - Tests: 123 Vitest tests (21 new) and 18 Playwright flows (1 new), all on mocks.
 - Not done: no live run, so no model has been compared yet.
+
+## LinkedIn on every lead, starting voice, sample personas (local branch `voice-linkedin-personas`, stacked on `model-test-bench`)
+
+Covers R5 (changed) and V5 (new). Requested by Atishay on 17 Dec 2026.
+
+- New step `linkedin_lookup` (`prompts/linkedin-lookup.ts`, `lib/services/linkedin-lookup.ts`). It runs before the About profile, so a lead that will be dropped costs less. `OPENROUTER_PEOPLE_ENGINE` overrides its search engine (default `exa`).
+- OpenRouter calls retry once when the connection drops.
+- Starting voice and shared message rules: `prompts/voice-foundation.ts`. Voice notes gain `offer` and `proof`. No migration is needed.
+- `evals/personas/`: sample personas. Personas about real people go in `evals/personas/private/`, which git ignores, as it does `evals/persona-runs/`.
+- Cost cap: `lib/services/run-budget.ts` estimates the next lead and the run stops before it when it could pass the cap. `LlmStepError` carries the cost of failed calls, so they count. Retries and the About step are skipped when they do not fit.

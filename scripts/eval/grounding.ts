@@ -2,7 +2,7 @@
 import { extractJson } from "@/lib/llm";
 import type { SearchResult } from "@/lib/llm/types";
 import { isLinkedIn, normalizeUrl } from "@/lib/links";
-import { linkedinMatches } from "@/lib/services/person-profile";
+import { namesPerson, showsCompany } from "@/lib/services/linkedin-lookup";
 import type { LeadAuto, LeadOutput, Trace } from "./store";
 
 const urlsIn = (v: unknown): string[] => {
@@ -18,7 +18,7 @@ export function citations(traces: Trace[]) {
   const seen = new Set(results.map((r) => normalizeUrl(r.url)));
   const cited = new Set<string>();
   for (const t of traces) {
-    if (t.step !== "lead_research" && t.step !== "person_profile") continue;
+    if (t.step !== "lead_research" && t.step !== "linkedin_lookup" && t.step !== "person_profile") continue;
     try {
       for (const u of urlsIn(extractJson(t.text))) cited.add(normalizeUrl(u));
     } catch {
@@ -35,7 +35,7 @@ export function checkLead(lead: LeadOutput["lead"], domain: string, traces: Trac
   const matched =
     !!li &&
     isLinkedIn(li) &&
-    c.results.some((r) => normalizeUrl(r.url) === normalizeUrl(li) && linkedinMatches(r, lead.stakeholderName ?? "", lead.company, domain));
+    c.results.some((r) => normalizeUrl(r.url) === normalizeUrl(li) && namesPerson(r, lead.stakeholderName ?? "") && showsCompany(r, c.results, lead.company, domain));
   return {
     citedUrls: c.cited,
     citedInSearch: c.found,

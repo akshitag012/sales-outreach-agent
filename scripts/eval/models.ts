@@ -38,6 +38,7 @@ export const ROLES = ["research", "profile", "draft", "quality"] as const;
 export type Role = (typeof ROLES)[number];
 export const STEPS = {
   lead_research: { role: "research", tier: "sonnet" },
+  linkedin_lookup: { role: "profile", tier: "sonnet" },
   person_profile: { role: "profile", tier: "sonnet" },
   draft_writer: { role: "draft", tier: "sonnet" },
   follow_up_writer: { role: "draft", tier: "sonnet" },
@@ -92,7 +93,7 @@ export function resolveArm(id: string, config: ModelsConfig, opts: { qualityChec
       }),
     ),
   ) as Record<Step, StepModel>;
-  for (const s of ["lead_research", "person_profile"] as const) {
+  for (const s of ["lead_research", "linkedin_lookup", "person_profile"] as const) {
     if (!steps[s].webSearch) throw new Error(`${steps[s].model} is marked webSearch: false, so it cannot run ${s}`);
   }
   return { id, env, steps };
@@ -109,6 +110,7 @@ export function priceOf(p: Price, input: number, output: number, searches: numbe
  */
 export const USAGE: Record<Step, { typical: [number, number, number]; high: [number, number, number] }> = {
   lead_research: { typical: [90_000, 4_000, 7], high: [200_000, 6_000, 10] },
+  linkedin_lookup: { typical: [6_000, 400, 1], high: [25_000, 2_000, 2] },
   person_profile: { typical: [45_000, 1_500, 5], high: [120_000, 2_000, 6] },
   draft_writer: { typical: [1_800, 400, 0], high: [6_000, 2_000, 0] },
   follow_up_writer: { typical: [1_800, 400, 0], high: [6_000, 2_000, 0] },

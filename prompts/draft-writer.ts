@@ -2,11 +2,14 @@ import { inputBlock } from "@/lib/llm";
 import type { Prompt } from "@/lib/llm/types";
 import type { VoiceExample, VoiceNotes } from "@/lib/types";
 
+import { VOICE_FOUNDATION } from "@/prompts/voice-foundation";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 
 export { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS };
 
 export type DraftWriterVars = {
+  /** YYYY-MM-DD, so past events are not written as upcoming ones. */
+  today: string;
   channel: "email" | "linkedin";
   /** 0 is the first outreach. Follow ups (1 to 3) use the follow up writer. */
   stepNumber: number;
@@ -28,7 +31,7 @@ export type DraftWriterVars = {
   /** Who the user sells to, from the ICP, so the draft can name the offer. */
   whatWeSell: string[];
   evidence: { url: string; publishedOn: string | null; quote: string | null }[];
-  voice: { mode: "learned"; notes: VoiceNotes | null; examples: Pick<VoiceExample, "subject" | "body">[] } | { mode: "hook"; hookText: string } | null;
+  voice: { notes: VoiceNotes; examples: Pick<VoiceExample, "subject" | "body">[]; hookText: string | null };
   /** Earlier emails or meetings with this company, newest first. */
   priorContact: { kind: "email" | "meeting"; date: string; subject: string }[];
   /** D6: the user's last 20 feedback notes, newest first. */
@@ -40,21 +43,24 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: "2026-12-14.3",
+  version: "2026-12-17.2",
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
+${VOICE_FOUNDATION}
+
 Rules:
-- Open with the lead's reason (why this company, why now), in your own words. Do not open with a compliment or with "I hope this finds you well".
+- Open with the lead's reason (why this company, why now), in your own words. If the reason mixes a reported fact with a guess about what they need, treat only the reported fact as fact.
 - Shape the message to the sub persona and what they care about.
 - lead.about describes the person. You may refer to one sourced line (guess false), such as a recent talk or article, if it fits naturally. Never state a guess line as fact, and never mention LinkedIn.
 - If priorContact is not empty, mention the earlier contact briefly and accurately (for example "since we spoke in March").
+- Compare every date with today: an event that has passed is in the past tense. Leave out a date that adds nothing.
 - Make exactly one ask, at the end, and keep it small (a short call or a yes or no question).
 - Only state facts about the lead that appear in the lead's reason or evidence. Do not invent numbers, names, clients or results.
-- Write in the user's voice: follow the voice notes and examples if given, or build the message around the hook idea if given.
+- Write in the user's voice: follow voice.notes, and match the rhythm and word choice of voice.examples if there are any. If voice.hookText is given, build the message around that idea.
 - Follow every feedback note; they are the user's corrections to earlier drafts and override the voice notes.
 - If fixFromLastAttempt is not empty, fix each of those problems.
 - Email: a subject under 8 words and a body under ${EMAIL_MAX_WORDS} words including the greeting. Do not write a sign off, closing line or name at the end: the app adds the sender's own signature.
-- LinkedIn: no subject, under ${LINKEDIN_MAX_CHARS} characters in total (keep 20 spare for the sign off the app adds), no links, no sign off or name at the end.
+- LinkedIn: no subject, under ${LINKEDIN_MAX_CHARS} characters in total (the app adds a sign off, so aim for 240), no links, no sign off or name at the end.
 - Plain text only, no markdown.`,
   user: (v) => `${inputBlock(v)}
 

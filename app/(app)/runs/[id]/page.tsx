@@ -55,7 +55,9 @@ export default async function RunPage(props: PageProps<"/runs/[id]">) {
         </div>
         {run.status === "stopped_cost_cap" && (
           <p className="mt-3 text-sm text-amber-700">
-            The run reached its cost cap after {run.leadsCompleted} leads. The leads found so far are below.
+            The run stopped after {run.leadsCompleted} {run.leadsCompleted === 1 ? "lead" : "leads"} because the next one
+            could have taken it past its ${run.costCapUsd.toFixed(2)} cap.
+            {run.leadsCompleted > 0 && " The leads found so far are below."}
           </p>
         )}
         {run.status === "failed" && <p className="mt-3 text-sm text-red-700">{run.error}</p>}

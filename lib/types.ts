@@ -87,6 +87,10 @@ export const VoiceNotesSchema = z.object({
   tone: z.string(),
   ask: z.string(),
   avoid: z.array(z.string()),
+  /** What the user offers, in the words they would use with a stranger. */
+  offer: z.string().optional(),
+  /** Results, clients or credentials a draft may mention. Nothing else about the user's work may be claimed. */
+  proof: z.string().optional(),
 });
 export type VoiceNotes = z.infer<typeof VoiceNotesSchema>;
 

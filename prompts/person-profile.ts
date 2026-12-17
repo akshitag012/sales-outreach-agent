@@ -13,18 +13,15 @@ export type PersonProfileVars = {
 };
 
 /**
- * Step 4b (R2, R5). After a lead's stakeholder is chosen: find their LinkedIn URL in search results,
- * and write a short "About" from public pages. The code checks every URL against the search results.
+ * Step 4b (R2). Once a lead's LinkedIn profile is found (linkedin-lookup.ts), write a short "About"
+ * from public pages. The code checks every URL against the search results.
  */
 export const personProfilePrompt: Prompt<PersonProfileVars> = {
   id: "person_profile",
-  version: "2026-12-14.2",
+  version: "2026-12-17.1",
   system: `You prepare a short profile of one person before a salesperson writes to them, using web search.
 
-1. LinkedIn: run a search such as "<name>" "<company>" linkedin, or site:linkedin.com/in "<name>" "<company>".
-   Return a linkedin.com/in/ URL only if it appeared as a search result whose title names this person and this company.
-   Never open or fetch linkedin.com pages, and never guess a URL. Use null if no result matches.
-2. About: 2 to 4 short lines about the person, from search results and non-LinkedIn public pages only
+About: 2 to 4 short lines about the person, from search results and non-LinkedIn public pages only
    (company website, news, interviews, talks, podcasts, the company blog, articles quoting them):
    - their current role and roughly how long they have held it,
    - earlier roles or background,
@@ -42,6 +39,5 @@ Return fewer lines rather than padding with guesses; at most one guess line.`,
 ${inputBlock(v)}
 
 Search, then reply with only this JSON:
-{"linkedinUrl": "https://www.linkedin.com/in/..." or null,
- "about": [{"text": "...", "url": "https://..." or null, "date": "YYYY-MM-DD" or null, "guess": false}]}`,
+{"about": [{"text": "...", "url": "https://..." or null, "date": "YYYY-MM-DD" or null, "guess": false}]}`,
 };

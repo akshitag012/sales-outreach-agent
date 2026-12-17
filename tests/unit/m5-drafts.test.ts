@@ -82,14 +82,12 @@ describe("M5 acceptance: drafts and approval (D1 to D7)", () => {
         expect(m.generatedText.length).toBeLessThan(LINKEDIN_MAX_CHARS);
       }
     }
-    // A lead with neither email nor LinkedIn is not drafted, and the user sees why.
-    const none = rows.filter((l) => !l.email && !l.linkedinUrl);
-    expect(none.length).toBeGreaterThan(0);
-    for (const l of none) {
-      const after = (await db.query.leads.findFirst({ where: eq(s.leads.id, l.id) }))!;
-      expect(after.draftError).toMatch(/No email or LinkedIn/);
-      expect(after.outreachStatus).toBe("not_contacted");
-    }
+    // Leads saved before R5 required a profile can have no channel: not drafted, and the user sees why.
+    const [old] = await db.insert(s.leads).values({ userId: user.id, company: "Old Lead" }).returning();
+    await draftAll(user.id, deps);
+    const oldAfter = (await db.query.leads.findFirst({ where: eq(s.leads.id, old!.id) }))!;
+    expect(oldAfter.draftError).toMatch(/No email or LinkedIn/);
+    expect(oldAfter.outreachStatus).toBe("not_contacted");
     const after = await db.select().from(s.leads).where(eq(s.leads.userId, user.id));
     expect(after.filter((l) => l.outreachStatus === "drafted")).toHaveLength(contactable.length);
     // Writer on Sonnet, quality check on Haiku, both logged with their prompt version.

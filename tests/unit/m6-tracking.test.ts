@@ -215,7 +215,8 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     await setUp("other@beta.test");
 
     const res = await runDaily(db, user.id, deps(at(3, 1)));
-    const awaiting = msgs.length - 2 + 1; // first drafts not approved, plus Copperleaf follow up 1
+    // First drafts not approved, plus Copperleaf follow up 1, less the LinkedIn draft of the lead who replied.
+    const awaiting = msgs.length - 2 + 1 - 1;
     expect(res.digest.awaitingApproval).toHaveLength(awaiting);
     expect(res.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
     expect(res.digest.replies).toEqual([{ company: company(second), at: at(1).toISOString() }]);
