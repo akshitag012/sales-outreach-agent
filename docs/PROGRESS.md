@@ -316,3 +316,14 @@ Covers R5 (changed) and V5 (new). Requested by Atishay on 17 Dec 2026.
 - Cost cap: `lib/services/run-budget.ts` estimates the next lead and the run stops before it when it could pass the cap. `LlmStepError` carries the cost of failed calls, so they count. Retries and the About step are skipped when they do not fit.
 - Past events: `lib/timing.ts`, with the Northbridge Online wording as the regression test (`tests/unit/timing.test.ts`). It reads dates with a day in them; "in November" is left to the model check.
 - Guessed offers: `unconfirmed` in the voice notes. Sample personas use it; no migration is needed.
+
+### Open feedback from the local preview (Atishay, 17 Dec 2026)
+
+Nothing below is fixed yet.
+
+1. Redraft hides a channel. After "Redraft with feedback" on an email, the card shows only LinkedIn, with no tabs, until a reload. Found by reading the code, not yet reproduced: `addFeedback` marks the old draft `superseded` at once, so the Drafts page has nothing to show for that channel until the new draft is stored. The redraft itself is saved. Suggested fix: keep the channel's tab with a "Writing a new draft" state. Needs a regression test.
+2. Simulated Gmail is not labelled. With `USE_FIXTURES=1`, Connect says "Gmail and Calendar are connected" and Drafts says "Email in Gmail drafts", as they would with a real account. Suggested fix: a visible "Simulated Gmail" label whenever fixtures are on.
+3. Follow up timing is unclear. Each delay runs from the previous message, so the defaults fall on days 3, 10 and 24 after the first one is sent, provided each follow up is sent the day it is due. This matches V4 and the full sequence test in `tests/unit/m6-tracking.test.ts`. The summary "after 3 days, after 7, after 14" can be read as days 3, 7 and 14, and so can the original workshop prompt. Atishay to confirm the intended schedule.
+4. Warnings do not block approval. A draft with a passed date or a guessed offer can still be approved unchanged, so a person must read the warnings.
+
+Working as expected: approving an email left the lead's LinkedIn draft in the queue, and the "Email in Gmail drafts" status survived a reload.
