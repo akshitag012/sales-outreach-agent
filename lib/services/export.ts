@@ -34,6 +34,7 @@ export const CSV_COLUMNS = [
   "follow_up_message",
   "last_outreach_at",
   "next_touch_at",
+  "out_of_office_until",
   "rejected_reason",
   "created_at",
 ] as const;
@@ -100,6 +101,7 @@ export async function leadsCsv(db: Db, userId: string): Promise<string> {
       follow_up_message: follow ? (follow.approvedText ?? follow.generatedText) : "",
       last_outreach_at: l.lastOutreachAt,
       next_touch_at: l.nextTouchAt,
+      out_of_office_until: l.oooUntil,
       rejected_reason: l.rejectedReason,
       created_at: l.createdAt,
     };

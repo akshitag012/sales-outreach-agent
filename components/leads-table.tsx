@@ -2,7 +2,8 @@ import { Dictate } from "@/components/dictate";
 import type { leads } from "@/db/schema";
 import { Badge } from "@/components/ui";
 import { AboutPerson, LinkedInLink } from "@/components/person-about";
-import { markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
+import { isAway } from "@/lib/ooo";
+import { awayAction, markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
 
 type Lead = typeof leads.$inferSelect;
 
@@ -39,7 +40,10 @@ function emailSourceLabel(src: string | null) {
   }
 }
 
-export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowReject?: boolean }) {
+/** Statuses where a follow up can still go out, so an out of office pause matters. */
+const OPEN: Lead["outreachStatus"][] = ["drafted", "approved", "sent", "follow_up_needed"];
+
+export function LeadsTable({ rows, today, allowReject = true }: { rows: Lead[]; /** The date where the user is. */ today: string; allowReject?: boolean }) {
   if (rows.length === 0) return <p className="text-sm text-zinc-500">No leads yet.</p>;
   return (
     <div className="overflow-x-auto">
@@ -101,7 +105,27 @@ export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowRe
               <td className="py-3 pr-3">
                 <Badge tone={STATUS_TONE[l.outreachStatus]}>{STATUS_LABEL[l.outreachStatus]}</Badge>
                 {l.rejectedReason && <div className="mt-1 text-xs text-zinc-500">{l.rejectedReason}</div>}
-                {l.nextTouchAt && (l.outreachStatus === "sent" || l.outreachStatus === "follow_up_needed") && (
+                {OPEN.includes(l.outreachStatus) && isAway(l.oooUntil, today) && (
+                  <div className="mt-1 text-xs" data-testid="out-of-office">
+                    <Badge tone="amber">Out of office</Badge>
+                    <p className="mt-1 text-zinc-600">
+                      {l.oooStated ? `Back ${l.oooUntil}.` : `No return date given, waiting until ${l.oooUntil}.`} No messages before then.
+                    </p>
+                    <form action={awayAction} className="mt-1 flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="leadId" value={l.id} />
+                      <input
+                        type="date"
+                        name="until"
+                        defaultValue={l.oooUntil!}
+                        aria-label={`Return date for ${l.company}`}
+                        className="rounded border border-zinc-300 px-1 py-0.5 text-xs"
+                      />
+                      <button className="underline" name="do" value="save" aria-label={`Save return date for ${l.company}`}>Save date</button>
+                      <button className="underline" name="do" value="end" aria-label={`End the pause for ${l.company}`}>End pause</button>
+                    </form>
+                  </div>
+                )}
+                {l.nextTouchAt && !isAway(l.oooUntil, today) && (l.outreachStatus === "sent" || l.outreachStatus === "follow_up_needed") && (
                   <div className="mt-1 text-xs text-zinc-500">
                     {l.currentStep >= 3 ? "Closes" : `Follow up ${l.currentStep + 1}`} {l.nextTouchAt.toISOString().slice(0, 10)}
                   </div>

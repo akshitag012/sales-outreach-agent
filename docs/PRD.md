@@ -124,6 +124,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 - T1. A daily sync per user checks whether each Gmail draft was sent and whether the thread has a reply.
 - T2. When a follow up is due, the app drafts step 1, 2 or 3 according to the strategy, referring to the first email. Follow ups go through the same approval queue.
 - T3. A reply sets the lead to Replied and stops the sequence. No reply after step 3 sets the lead to Closed.
+- T6b. An out of office reply is not a reply. The lead stays in the sequence, shows Out of office with the return date, and gets no draft, approval or follow up on any channel before that day. With no date in the message the app waits 7 days. The user can change the date or end the pause.
 - T4. LinkedIn messages are tracked by the Mark as sent and Mark as replied buttons.
 - T6. A LinkedIn lead has one Copy and open button: it copies the approved message to the clipboard and opens the LinkedIn URL in a new tab. The user pastes and sends. The app never automates LinkedIn.
 - T5. The home page shows the daily digest: drafts awaiting approval, follow ups due today and replies since yesterday, with the companies behind each count. The app sends no email to anyone else. Users can opt in (off by default) to get the same digest by email each morning: sent from their own Gmail to their own connected address only, using the `gmail.compose` scope the app already has (no new scope, no mail service), from one module (`lib/google/self-digest.ts`) that takes no recipient and refuses any other address. It is offered once on Home after Gmail connects and can be turned off in Settings. Nothing is sent when there is nothing to report.
@@ -322,6 +323,13 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - Cause of missing profiles: the general search engine (Parallel) rarely returns LinkedIn pages, so 3 of 10 leads in the last run had one. The lookup now uses Exa limited to linkedin.com (about USD 0.007 a lookup); with Anthropic, Claude's own search with the same limit on Haiku (about USD 0.012).
   - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
   - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
+
+- 21 Dec 2026. Out of office (Atishay: "ooo doesn't count as reply, but OOO should be tracked and no further mails till OOO timeline is over").
+  - An auto reply is recognised from its headers (Auto-Submitted, X-Autoreply) or its subject ("Automatic reply:", "Out of office"). Text alone is not enough, so a person writing "I'm away next week" still counts as a reply.
+  - The return date is read in code, with no model call. "Back on 5 January" resumes on the 5th, "out until 5 January" on the 6th. With several dates, or 05/01 that could be read two ways, the later one is used.
+  - The due date does not move. A follow up that fell due during the pause goes to the queue on the day the lead is back.
+  - Auto replies saying the person has left the company, and delivery failures in the thread, still stop the sequence as before.
+  - The text of an auto reply is read from Gmail for the date and is not stored. The Connect page says so.
 
 ## Open questions
 

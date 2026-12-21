@@ -24,7 +24,7 @@ export default async function ConnectPage(props: PageProps<"/connect">) {
           <ul className="list-disc space-y-2 pl-4 text-sm text-zinc-700">
             <li>Gmail subject lines, senders and short snippets from the last 12 months, to find companies you have done paid work for.</li>
             <li>Your sent first outreach emails from the last 6 months, so you can pick examples of your voice.</li>
-            <li>Whether drafts you approved were sent and whether the lead replied.</li>
+            <li>Whether drafts you approved were sent and whether the lead replied. If a lead&apos;s reply is an automatic out of office message, its text, to find the return date.</li>
             <li>Calendar events from the last 12 months, to spot repeat client meetings and earlier contact with a lead.</li>
           </ul>
         </Card>

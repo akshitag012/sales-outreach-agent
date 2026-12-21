@@ -2,18 +2,20 @@
  * M6 tracking and follow up (T1 to T5).
  * - syncGmail (T1): read only calls. A Gmail draft that no longer exists was either sent (its
  *   thread has a SENT message) or deleted. A thread message that is not the user's and is newer
- *   than the first outreach is a reply.
+ *   than the first outreach is a reply. An out of office reply is not: it pauses the lead until they are back.
  * - advanceSequences (T2, T3): due leads move to Follow up needed, or to Closed after step 3.
  * - runDaily: sync, advance, draft due follow ups, email the digest (T5), and optionally start a
  *   research run.
  */
-import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { awayUntil, isAutoReply, saysLeft } from "@/lib/ooo";
 import { sendSelfDigest, type SelfDigestResult } from "@/lib/google/self-digest";
-import type { GoogleApi } from "@/lib/google";
+import type { GoogleApi, MessageMeta } from "@/lib/google";
 import type { Db } from "@/db";
 import { events, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { getAccessToken, isConnected } from "@/lib/google/tokens";
+import { localParts, todayFor } from "@/lib/today";
 import { draftLeads, markMessageSent, requestDrafts, type DraftDeps } from "./drafts";
 
 export type TrackingDeps = DraftDeps;
@@ -25,7 +27,7 @@ const nowOf = (deps: { now?: () => Date }) => deps.now?.() ?? new Date();
 export async function markReplied(db: Db, userId: string, leadId: string, at: Date, via: "gmail" | "manual", detectedAt = new Date()) {
   const [row] = await db
     .update(leads)
-    .set({ outreachStatus: "replied", nextTouchAt: null, draftRequestedAt: null })
+    .set({ outreachStatus: "replied", nextTouchAt: null, draftRequestedAt: null, oooUntil: null })
     .where(and(eq(leads.userId, userId), eq(leads.id, leadId), inArray(leads.outreachStatus, ["sent", "follow_up_needed", "drafted", "approved"])))
     .returning();
   if (!row) return false;
@@ -37,9 +39,32 @@ export async function markReplied(db: Db, userId: string, leadId: string, at: Da
   return true;
 }
 
+/** T6b: records an out of office reply. Not a reply: the sequence stays open and waits until they are back. */
+async function markAway(db: Db, userId: string, leadId: string, m: MessageMeta, text: string) {
+  const at = new Date(m.date);
+  const { until, stated } = awayUntil(text, m.date.slice(0, 10));
+  await db
+    .update(leads)
+    .set({ oooUntil: until, oooStated: stated, oooSeenAt: at })
+    .where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
+  await track(db, userId, "out_of_office_detected", { leadId, until, stated, at: at.toISOString() });
+}
+
+/** The user corrects the return date, or ends the pause with null. */
+export async function setAwayUntil(db: Db, userId: string, leadId: string, until: string | null) {
+  if (until !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(until) || Number.isNaN(Date.parse(until)))) throw new Error("Pick a date");
+  const rows = await db
+    .update(leads)
+    .set({ oooUntil: until, oooStated: until !== null })
+    .where(and(eq(leads.userId, userId), eq(leads.id, leadId)))
+    .returning({ id: leads.id });
+  if (!rows.length) throw new Error("Lead not found");
+  await track(db, userId, "out_of_office_changed", { leadId, until });
+}
+
 /** T1: checks every approved Gmail draft and every sent thread. */
 export async function syncGmail(db: Db, userId: string, deps: DraftDeps) {
-  const out = { sent: 0, deleted: 0, replied: 0 };
+  const out = { sent: 0, deleted: 0, replied: 0, outOfOffice: 0 };
   if (!(await isConnected(db, userId))) return out;
   const token = await getAccessToken(db, userId, deps.google);
 
@@ -72,7 +97,7 @@ export async function syncGmail(db: Db, userId: string, deps: DraftDeps) {
   }
 
   const sent = await db
-    .select({ leadId: messages.leadId, threadId: messages.gmailThreadId, sentAt: messages.sentAt })
+    .select({ leadId: messages.leadId, threadId: messages.gmailThreadId, sentAt: messages.sentAt, to: messages.toEmail, seenAt: leads.oooSeenAt })
     .from(messages)
     .innerJoin(leads, and(eq(leads.id, messages.leadId), eq(leads.userId, userId)))
     .where(
@@ -85,31 +110,49 @@ export async function syncGmail(db: Db, userId: string, deps: DraftDeps) {
       ),
     )
     .orderBy(asc(messages.sentAt));
-  const byLead = new Map<string, { threads: Set<string>; firstSent: number }>();
+  const byLead = new Map<string, { threads: Set<string>; firstSent: number; to: string | null; seen: number }>();
   for (const r of sent) {
-    const e = byLead.get(r.leadId) ?? { threads: new Set<string>(), firstSent: r.sentAt?.getTime() ?? 0 };
+    const e = byLead.get(r.leadId) ?? { threads: new Set<string>(), firstSent: r.sentAt?.getTime() ?? 0, to: r.to, seen: r.seenAt?.getTime() ?? 0 };
     e.threads.add(r.threadId!);
     byLead.set(r.leadId, e);
   }
-  for (const [leadId, { threads, firstSent }] of byLead) {
+  for (const [leadId, { threads, firstSent, to, seen }] of byLead) {
+    const incoming: MessageMeta[] = [];
     for (const threadId of threads) {
       const thread = await deps.google.getThread(token, threadId);
-      const reply = thread.find((t) => !t.labelIds.includes("SENT") && !t.labelIds.includes("DRAFT") && Date.parse(t.date) > firstSent);
-      if (reply) {
-        if (await markReplied(db, userId, leadId, new Date(reply.date), "gmail", nowOf(deps))) out.replied++;
-        break;
+      incoming.push(...thread.filter((t) => !t.labelIds.includes("SENT") && !t.labelIds.includes("DRAFT") && Date.parse(t.date) > firstSent));
+    }
+    let reply = incoming.find((t) => !isAutoReply(t));
+    if (!reply) {
+      // An out of office reply has its own subject, so Gmail often puts it in a thread of its own.
+      if (to) {
+        const days = Math.ceil((Math.max(Date.now(), nowOf(deps).getTime()) - firstSent) / DAY) + 1;
+        const found = await deps.google.searchMessages(token, `from:${to} newer_than:${days}d`, 20);
+        incoming.push(...found.filter((t) => !threads.has(t.threadId) && Date.parse(t.date) > firstSent && isAutoReply(t)));
+      }
+      const latest = incoming.filter((t) => Date.parse(t.date) > seen).sort((x, y) => Date.parse(y.date) - Date.parse(x.date))[0];
+      if (latest) {
+        // The text is read for the return date and not stored.
+        const text = `${latest.subject}\n\n${(await deps.google.getMessage(token, latest.id)).body || latest.snippet}`;
+        if (saysLeft(text)) reply = latest;
+        else {
+          await markAway(db, userId, leadId, latest, text);
+          out.outOfOffice++;
+        }
       }
     }
+    if (reply && (await markReplied(db, userId, leadId, new Date(reply.date), "gmail", nowOf(deps)))) out.replied++;
   }
   return out;
 }
 
-/** T2, T3: due leads need a follow up, or close after step 3. Returns leads that need a follow up draft. */
+/** T2, T3: due leads need a follow up, or close after step 3. Leads out of office wait. Returns leads that need a follow up draft. */
 export async function advanceSequences(db: Db, userId: string, now = new Date()) {
+  const present = or(isNull(leads.oooUntil), lte(leads.oooUntil, await todayFor(db, userId, now)));
   const due = await db
     .select()
     .from(leads)
-    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "sent"), lte(leads.nextTouchAt, now)));
+    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "sent"), lte(leads.nextTouchAt, now), present));
   const closed: string[] = [];
   for (const l of due) {
     if (l.currentStep >= 3) {
@@ -122,7 +165,7 @@ export async function advanceSequences(db: Db, userId: string, now = new Date())
   const needing = await db
     .select({ id: leads.id })
     .from(leads)
-    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "follow_up_needed")));
+    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "follow_up_needed"), present));
   return { followUps: needing.map((r) => r.id), closed };
 }
 
@@ -130,20 +173,29 @@ export type Digest = {
   awaitingApproval: { company: string; stepNumber: number; channel: string }[];
   followUpsDue: { company: string; stepNumber: number }[];
   replies: { company: string; at: string }[];
+  /** T6b: leads whose follow ups wait until they are back. */
+  outOfOffice: { company: string; until: string; stated: boolean }[];
 };
 
 /** T5: drafts awaiting approval, follow ups due today, replies since yesterday. Shown on the home page. */
 export async function buildDigest(db: Db, userId: string, now = new Date()): Promise<Digest> {
+  const today = await todayFor(db, userId, now);
+  const present = or(isNull(leads.oooUntil), lte(leads.oooUntil, today));
   const active = await db
     .select({ company: leads.company, stepNumber: messages.stepNumber, channel: messages.channel })
     .from(messages)
     .innerJoin(leads, and(eq(leads.id, messages.leadId), eq(leads.userId, userId)))
-    .where(and(eq(messages.userId, userId), inArray(messages.status, ["drafted", "flagged"])))
+    .where(and(eq(messages.userId, userId), inArray(messages.status, ["drafted", "flagged"]), present))
     .orderBy(asc(leads.company));
   const waitingForDraft = await db
     .select({ company: leads.company, currentStep: leads.currentStep })
     .from(leads)
-    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "follow_up_needed")));
+    .where(and(eq(leads.userId, userId), eq(leads.outreachStatus, "follow_up_needed"), present));
+  const outOfOffice = await db
+    .select({ company: leads.company, until: leads.oooUntil, stated: leads.oooStated })
+    .from(leads)
+    .where(and(eq(leads.userId, userId), gt(leads.oooUntil, today), inArray(leads.outreachStatus, ["sent", "follow_up_needed", "drafted", "approved"])))
+    .orderBy(asc(leads.oooUntil));
   // Replies found in the last 24 hours (by when the app found them, so a daily digest never misses one).
   const replyEvents = await db
     .select()
@@ -166,6 +218,7 @@ export async function buildDigest(db: Db, userId: string, now = new Date()): Pro
       company: replyLeads.find((l) => l.id === e.payload?.leadId)?.company ?? "A lead",
       at: String(e.payload?.at ?? ""),
     })),
+    outOfOffice: outOfOffice.map((l) => ({ ...l, until: l.until! })),
   };
 }
 
@@ -191,13 +244,6 @@ export async function emailDigest(db: Db, userId: string, google: GoogleApi, dig
     console.error("Digest email failed", (e as Error).message);
     return { sent: false, skipped: (e as Error).message };
   }
-}
-
-/** Local hour and date of an instant in a time zone. */
-export function localParts(at: Date, timeZone: string) {
-  const f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
-  const p = Object.fromEntries(f.formatToParts(at).map((x) => [x.type, x.value]));
-  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
 }
 
 export const DAILY_HOUR = 9;

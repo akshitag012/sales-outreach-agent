@@ -7,7 +7,7 @@ import { auth, testLoginEnabled } from "@/auth";
 import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { getDeps } from "@/lib/deps";
-import { fixtureMailbox, simulateReply, simulateSend } from "@/lib/google/fixture";
+import { fixtureMailbox, simulateAutoReply, simulateReply, simulateSend } from "@/lib/google/fixture";
 import { setFixtureDelay } from "@/lib/llm/fixture";
 import { runDaily } from "@/lib/services/tracking";
 
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   const db = await getDb();
   const user = session?.user?.id ? await getUser(db, session.user.id) : null;
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
-  const body = (await req.json()) as { action: string; days?: number; to?: string; step?: string; ms?: number };
+  const body = (await req.json()) as { action: string; days?: number; to?: string; step?: string; ms?: number; text?: string };
   const box = fixtureMailbox(user.email);
 
   if (body.action === "send-all-drafts") {
@@ -27,10 +27,11 @@ export async function POST(req: NextRequest) {
     for (const id of ids) simulateSend(user.email, id);
     return NextResponse.json({ sent: ids.length });
   }
-  if (body.action === "reply") {
+  if (body.action === "reply" || body.action === "out-of-office") {
     const sent = box.messages.find((m) => m.labelIds.includes("SENT") && m.to.some((t) => t === body.to));
     if (!sent) return NextResponse.json({ error: "no sent message to that address" }, { status: 400 });
-    simulateReply(user.email, sent.threadId);
+    if (body.action === "reply") simulateReply(user.email, sent.threadId);
+    else simulateAutoReply(user.email, sent.threadId, body.text ?? "I am out of the office.", new Date(), { newThread: true });
     return NextResponse.json({ ok: true });
   }
   if (body.action === "slow-step") {

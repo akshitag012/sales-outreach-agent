@@ -96,6 +96,8 @@ function toMeta(m: GmailMessage): MessageMeta {
     snippet: m.snippet ?? "",
     labelIds: m.labelIds ?? [],
     rfcMessageId: h("Message-ID") || undefined,
+    autoReply:
+      /auto-replied/i.test(h("Auto-Submitted")) || !!h("X-Autoreply") || !!h("X-Autorespond") || /auto_reply/i.test(h("Precedence")) || undefined,
   };
 }
 
@@ -111,7 +113,27 @@ function plainBody(part: GmailPart | undefined): string {
   return "";
 }
 
-const META = "format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID";
+/** Many out of office replies are HTML only. */
+function htmlBody(part: GmailPart | undefined): string {
+  if (!part) return "";
+  if (part.mimeType === "text/html" && part.body?.data) {
+    return Buffer.from(part.body.data, "base64url")
+      .toString("utf8")
+      .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, "")
+      .replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&#39;|&rsquo;/g, "'")
+      .replace(/&amp;/g, "&");
+  }
+  for (const p of part.parts ?? []) {
+    const t = htmlBody(p);
+    if (t) return t;
+  }
+  return "";
+}
+
+const META = "format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date&metadataHeaders=Message-ID&metadataHeaders=Auto-Submitted&metadataHeaders=X-Autoreply&metadataHeaders=X-Autorespond&metadataHeaders=Precedence";
 
 function encodeHeader(v: string) {
   return /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=`;
@@ -189,7 +211,7 @@ export const liveGoogle: GoogleApi = {
 
   async getMessage(accessToken, id): Promise<MessageFull> {
     const m = await gfetch<GmailMessage>(accessToken, `${GMAIL}/messages/${id}?format=full`);
-    return { ...toMeta(m), body: plainBody(m.payload) };
+    return { ...toMeta(m), body: plainBody(m.payload) || htmlBody(m.payload) };
   },
 
   async getThread(accessToken, threadId) {

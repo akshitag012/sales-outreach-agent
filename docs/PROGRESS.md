@@ -347,3 +347,14 @@ Covers the cost controls in the PRD. Rules are in the PRD Decisions log, 21 Dec 
 - Fixed on the way: a paused Claude search turn restarted its search allowance, so one call could search up to 6 times its limit. Refused and paused calls were recorded as free.
 - Effect: a run on Claude may end a lead earlier than before, because the last call must fit at its highest cost. Runs on the open model mix are far from the cap (USD 1.47 for 10 leads on 14 Dec).
 - Tests: `tests/unit/cost-cap.test.ts` (8 new). They bill every call at its highest cost after a cheap start, drop connections, and kill a job during a call; the cap holds each time. No live run was made.
+
+## Out of office replies (branch `out-of-office`, stacked on `hard-cost-cap`)
+
+Covers T6b (new) and changes T1 to T3 and T5. Rules are in the PRD Decisions log, 21 Dec 2026.
+
+- `lib/ooo.ts` spots auto replies and reads the return date. Gmail sync also searches for auto replies outside the outreach thread, because their subject differs ("Automatic reply: ...").
+- While a lead is away: no follow up is drafted, waiting drafts move to "Paused: out of office", approving is refused, and anything already in Gmail drafts or the LinkedIn list is marked "do not send yet". The app cannot stop a draft the user sends from Gmail.
+- Leads shows the return date, with Save date and End pause. Home and the digest list who is away. The CSV gains `out_of_office_until`.
+- Migration 0009 adds `leads.ooo_until`, `ooo_stated` and `ooo_seen_at`.
+- Date reading covers English messages. Other languages are recognised by header or a few subjects, and wait 7 days.
+- Tests: 212 Vitest tests (47 new) and 21 Playwright flows (1 new).

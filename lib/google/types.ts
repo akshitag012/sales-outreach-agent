@@ -19,6 +19,8 @@ export type MessageMeta = {
   labelIds: string[];
   /** RFC 822 Message-ID header, used to thread follow ups. */
   rfcMessageId?: string;
+  /** The headers say a machine wrote this reply (Auto-Submitted, X-Autoreply and similar). */
+  autoReply?: boolean;
 };
 
 export type MessageFull = MessageMeta & { body: string };
@@ -64,7 +66,7 @@ export interface GoogleApi {
   revokeToken(token: string): Promise<void>;
   /** Gmail search, returning headers and snippets only. */
   searchMessages(accessToken: string, query: string, max?: number): Promise<MessageMeta[]>;
-  /** One message with its plain text body. Used only for voice examples the user keeps. */
+  /** One message with its text. Used only for voice examples the user keeps, and to read the return date in an out of office reply (not stored). */
   getMessage(accessToken: string, id: string): Promise<MessageFull>;
   getThread(accessToken: string, threadId: string): Promise<MessageMeta[]>;
   listEvents(accessToken: string, range: { timeMin: Date; timeMax: Date }): Promise<CalendarEvent[]>;
