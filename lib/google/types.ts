@@ -55,6 +55,12 @@ export const CONNECT_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
 ];
 
+/**
+ * E2: asked for only when the user exports to a Google Sheet. It covers files this app created and nothing else in
+ * the user's Drive.
+ */
+export const SHEET_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
 /** Google no longer accepts the stored refresh token, so only the user can restore access. */
 export class GoogleAccessEndedError extends Error {
   constructor() {
@@ -63,7 +69,7 @@ export class GoogleAccessEndedError extends Error {
 }
 
 export interface GoogleApi {
-  authUrl(o: { state: string; redirectUri: string; loginHint?: string }): string;
+  authUrl(o: { state: string; redirectUri: string; loginHint?: string; extraScopes?: string[] }): string;
   exchangeCode(code: string, redirectUri: string): Promise<TokenSet>;
   refreshAccessToken(refreshToken: string): Promise<TokenSet>;
   getUserEmail(accessToken: string): Promise<string>;
@@ -81,4 +87,8 @@ export interface GoogleApi {
   createDraft(accessToken: string, draft: DraftInput): Promise<DraftRef>;
   /** Returns null when the draft no longer exists (it was sent or deleted). */
   getDraft(accessToken: string, draftId: string): Promise<DraftRef | null>;
+  /** E2: creates an empty spreadsheet in the user's Drive and returns its id. */
+  createSheet(accessToken: string, title: string): Promise<string>;
+  /** Replaces the app's "Leads" tab. Returns false when the spreadsheet is gone or no longer open to the app. */
+  writeSheet(accessToken: string, sheetId: string, rows: string[][]): Promise<boolean>;
 }

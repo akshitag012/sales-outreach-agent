@@ -5,16 +5,18 @@ import { localParts } from "@/lib/today";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { getCurrentIcp, listLeads } from "@/db/queries/scoped";
 import { RUNS_PER_DAY, listRuns, runsToday } from "@/lib/services/research";
-import { startRunAction } from "./actions";
+import { sheetState } from "@/lib/services/sheet-export";
+import { exportSheetAction, startRunAction } from "./actions";
 
 export default async function LeadsPage(props: PageProps<"/leads">) {
   const { db, user } = await requireUser();
   const params = await props.searchParams;
-  const [rows, runs, today, icp] = await Promise.all([
+  const [rows, runs, today, icp, sheet] = await Promise.all([
     listLeads(db, user.id),
     listRuns(db, user.id),
     runsToday(db, user.id),
     getCurrentIcp(db, user.id),
+    sheetState(db, user.id),
   ]);
   const left = Math.max(0, RUNS_PER_DAY - today);
   return (
@@ -27,6 +29,19 @@ export default async function LeadsPage(props: PageProps<"/leads">) {
             <a href="/api/leads/export" className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm">
               Export CSV
             </a>
+            {sheet.allowed ? (
+              <form action={exportSheetAction}>
+                <Button type="submit" variant="secondary">{sheet.url ? "Update my Google Sheet" : "Export to my Google Sheet"}</Button>
+              </form>
+            ) : (
+              <a
+                href="/api/google/connect?for=sheet"
+                title="Google asks for permission first. The app can only open the sheet it creates, not your other files."
+                className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm"
+              >
+                Export to my Google Sheet
+              </a>
+            )}
             <form action={startRunAction}>
               <Button type="submit" disabled={!icp || left === 0}>
                 Find leads
@@ -37,6 +52,12 @@ export default async function LeadsPage(props: PageProps<"/leads">) {
       />
       {typeof params.error === "string" && (
         <p className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800">{params.error}</p>
+      )}
+      {sheet.url && (
+        <p className={params.sheet === "done" ? "mb-4 rounded-md bg-green-50 p-3 text-sm text-green-800" : "mb-4 text-xs text-zinc-500"} data-testid="sheet-link">
+          {params.sheet === "done" && "Your leads are in your Google Sheet. "}
+          <a href={sheet.url} target="_blank" rel="noreferrer" className="underline">Open my Google Sheet</a>. Each update replaces its Leads tab, so keep your own notes in another tab.
+        </p>
       )}
       {!icp && (
         <p className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-800">

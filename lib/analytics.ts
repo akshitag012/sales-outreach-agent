@@ -17,7 +17,8 @@ export type AnalyticsEvent =
   | "draft_approved"
   | "gmail_draft_created"
   | "message_sent_detected"
-  | "reply_detected";
+  | "reply_detected"
+  | "leads_exported_to_sheet";
 
 let client: PostHog | null | undefined;
 function posthog(): PostHog | null {

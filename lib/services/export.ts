@@ -52,13 +52,14 @@ const NEXT_STEP: Record<LeadStatus, string> = {
   rejected: "None",
 };
 
-function cell(v: unknown): string {
-  if (v === null || v === undefined) return "";
-  const s = v instanceof Date ? v.toISOString() : String(v);
+const text = (v: unknown) => (v === null || v === undefined ? "" : v instanceof Date ? v.toISOString() : String(v));
+
+function cell(s: string): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export async function leadsCsv(db: Db, userId: string): Promise<string> {
+/** The header and one row per lead. The CSV and the Google Sheet share it, so they hold the same columns. */
+export async function leadRows(db: Db, userId: string): Promise<string[][]> {
   const rows = await db.query.leads.findMany({ where: eq(leads.userId, userId), orderBy: desc(leads.createdAt) });
   const ids = rows.map((r) => r.id);
   const ev = ids.length
@@ -74,7 +75,7 @@ export async function leadsCsv(db: Db, userId: string): Promise<string> {
         .where(and(eq(messages.userId, userId), inArray(messages.leadId, ids)))
         .orderBy(asc(messages.createdAt))
     : [];
-  const lines = [CSV_COLUMNS.join(",")];
+  const lines: string[][] = [[...CSV_COLUMNS]];
   for (const l of rows) {
     const mine = msgs.filter((m) => m.leadId === l.id && m.status !== "superseded" && m.status !== "rejected");
     const first = mine.filter((m) => m.stepNumber === 0).at(-1);
@@ -108,7 +109,11 @@ export async function leadsCsv(db: Db, userId: string): Promise<string> {
       rejected_reason: l.rejectedReason,
       created_at: l.createdAt,
     };
-    lines.push(CSV_COLUMNS.map((c) => cell(values[c])).join(","));
+    lines.push(CSV_COLUMNS.map((c) => text(values[c])));
   }
-  return lines.join("\r\n") + "\r\n";
+  return lines;
+}
+
+export async function leadsCsv(db: Db, userId: string): Promise<string> {
+  return (await leadRows(db, userId)).map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
