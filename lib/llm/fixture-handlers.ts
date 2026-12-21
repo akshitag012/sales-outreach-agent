@@ -205,6 +205,7 @@ export function fixtureLeadJson(p: PoolEntry, today: string) {
     subPersona: p.persona,
     fitScore: 4,
     reason: `${p.company} ${p.signal}.`,
+    whyItMatters: "New joiners may need a better first week.",
     reasonUrl: `https://news.example.test/${p.domain}/announcement`,
     reasonDate: date,
     linkedinUrl: p.linkedin ? `https://www.linkedin.com/in/${slug}` : null,

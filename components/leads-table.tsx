@@ -2,6 +2,7 @@ import { Dictate } from "@/components/dictate";
 import type { leads } from "@/db/schema";
 import { Badge } from "@/components/ui";
 import { AboutPerson, LinkedInLink } from "@/components/person-about";
+import { Reason } from "@/components/reason";
 import { isAway } from "@/lib/ooo";
 import { awayAction, markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
 
@@ -88,12 +89,7 @@ export function LeadsTable({ rows, today, allowReject = true }: { rows: Lead[]; 
                 )}
               </td>
               <td className="max-w-md py-3 pr-3">
-                <p>{l.reason}</p>
-                {l.reasonUrl && (
-                  <a href={l.reasonUrl} target="_blank" rel="noreferrer" className="text-xs underline">
-                    Source{l.reasonDate ? `, ${l.reasonDate}` : ""}
-                  </a>
-                )}
+                <Reason lead={l} />
                 {l.noRecentSignal && (
                   <div className="mt-1">
                     <Badge tone="amber">No recent signal</Badge>

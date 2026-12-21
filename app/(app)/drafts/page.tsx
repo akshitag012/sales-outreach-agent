@@ -99,7 +99,9 @@ export default async function DraftsPage() {
               linkedinUrl: g.lead.linkedinUrl,
               about: g.lead.about,
               reason: g.lead.reason,
+              reasonGuess: g.lead.reasonGuess,
               reasonUrl: g.lead.reasonUrl,
+              reasonDate: g.lead.reasonDate,
             }}
             drafts={g.drafts
               .sort((a, b) => (a.channel === "email" ? -1 : 1) - (b.channel === "email" ? -1 : 1))

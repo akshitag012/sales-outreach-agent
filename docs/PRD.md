@@ -90,6 +90,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 
 - R1. A run produces 10 leads by default, configurable from 5 to 25.
 - R2. Each lead has: company, website, stakeholder name, job title, email, LinkedIn URL, reason for choosing with an evidence link and date, sub persona, fit score and sources.
+  - The reason holds only what the source reported. What the app concludes from it is kept apart (`leads.reason_guess`), labelled Guess on the lead row, the draft card and the CSV, and never stated as fact in a draft.
   - It also has "About {name}": 2 to 4 lines on the person.
     - Their current role and roughly how long they have held it.
     - Earlier roles or background.
@@ -324,6 +325,10 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
   - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
 
+- 21 Dec 2026. Sourced and inferred claims are kept apart (R2).
+  - The research prompt asks for the reason as reported and the conclusion separately. The app also moves conclusions the model mixes into the reason ("so it likely needs ...") to the guess, by wording.
+  - A reason that is only a conclusion is replaced by the quote from its source. With no quote, the lead is dropped.
+  - The app checks that a cited page came up in the search and opens. It does not check that the page says what the reason says, so the source link is still worth a click before approving.
 - 21 Dec 2026. Out of office (Atishay: "ooo doesn't count as reply, but OOO should be tracked and no further mails till OOO timeline is over").
   - An auto reply is recognised from its headers (Auto-Submitted, X-Autoreply) or its subject ("Automatic reply:", "Out of office"). Text alone is not enough, so a person writing "I'm away next week" still counts as a reply.
   - The return date is read in code, with no model call. "Back on 5 January" resumes on the 5th, "out until 5 January" on the 6th. With several dates, or 05/01 that could be read two ways, the later one is used.

@@ -10,6 +10,10 @@ test("Leads show the contact's LinkedIn and an About with sources, on the row, t
 
   const helio = page.getByTestId("lead-row").filter({ hasText: "Helio Health" });
   await expect(helio.getByTestId("linkedin-profile")).toHaveAttribute("href", "https://www.linkedin.com/in/anika-rao-helio-health");
+  // The reason is split into what the source reported and what the app concluded.
+  await expect(helio.getByTestId("reason-fact")).toContainText("raised a Series B");
+  await expect(helio.getByTestId("reason-fact").getByRole("link", { name: /Source, \d{4}/ })).toBeVisible();
+  await expect(helio.getByTestId("reason-guess")).toHaveText("New joiners may need a better first week. Guess");
   await helio.getByText("About Anika").click();
   const lines = helio.getByTestId("about-line");
   await expect(lines).toHaveCount(3);
@@ -29,6 +33,7 @@ test("Leads show the contact's LinkedIn and an About with sources, on the row, t
   const card = page.getByTestId("draft-card").filter({ hasText: "Helio Health" });
   await expect(card.getByTestId("person-about")).toContainText("About Anika");
   await expect(card.getByTestId("linkedin-profile")).toBeVisible();
+  await expect(card.getByTestId("reason-guess")).toContainText("Guess");
 
   const csv = await (await page.request.get("/api/leads/export")).text();
   expect(csv.split("\r\n")[0]).toContain("linkedin_url,linkedin_source,about");

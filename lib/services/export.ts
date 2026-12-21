@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
+import { reasonOf } from "@/lib/claims";
 import { evidence, leads, messages, type LeadStatus } from "@/db/schema";
 
 /** One line per fact: "text (url, date)", or "Guess: text". */
@@ -21,6 +22,7 @@ export const CSV_COLUMNS = [
   "linkedin_source",
   "about",
   "reason",
+  "reason_guess",
   "reason_url",
   "reason_date",
   "sub_persona",
@@ -87,7 +89,8 @@ export async function leadsCsv(db: Db, userId: string): Promise<string> {
       linkedin_url: l.linkedinUrl ?? (l.about ? "LinkedIn not found" : ""),
       linkedin_source: l.linkedinSource,
       about: formatAbout(l.about),
-      reason: l.reason,
+      reason: reasonOf(l).fact,
+      reason_guess: reasonOf(l).guess,
       reason_url: l.reasonUrl,
       reason_date: l.reasonDate,
       sub_persona: l.subPersona,
