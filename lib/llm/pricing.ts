@@ -9,6 +9,23 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "deepseek/deepseek-v4.1-flash": { input: 0.05, output: 0.48 },
   "qwen/qwen4-35b-a3b": { input: 0.02, output: 0.14 },
 };
+/**
+ * Tokens one web search adds to a request, counted as the provider bills them: earlier results are read again on
+ * every later search. The most seen in 32 live research calls (14 and 17 Dec 2026) was 16,000 on Claude and 26,000 on
+ * OpenRouter, so these are close to double.
+ */
+const TOKENS_PER_SEARCH = { anthropic: 30_000, openrouter: 50_000 } as const;
+/** OpenRouter applies max_tokens to each step of a search loop, not to the whole request. */
+const OUTPUT_FACTOR = { anthropic: 1, openrouter: 3 } as const;
+
+/** The most one request should cost. The run cap is enforced against this, not against an average. */
+export function ceilingUsd(provider: "anthropic" | "openrouter", model: string, o: { promptChars: number; maxTokens: number; searches: number }) {
+  // 3 characters per token is on the high side for English and JSON.
+  const input = Math.ceil(o.promptChars / 3) + o.searches * TOKENS_PER_SEARCH[provider];
+  const output = o.maxTokens * (o.searches > 0 ? OUTPUT_FACTOR[provider] : 1);
+  return costUsd(model, input, output, o.searches);
+}
+
 /** USD per web search request. */
 export const WEB_SEARCH_PRICE = 10 / 1000;
 

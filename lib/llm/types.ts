@@ -9,7 +9,9 @@ export type LlmRequest = {
   user: string;
   maxTokens: number;
   /** Web search server tool (research only). The app never adds web fetch, so no page is loaded by the app. */
-  webSearch?: { maxUses: number; /** Only return results from these domains. */ allowedDomains?: string[]; maxResults?: number };
+  webSearch?: { maxUses: number; /** Fewest searches worth paying for. With less money left the step is not run. Default 1. */ minUses?: number; /** Only return results from these domains. */ allowedDomains?: string[]; maxResults?: number };
+  /** Money left for this request. An adapter that needs several paid turns stops before one that may not fit. */
+  budgetUsd?: number;
   /** Cancels the request. The app does not set it; the eval bench uses it for timeouts. */
   signal?: AbortSignal;
 };

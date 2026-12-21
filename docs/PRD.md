@@ -238,7 +238,7 @@ Seven LLM steps and one Gmail sync job make up the pipeline. Starting prompt tex
 
 ### Cost controls
 
-- Each research run has a cost cap, default USD 2. The run estimates the next lead from the calls it has already made, and stops before a lead that could pass the cap. Failed and repeated calls count. The run reports the leads completed.
+- Each research run has a cost cap, default USD 2. The run estimates the next lead from the calls it has already made, and stops before a lead that could pass the cap. Failed and repeated calls count. No single call is sent if its highest cost is more than what is left; near the cap a call gets fewer searches, or the run stops. A call whose reply is lost counts at its highest cost. The run reports the leads completed.
 - Each user is limited to 3 research runs per day.
 - `llm_calls` records tokens and cost per step, and the admin page shows cost per lead and cost per approved draft.
 
@@ -296,6 +296,11 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - Two earlier runs with a USD 2 cap cost USD 2.53 and USD 2.12. The run compared the cap with money already spent, then paid for one more whole lead. The cost of failed steps was left out of the total.
   - The run now keeps back the expected cost of the next lead: the most one has cost so far in this run plus 25%, or a first estimate per model until it has three calls to go by.
   - A model call cannot be stopped halfway, so one call that costs far more than any before it can still pass the cap by its own excess.
+
+- 21 Dec 2026. The run cost cap is a hard stop (Atishay's request, closing the gap in the line above).
+  - Before each call the app works out the most it could cost: prompt size, reply limit, and per search 30,000 tokens on Claude or 50,000 on OpenRouter. The most seen in live runs was 16,000 and 26,000. If that does not fit in what is left, the call gets fewer searches (at least 4 for a lead) or is not sent.
+  - Each call is written to `llm_calls` at its highest cost before it is sent, then corrected. A run's spend is read from that log, so lost replies, crashes and job retries count.
+  - What is left: the highest cost rests on search results staying under those sizes. A credit limit on the provider key is the backstop outside the app.
 
 - 14 Dec 2026. LinkedIn URL and person profile.
   - Each lead gets its own profile step: one web search call per stakeholder, up to 4 searches. It finds the LinkedIn URL by name and company match on the search result title, and writes a 2 to 4 line About with sources.

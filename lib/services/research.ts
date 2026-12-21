@@ -2,7 +2,7 @@ import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, evidence, icpVersions, leads, researchRuns, users } from "@/db/schema";
-import { LlmStepError, runStep } from "@/lib/llm";
+import { LlmBudgetError, LlmStepError, runStep } from "@/lib/llm";
 import { track } from "@/lib/analytics";
 import { domainOf, isExternal, normalizeDomain } from "@/lib/domains";
 import { providerFor, splitName } from "@/lib/enrichment";
@@ -14,7 +14,7 @@ import { leadResearchPrompt } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
 import { findLinkedIn } from "@/lib/services/linkedin-lookup";
 import { correctReason } from "@/lib/timing";
-import { reserveFor } from "@/lib/services/run-budget";
+import { reserveFor, spentOn } from "@/lib/services/run-budget";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
@@ -24,6 +24,8 @@ export const MIN_LEADS = 5;
 export const MAX_LEADS = 25;
 export const NO_RECENT_SIGNAL_DAYS = 90;
 const SEARCHES_PER_LEAD = 10;
+/** With money for fewer searches than this, a lead is not worth starting. */
+const MIN_SEARCHES_PER_LEAD = 4;
 
 export type ResearchDeps = { google: GoogleApi; checkUrl: UrlChecker; now?: () => Date };
 
@@ -185,7 +187,8 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     return { done: true };
   }
   const reserve = await reserveFor(db, run.userId, runId);
-  if (run.costUsd + reserve.lead > run.costCapUsd) {
+  const spent = await spentOn(db, run.userId, runId);
+  if (spent + reserve.lead > run.costCapUsd) {
     // Keep the last reason a lead was skipped, so a run that found nothing says why.
     const why = run.error ?? (run.attempts === 0 ? "The cost cap is below the expected cost of one lead" : undefined);
     await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? why : undefined);
@@ -207,7 +210,6 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     .from(leads)
     .where(and(eq(leads.userId, run.userId), eq(leads.runId, runId)));
 
-  let cost = 0;
   let stored = false;
   let skipNote: string | null = null;
   try {
@@ -227,18 +229,17 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
       schema: LeadSchema,
       tier: "sonnet",
       maxTokens: 6000,
-      webSearch: { maxUses: SEARCHES_PER_LEAD },
-      budgetUsd: run.costCapUsd - run.costUsd,
+      webSearch: { maxUses: SEARCHES_PER_LEAD, minUses: MIN_SEARCHES_PER_LEAD },
+      // The lead is dropped without its LinkedIn lookup, so that money is kept back.
+      budgetUsd: run.costCapUsd - spent - reserve.linkedin_lookup,
     });
-    cost = res.costUsd;
     if ("none" in res.data) {
       skipNote = res.data.why ?? "no lead found";
     } else {
       const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, now, {
-        leftUsd: run.costCapUsd - run.costUsd - cost,
+        leftUsd: run.costCapUsd - spent - res.costUsd,
         profileUsd: reserve.person_profile,
       });
-      cost += outcome.costUsd;
       if (outcome.ok) stored = true;
       else {
         skipNote = outcome.why;
@@ -247,7 +248,10 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     }
   } catch (e) {
     if (!(e instanceof LlmStepError)) throw e;
-    cost += e.costUsd;
+    if (e instanceof LlmBudgetError) {
+      await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? (run.error ?? e.message) : undefined);
+      return { done: true };
+    }
     skipNote = e.message;
   }
 
@@ -256,7 +260,7 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     .set({
       attempts: sql`${researchRuns.attempts} + 1`,
       ...(stored ? { leadsCompleted: sql`${researchRuns.leadsCompleted} + 1` } : {}),
-      costUsd: sql`${researchRuns.costUsd} + ${cost}`,
+      costUsd: await spentOn(db, run.userId, runId),
       context: ctx,
       ...(skipNote ? { error: skipNote.slice(0, 500) } : {}),
     })

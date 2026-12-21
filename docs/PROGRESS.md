@@ -337,3 +337,13 @@ Covers D4 and items 1 and 2 of the local preview feedback.
 - Feedback on a second channel while the first is being written keeps its own request. A lead rejected, or that replied, during writing gets no new draft and keeps its status.
 - With `USE_FIXTURES=1`, every page shows "Simulated Gmail", Connect says the data is not the user's account, and the Drafts page says "Simulated Gmail draft" and hides the Gmail link.
 - Tests: 157 Vitest tests (5 new, `tests/unit/redraft.test.ts`) and 20 Playwright flows (1 new, `tests/e2e/redraft-tab.spec.ts`).
+
+## The cost cap is a hard stop (branch `hard-cost-cap`, stacked on `fix-redraft-tab`)
+
+Covers the cost controls in the PRD. Rules are in the PRD Decisions log, 21 Dec 2026.
+
+- `ceilingUsd` (`lib/llm/pricing.ts`) gives a call's highest cost. `runStep` checks it against what is left before every request, first try and retry.
+- `llm_calls` rows are written before the call and settled after it. `research_runs.cost_usd` is the sum of those rows.
+- Fixed on the way: a paused Claude search turn restarted its search allowance, so one call could search up to 6 times its limit. Refused and paused calls were recorded as free.
+- Effect: a run on Claude may end a lead earlier than before, because the last call must fit at its highest cost. Runs on the open model mix are far from the cap (USD 1.47 for 10 leads on 14 Dec).
+- Tests: `tests/unit/cost-cap.test.ts` (8 new). They bill every call at its highest cost after a cheap start, drop connections, and kill a job during a call; the cap holds each time. No live run was made.
