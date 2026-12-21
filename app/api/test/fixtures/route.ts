@@ -8,6 +8,7 @@ import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { getDeps } from "@/lib/deps";
 import { fixtureMailbox, simulateReply, simulateSend } from "@/lib/google/fixture";
+import { setFixtureDelay } from "@/lib/llm/fixture";
 import { runDaily } from "@/lib/services/tracking";
 
 const enabled = () => testLoginEnabled && process.env.USE_FIXTURES === "1";
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   const db = await getDb();
   const user = session?.user?.id ? await getUser(db, session.user.id) : null;
   if (!user) return new NextResponse("Unauthorized", { status: 401 });
-  const body = (await req.json()) as { action: string; days?: number; to?: string };
+  const body = (await req.json()) as { action: string; days?: number; to?: string; step?: string; ms?: number };
   const box = fixtureMailbox(user.email);
 
   if (body.action === "send-all-drafts") {
@@ -30,6 +31,10 @@ export async function POST(req: NextRequest) {
     const sent = box.messages.find((m) => m.labelIds.includes("SENT") && m.to.some((t) => t === body.to));
     if (!sent) return NextResponse.json({ error: "no sent message to that address" }, { status: 400 });
     simulateReply(user.email, sent.threadId);
+    return NextResponse.json({ ok: true });
+  }
+  if (body.action === "slow-step") {
+    setFixtureDelay(body.step ?? "", Math.min(body.ms ?? 0, 30_000));
     return NextResponse.json({ ok: true });
   }
   if (body.action === "daily") {

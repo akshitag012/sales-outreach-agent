@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { requireUser, signOut } from "@/auth";
+import { Badge } from "@/components/ui";
+import { gmailSimulated } from "@/lib/google/mode";
 import { isAdmin } from "@/lib/services/admin";
 
 const nav = [
@@ -35,6 +37,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               </Link>
             ))}
           </nav>
+          {gmailSimulated() && (
+            <span data-testid="simulated-gmail" title="Gmail and Calendar are sample data. Nothing reaches a real account.">
+              <Badge tone="amber">Simulated Gmail</Badge>
+            </span>
+          )}
           <span className="text-sm text-zinc-500" data-testid="user-email">
             {user.email}
           </span>

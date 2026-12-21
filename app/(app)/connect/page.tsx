@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/auth";
 import { Card, PageHeader } from "@/components/ui";
+import { gmailSimulated } from "@/lib/google/mode";
 import { isConnected } from "@/lib/google/tokens";
 
 export default async function ConnectPage(props: PageProps<"/connect">) {
@@ -46,7 +47,11 @@ export default async function ConnectPage(props: PageProps<"/connect">) {
       <div className="mt-6 flex items-center gap-4">
         {connected ? (
           <>
-            <span className="text-sm text-green-700">Gmail and Calendar are connected.</span>
+            {gmailSimulated() ? (
+              <span className="text-sm text-amber-800">Simulated Gmail and Calendar are connected. This is sample data, not your account.</span>
+            ) : (
+              <span className="text-sm text-green-700">Gmail and Calendar are connected.</span>
+            )}
             <Link href="/icp" className="rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white">
               Continue to ICP
             </Link>
