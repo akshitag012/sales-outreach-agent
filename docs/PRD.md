@@ -325,6 +325,11 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
   - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
 
+- 21 Dec 2026. Production rules.
+  - One hosted Postgres (Neon) for all users, approved by Atishay. Each row belongs to a user, and every query filters by that user.
+  - Only emails or domains in `ALLOWED_EMAILS` may sign in, because every user spends the owner's model credit.
+  - The production build stops if a setting is missing or a test setting is on, and applies migrations before it goes live.
+  - When Google ends a user's access, every page asks them to reconnect.
 - 21 Dec 2026. Sourced and inferred claims are kept apart (R2).
   - The research prompt asks for the reason as reported and the conclusion separately. The app also moves conclusions the model mixes into the reason ("so it likely needs ...") to the guess, by wording.
   - A reason that is only a conclusion is replaced by the quote from its source. With no quote, the lead is dropped.

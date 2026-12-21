@@ -3,6 +3,7 @@ import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
+import { mayUseApp } from "@/lib/access";
 import { getUser, upsertUserOnSignIn } from "@/db/queries/users";
 
 declare module "next-auth" {
@@ -41,7 +42,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
   pages: { signIn: "/" },
   callbacks: {
+    signIn({ user }) {
+      return mayUseApp(user.email) ? true : "/?denied=1";
+    },
     async jwt({ token, user }) {
+      // Taking someone off the list also ends the session they already have.
+      if (!mayUseApp(user?.email ?? token.email)) return null;
       if (user?.email) {
         const db = await getDb();
         const { id } = await upsertUserOnSignIn(db, { email: user.email, name: user.name });

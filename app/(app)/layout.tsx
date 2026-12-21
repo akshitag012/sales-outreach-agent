@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser, signOut } from "@/auth";
 import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
+import { connectionState } from "@/lib/google/tokens";
 import { isAdmin } from "@/lib/services/admin";
 
 const nav = [
@@ -16,7 +17,8 @@ const nav = [
 ];
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { user } = await requireUser();
+  const { db, user } = await requireUser();
+  const accessEnded = (await connectionState(db, user.id)) === "ended";
 
   async function logout() {
     "use server";
@@ -50,7 +52,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
+        {accessEnded && (
+          <p role="alert" className="mb-6 rounded-md bg-amber-50 p-3 text-sm text-amber-800" data-testid="reconnect-google">
+            Google has ended the app&apos;s access to your Gmail and Calendar. Replies are not being checked and approved emails cannot become drafts.{" "}
+            {/* A full page load: this address redirects to Google. */}
+            <a href="/api/google/connect" className="font-medium underline">Reconnect</a>
+          </p>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

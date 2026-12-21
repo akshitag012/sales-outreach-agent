@@ -55,6 +55,13 @@ export const CONNECT_SCOPES = [
   "https://www.googleapis.com/auth/calendar.readonly",
 ];
 
+/** Google no longer accepts the stored refresh token, so only the user can restore access. */
+export class GoogleAccessEndedError extends Error {
+  constructor() {
+    super("Google access has ended. Connect Gmail and Calendar again.");
+  }
+}
+
 export interface GoogleApi {
   authUrl(o: { state: string; redirectUri: string; loginHint?: string }): string;
   exchangeCode(code: string, redirectUri: string): Promise<TokenSet>;

@@ -369,3 +369,13 @@ Covers R2 and D3. Rules are in the PRD Decisions log, 21 Dec 2026.
 - Migration 0010 adds `leads.reason_guess`. The CSV gains `reason_guess`.
 - The split reads English wording, so an unhedged conclusion can still pass as a fact. The prompt change has not been tried on live research, because that costs money.
 - Tests: 228 Vitest tests (16 new) and 21 Playwright flows.
+
+## Ready for a production deploy (branch `production-prep`, stacked on `sourced-claims`)
+
+- `docs/DEPLOY.md`: accounts, keys, steps, Google limits, rollback.
+- `scripts/vercel-build.ts` checks the settings, applies migrations on the direct database address, then builds. Checked locally: it stops with a list when settings are missing, and the production build succeeds.
+- `ALLOWED_EMAILS` limits who may sign in. Removing someone also ends their session.
+- When Google ends access (after 7 days for an app in Testing), the app used to go on saying "connected" while syncing failed. It now asks the user to reconnect.
+- Security headers on every page, and search engines are told not to index the app.
+- Nothing is deployed. No account was created.
+- Tests: 250 Vitest tests (22 new).
