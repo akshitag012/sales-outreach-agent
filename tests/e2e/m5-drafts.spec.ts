@@ -35,7 +35,7 @@ test("M5: drafts appear after a run; approve, edit, feedback, reject, LinkedIn c
   await copper.getByTestId("draft-email").getByRole("button", { name: "Approve and create Gmail draft" }).click();
   await expect(page.getByTestId("gmail-draft").filter({ hasText: "Copperleaf Bank" })).toBeVisible();
   await expect(copper.getByTestId("draft-email")).toHaveCount(0);
-  await expect(copper).toContainText("Email in Gmail drafts");
+  await expect(copper).toContainText("Email in simulated Gmail drafts");
   // Skip the LinkedIn message: the lead's card leaves the queue, the lead stays Approved.
   await copper.getByRole("button", { name: "Skip LinkedIn" }).click();
   await expect(cards).toHaveCount(9);

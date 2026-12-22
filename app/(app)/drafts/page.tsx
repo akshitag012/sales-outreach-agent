@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/auth";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
+import { gmailSimulated } from "@/lib/google/mode";
 import { listQueue } from "@/lib/services/drafts";
 import { getVoiceProfile } from "@/lib/services/voice";
 import { timingProblems } from "@/lib/timing";
@@ -18,13 +19,17 @@ export default async function DraftsPage() {
   const linkedinToSend = q.approved.filter((r) => r.message.channel === "linkedin");
   // One card per lead and step, holding its email and LinkedIn drafts.
   const byKey = new Map<string, { lead: (typeof q.toReview)[number]["lead"]; drafts: (typeof q.toReview)[number]["message"][] }>();
-  for (const { message, lead } of q.toReview) {
+  const redrafting = new Set(q.redrafting.map((r) => r.message.id));
+  for (const { message, lead } of [...q.toReview, ...q.redrafting]) {
     const key = `${lead.id}:${message.stepNumber}`;
     const g = byKey.get(key) ?? { lead, drafts: [] };
     g.drafts.push(message);
     byKey.set(key, g);
   }
   const groups = [...byKey.values()];
+  // A failed redraft is shown on the lead's own card.
+  const failed = q.failed.filter((l) => !q.redrafting.some((r) => r.lead.id === l.id));
+  const simulated = gmailSimulated();
   const emailsApproved = q.approved.filter((r) => r.message.channel === "email").slice(0, 20);
 
   return (
@@ -54,10 +59,10 @@ export default async function DraftsPage() {
         </Card>
       )}
 
-      {q.failed.length > 0 && (
+      {failed.length > 0 && (
         <Card className="mb-6" title="Could not draft">
           <ul className="flex flex-col gap-2 text-sm">
-            {q.failed.map((l) => (
+            {failed.map((l) => (
               <li key={l.id} className="flex items-center gap-3">
                 <span className="font-medium">{l.company}</span>
                 <span className="text-zinc-600">{l.draftError}</span>
@@ -84,6 +89,7 @@ export default async function DraftsPage() {
           <LeadDrafts
             key={`${g.lead.id}-${g.drafts[0]!.stepNumber}`}
             lead={{
+              id: g.lead.id,
               company: g.lead.company,
               stakeholderName: g.lead.stakeholderName,
               title: g.lead.title,
@@ -97,6 +103,7 @@ export default async function DraftsPage() {
               .sort((a, b) => (a.channel === "email" ? -1 : 1) - (b.channel === "email" ? -1 : 1))
               .map((m) => ({
                 messageId: m.id,
+                redraft: redrafting.has(m.id) ? { error: g.lead.draftRequestedAt ? null : g.lead.draftError } : null,
                 channel: m.channel,
                 stepNumber: m.stepNumber,
                 subject: m.subject,
@@ -107,7 +114,7 @@ export default async function DraftsPage() {
               }))}
             done={q.approved
               .filter((r) => r.lead.id === g.lead.id)
-              .map((r) => ({ channel: r.message.channel, status: r.message.channel === "email" ? "in Gmail drafts" : "approved" }))}
+              .map((r) => ({ channel: r.message.channel, status: r.message.channel === "email" ? (simulated ? "in simulated Gmail drafts" : "in Gmail drafts") : "approved" }))}
           />
         ))}
       </section>
@@ -138,14 +145,17 @@ export default async function DraftsPage() {
       )}
 
       {emailsApproved.length > 0 && (
-        <Card title="In your Gmail drafts" description="Send these from Gmail. The daily check notices when they are sent.">
+        <Card
+          title={simulated ? "In your simulated Gmail drafts" : "In your Gmail drafts"}
+          description={simulated ? "Sample data: nothing was created in a real Gmail account." : "Send these from Gmail. The daily check notices when they are sent."}
+        >
           <ul className="flex flex-col gap-2 text-sm">
             {emailsApproved.map(({ message: m, lead: l }) => (
               <li key={m.id} className="flex items-center gap-3" data-testid="gmail-draft">
                 <span className="font-medium">{l.company}</span>
                 <span className="text-zinc-600">{m.subject}</span>
-                <Badge tone="green">Gmail draft</Badge>
-                {m.gmailMessageId && (
+                <Badge tone={simulated ? "amber" : "green"}>{simulated ? "Simulated Gmail draft" : "Gmail draft"}</Badge>
+                {m.gmailMessageId && !simulated && (
                   <a href={gmailDraftLink(m.gmailMessageId)} target="_blank" rel="noreferrer" className="ml-auto underline">
                     Open in Gmail
                   </a>

@@ -242,8 +242,12 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
   const all = await db.select().from(messages).where(and(eq(messages.userId, userId), eq(messages.leadId, leadId)));
   const step = currentStepFor(lead, all);
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  // A redraft asked for while this one was being written keeps its own request mark.
+  const requestDone = lead.draftRequestedAt
+    ? sql`case when ${leads.draftRequestedAt} = ${lead.draftRequestedAt.toISOString()}::timestamptz then null else ${leads.draftRequestedAt} end`
+    : sql`${leads.draftRequestedAt}`;
   const clear = (draftError: string | null = null) =>
-    db.update(leads).set({ draftRequestedAt: null, draftError }).where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
+    db.update(leads).set({ draftRequestedAt: requestDone, draftError }).where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
   if (!DRAFTABLE.includes(lead.outreachStatus) || step > MAX_STEP) {
     await clear();
     return [];
@@ -317,6 +321,13 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
         },
       });
       const msg = await db.transaction(async (tx) => {
+        // The lead may have been rejected, or have replied, while the draft was being written.
+        const [current] = await tx
+          .select({ status: leads.outreachStatus })
+          .from(leads)
+          .where(and(eq(leads.userId, userId), eq(leads.id, leadId)))
+          .for("update");
+        if (!current || !DRAFTABLE.includes(current.status)) return null;
         await tx
           .update(messages)
           .set({ status: "superseded" })
@@ -346,14 +357,18 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
           .returning();
         return row!;
       });
+      if (!msg) {
+        await clear();
+        return out;
+      }
       out.push(msg);
     }
     // A lead already approved or sent on one channel keeps that status while the other waits.
-    const toDrafted = ["not_contacted", "follow_up_needed", "drafted"].includes(lead.outreachStatus);
     await db
       .update(leads)
-      .set({ ...(toDrafted ? { outreachStatus: "drafted" as const } : {}), draftRequestedAt: null, draftError: null })
-      .where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
+      .set({ outreachStatus: "drafted" })
+      .where(and(eq(leads.userId, userId), eq(leads.id, leadId), inArray(leads.outreachStatus, ["not_contacted", "follow_up_needed"])));
+    await clear();
     return out;
   } catch (e) {
     await clear(`Drafting failed: ${(e as Error).message}`.slice(0, 500));
@@ -400,6 +415,37 @@ export async function draftLeads(db: Db, userId: string, leadIds: string[], deps
   return { drafted: ok };
 }
 
+/**
+ * Channels whose old draft was replaced on request and whose new one is not stored yet, or failed.
+ * The Drafts page keeps showing them, so the channel does not vanish while its draft is written.
+ */
+async function listRedrafting(db: Db, userId: string) {
+  const rows = await db
+    .select({ message: messages, lead: leads })
+    .from(messages)
+    .innerJoin(leads, and(eq(leads.id, messages.leadId), eq(leads.userId, userId)))
+    .where(
+      and(
+        eq(messages.userId, userId),
+        inArray(leads.outreachStatus, DRAFTABLE),
+        sql`(${leads.draftRequestedAt} is not null or ${leads.draftError} is not null)`,
+      ),
+    )
+    .orderBy(desc(messages.createdAt));
+  const taken = new Set<string>();
+  return rows.filter(({ message: m }) => {
+    if (m.status !== "superseded") return false;
+    const key = `${m.leadId}:${m.channel}`;
+    const settled = rows.some(
+      ({ message: x }) => x.leadId === m.leadId && x.channel === m.channel && x.stepNumber >= m.stepNumber && SETTLED.includes(x.status),
+    );
+    const laterStep = rows.some(({ message: x }) => x.leadId === m.leadId && x.stepNumber > m.stepNumber);
+    if (settled || laterStep || taken.has(key)) return false;
+    taken.add(key);
+    return true;
+  });
+}
+
 /** D4: the approval queue. */
 export async function listQueue(db: Db, userId: string) {
   const rows = await db
@@ -419,6 +465,7 @@ export async function listQueue(db: Db, userId: string) {
   });
   return {
     toReview: rows.filter((r) => r.message.status !== "approved"),
+    redrafting: await listRedrafting(db, userId),
     approved: rows.filter((r) => r.message.status === "approved"),
     drafting: pending,
     failed,
@@ -511,6 +558,23 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
   if (!ACTIVE.includes(msg.status)) return [];
   // The old draft leaves the queue now; the new one replaces it when the job finishes.
   await db.update(messages).set({ status: "superseded" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
+  if (msg.stepNumber > 0 && lead.outreachStatus === "drafted") {
+    // With no other message left at this follow up step, the lead still needs it written.
+    const others = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.userId, userId),
+          eq(messages.leadId, lead.id),
+          eq(messages.stepNumber, msg.stepNumber),
+          inArray(messages.status, SETTLED),
+        ),
+      );
+    if (others.length === 0) {
+      await db.update(leads).set({ outreachStatus: "follow_up_needed" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+    }
+  }
   return requestDrafts(db, userId, [lead.id], now);
 }
 

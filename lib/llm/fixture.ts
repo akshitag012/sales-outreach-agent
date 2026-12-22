@@ -9,13 +9,21 @@ import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./type
 export type FixtureReply = { json: unknown; searchResults?: SearchResult[]; webSearches?: number } | { text: string };
 export type FixtureHandler = (req: LlmRequest) => FixtureReply | Promise<FixtureReply>;
 
-const g = globalThis as unknown as { __llmHandlers?: Map<string, FixtureHandler>; __llmLog?: LlmRequest[] };
+const g = globalThis as unknown as { __llmHandlers?: Map<string, FixtureHandler>; __llmLog?: LlmRequest[]; __llmDelays?: Map<string, number> };
 const handlers = () => (g.__llmHandlers ??= new Map());
 export const fixtureLog = () => (g.__llmLog ??= []);
 
 export function setFixtureHandler(step: string, h: FixtureHandler | undefined) {
   if (h) handlers().set(step, h);
   else handlers().delete(step);
+}
+
+const delays = () => (g.__llmDelays ??= new Map());
+
+/** Makes a step take this long, so a test can look at the page while it runs. 0 removes the delay. */
+export function setFixtureDelay(step: string, ms: number) {
+  if (ms > 0) delays().set(step, ms);
+  else delays().delete(step);
 }
 
 export function registerDefaultHandler(step: string, h: FixtureHandler) {
@@ -30,6 +38,8 @@ export const fixtureTransport: LlmTransport = {
     await import("./fixture-handlers");
     const h = handlers().get(req.step) ?? defaults.get(req.step);
     if (!h) throw new Error(`No fixture handler for step ${req.step}`);
+    const wait = delays().get(req.step);
+    if (wait) await new Promise((r) => setTimeout(r, wait));
     const reply = await h(req);
     const text = "text" in reply ? reply.text : "```json\n" + JSON.stringify(reply.json) + "\n```";
     const res: LlmResponse = {

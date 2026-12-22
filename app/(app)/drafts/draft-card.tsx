@@ -7,7 +7,7 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { wordCount } from "@/lib/text";
 import type { AboutLine } from "@/lib/types";
 import { AboutPerson, LinkedInLink } from "@/components/person-about";
-import { approveAction, feedbackAction, rejectDraftAction, skipAction } from "./actions";
+import { approveAction, draftLeadsAction, feedbackAction, rejectDraftAction, skipAction } from "./actions";
 
 export type ChannelDraft = {
   messageId: string;
@@ -18,10 +18,13 @@ export type ChannelDraft = {
   flaggedReasons: string[] | null;
   /** Dates that have passed but are written as still to come. */
   timing: string[];
+  /** Set while a new draft replaces this one; error is why the last try failed. */
+  redraft: { error: string | null } | null;
 };
 
 export type LeadDraftsProps = {
   lead: {
+    id: string;
     company: string;
     stakeholderName: string | null;
     title: string | null;
@@ -102,7 +105,11 @@ export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
       {drafts.map((d) => (
         // Inactive tabs stay mounted (hidden) so unsaved edits survive switching.
         <div key={d.messageId} hidden={both && tab !== d.channel} role={both ? "tabpanel" : undefined}>
-          <ChannelEditor d={d} company={lead.company} canSkip={both || done.length > 0} />
+          {d.redraft ? (
+            <Redrafting d={d} error={d.redraft.error} lead={lead} />
+          ) : (
+            <ChannelEditor d={d} company={lead.company} canSkip={both || done.length > 0} />
+          )}
         </div>
       ))}
 
@@ -117,6 +124,32 @@ export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
         </form>
       </details>
     </article>
+  );
+}
+
+/** Holds a channel's place while its new draft is written, with the old text for reference. */
+function Redrafting({ d, error, lead }: { d: ChannelDraft; error: string | null; lead: LeadDraftsProps["lead"] }) {
+  return (
+    <section className="rounded-md border border-zinc-100 p-3" data-testid={`redrafting-${d.channel}`}>
+      <div className="mb-2 flex items-center gap-2">
+        <Badge tone="blue">{d.channel === "email" ? "Email" : "LinkedIn"}</Badge>
+      </div>
+      {error ? (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md bg-red-50 p-2 text-sm text-red-800" role="alert">
+          <span>{error}</span>
+          <form action={draftLeadsAction}>
+            <input type="hidden" name="leadId" value={lead.id} />
+            <button className="underline" aria-label={`Try again for ${lead.company}`}>Try again</button>
+          </form>
+        </div>
+      ) : (
+        <p className="mb-3 text-sm text-zinc-700" role="status">
+          Writing a new draft...
+        </p>
+      )}
+      <p className="text-xs text-zinc-500">Previous draft</p>
+      <p className="whitespace-pre-wrap text-sm text-zinc-400">{d.subject ? `${d.subject}\n\n${d.body}` : d.body}</p>
+    </section>
   );
 }
 

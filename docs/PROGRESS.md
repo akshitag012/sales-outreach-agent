@@ -319,7 +319,7 @@ Covers R5 (changed) and V5 (new). Requested by Atishay on 17 Dec 2026.
 
 ### Open feedback from the local preview (Atishay, 17 Dec 2026)
 
-Nothing below is fixed yet.
+Items 1 and 2 are fixed on `fix-redraft-tab`; 3 and 4 are open.
 
 1. Redraft hides a channel. After "Redraft with feedback" on an email, the card shows only LinkedIn, with no tabs, until a reload. Found by reading the code, not yet reproduced: `addFeedback` marks the old draft `superseded` at once, so the Drafts page has nothing to show for that channel until the new draft is stored. The redraft itself is saved. Suggested fix: keep the channel's tab with a "Writing a new draft" state. Needs a regression test.
 2. Simulated Gmail is not labelled. With `USE_FIXTURES=1`, Connect says "Gmail and Calendar are connected" and Drafts says "Email in Gmail drafts", as they would with a real account. Suggested fix: a visible "Simulated Gmail" label whenever fixtures are on.
@@ -327,3 +327,13 @@ Nothing below is fixed yet.
 4. Warnings do not block approval. A draft with a passed date or a guessed offer can still be approved unchanged, so a person must read the warnings.
 
 Working as expected: approving an email left the lead's LinkedIn draft in the queue, and the "Email in Gmail drafts" status survived a reload.
+
+## Redraft keeps the Email tab, and a Simulated Gmail label (branch `fix-redraft-tab`, stacked on `voice-linkedin-personas`)
+
+Covers D4 and items 1 and 2 of the local preview feedback.
+
+- While a draft is rewritten, its tab stays, shows "Writing a new draft..." with the old text, and is replaced without a reload. If the redraft fails, the tab shows the error and Try again.
+- Redrafting a single-channel follow up used to lose it: the lead fell back to step 0 and nothing was written. It now writes the follow up again.
+- Feedback on a second channel while the first is being written keeps its own request. A lead rejected, or that replied, during writing gets no new draft and keeps its status.
+- With `USE_FIXTURES=1`, every page shows "Simulated Gmail", Connect says the data is not the user's account, and the Drafts page says "Simulated Gmail draft" and hides the Gmail link.
+- Tests: 157 Vitest tests (5 new, `tests/unit/redraft.test.ts`) and 20 Playwright flows (1 new, `tests/e2e/redraft-tab.spec.ts`).
