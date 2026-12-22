@@ -17,7 +17,10 @@ beforeEach(async () => {
   resetFixtureMailboxes();
   fixtureLog().length = 0;
 });
-afterEach(() => setFixtureHandler("lead_research", undefined));
+afterEach(() => {
+  setFixtureHandler("lead_research", undefined);
+  setFixtureHandler("person_profile", undefined);
+});
 
 const deps = (google: ResearchDeps["google"]): ResearchDeps => ({ google, checkUrl: fixtureCheckUrl });
 const pool = (company: string) => RESEARCH_POOL.find((p) => p.company === company)!;
@@ -45,7 +48,9 @@ describe("M4 acceptance: research run (R1 to R7)", () => {
       expect(ev.some((e) => e.kind === "reason" && e.url === l.reasonUrl)).toBe(true);
     }
     const calls = await db.select().from(s.llmCalls).where(eq(s.llmCalls.runId, run.id));
-    expect(calls).toHaveLength(10); // one lead per call
+    // One research call per lead, plus one person profile call per lead (R2, R5).
+    expect(calls.filter((c) => c.step === "lead_research")).toHaveLength(10);
+    expect(calls.filter((c) => c.step === "person_profile")).toHaveLength(10);
     expect(run.costUsd).toBeCloseTo(calls.reduce((a, c) => a + c.costUsd, 0), 4);
     const done = await db.select().from(s.events).where(eq(s.events.type, "run_completed"));
     expect(done).toHaveLength(1);
@@ -105,6 +110,11 @@ describe("M4 acceptance: research run (R1 to R7)", () => {
         searchResults: fixtureSearchResults(p),
       };
     });
+    // The profile search also proposes a URL that was not a search result.
+    setFixtureHandler("person_profile", () => ({
+      json: { linkedinUrl: "https://www.linkedin.com/in/anika-rao-guessed", about: [] },
+      searchResults: [{ url: "https://www.linkedin.com/in/anika-rao-other", title: "Anika Rao - Designer - Somewhere Else | LinkedIn" }],
+    }));
     const { rows } = await runFor(user.id, google);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ email: null, emailSource: null, linkedinUrl: null });

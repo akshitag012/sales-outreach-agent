@@ -114,3 +114,12 @@ export type RunContext = {
   excludedCompanies: string[];
   rejectionReasons: string[];
 };
+
+/** R2: one line of "About {name}". Sourced lines carry a search result URL; inferred lines are marked guess. */
+export const AboutLineSchema = z.object({
+  text: z.string().min(1),
+  url: z.string().nullable(),
+  date: z.string().nullable(),
+  guess: z.boolean(),
+});
+export type AboutLine = z.infer<typeof AboutLineSchema>;

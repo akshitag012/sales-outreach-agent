@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
+  AboutLine,
   RunContext,
   GapQuestion,
   IcpRevision,
@@ -225,8 +226,10 @@ export const leads = pgTable(
     /** R4: "apollo", "hunter" or the URL of the public page. Required when email is set. */
     emailSource: text("email_source"),
     linkedinUrl: text("linkedin_url"),
-    /** R5: the web search result the LinkedIn URL came from. */
+    /** R5: where the LinkedIn URL came from: the matching web search result's title, or "apollo". */
     linkedinSource: text("linkedin_source"),
+    /** R2: "About {name}", 2 to 4 lines with sources. Null when the profile step has not run (older leads). */
+    about: jsonb("about").$type<AboutLine[]>(),
     reason: text("reason"),
     reasonUrl: text("reason_url"),
     reasonDate: date("reason_date"),

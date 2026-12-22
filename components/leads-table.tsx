@@ -1,6 +1,7 @@
 import { Dictate } from "@/components/dictate";
 import type { leads } from "@/db/schema";
 import { Badge } from "@/components/ui";
+import { AboutPerson, LinkedInLink } from "@/components/person-about";
 import { markRepliedAction, rejectLeadAction } from "@/app/(app)/leads/actions";
 
 type Lead = typeof leads.$inferSelect;
@@ -72,10 +73,14 @@ export function LeadsTable({ rows, allowReject = true }: { rows: Lead[]; allowRe
                 ) : (
                   <div className="text-xs text-zinc-400">No email found</div>
                 )}
-                {l.linkedinUrl && (
-                  <a href={l.linkedinUrl} target="_blank" rel="noreferrer" className="text-xs underline">
-                    LinkedIn profile
-                  </a>
+                <LinkedInLink url={l.linkedinUrl} about={l.about} />
+                {l.about && l.about.length > 0 && (
+                  <details className="mt-1 max-w-xs" data-testid="lead-detail">
+                    <summary className="cursor-pointer text-xs underline">About {l.stakeholderName?.split(" ")[0]}</summary>
+                    <div className="mt-1">
+                      <AboutPerson name={l.stakeholderName} about={l.about} heading={false} />
+                    </div>
+                  </details>
                 )}
               </td>
               <td className="max-w-md py-3 pr-3">

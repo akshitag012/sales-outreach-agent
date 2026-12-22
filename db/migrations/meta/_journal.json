@@ -50,6 +50,13 @@
       "when": 1796829319780,
       "tag": "0006_digest_email_opt_in",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797239323810,
+      "tag": "0007_lead_about",
+      "breakpoints": true
     }
   ]
 }

@@ -89,10 +89,22 @@ Each requirement has an ID so tests and pull requests can cite it.
 
 - R1. A run produces 10 leads by default, configurable from 5 to 25.
 - R2. Each lead has: company, website, stakeholder name, job title, email, LinkedIn URL, reason for choosing with an evidence link and date, sub persona, fit score and sources.
+  - It also has "About {name}": 2 to 4 lines on the person.
+    - Their current role and roughly how long they have held it.
+    - Earlier roles or background.
+    - Anything public they have said or written recently: talks, interviews, articles quoting them, the company blog.
+  - Each line carries a source URL and date from web search results or non-LinkedIn public pages. A line the model inferred is labelled Guess and has no source.
+  - The lead row, the draft card and the CSV export show the LinkedIn link and the About lines.
+  - The draft writer may use sourced lines, never Guess lines. Sourced lines are stored as evidence, so the quality check (D3) still fails any claim that is not in the evidence.
 - R3. A run excludes companies in the more like this list, companies already in the leads table, and domains the user has emailed in the last 90 days.
 - R4. An email address is stored only with its source, which is the enrichment provider or a public page. The app never builds an address from a pattern. A blank email is valid.
 - R8. Email lookup uses the user's own enrichment key. Apollo and Hunter are supported in version 1, behind one provider interface. With no key, the app uses only emails found on public pages during research.
-- R5. LinkedIn URLs come from web search results only. The app never requests a linkedin.com page.
+- R5. After the stakeholder is chosen, a dedicated web search per person looks for their LinkedIn URL, for example `"Name" "Company" linkedin`.
+  - A URL is accepted only when it is a linkedin.com/in/ search result whose title names both the person (first and last name) and the company. The matching title is stored as its source.
+  - Second source: when the user has an Apollo key, the `linkedin_url` Apollo returns with the email lookup, used if search found none.
+  - If neither gives a URL, the lead shows "LinkedIn not found". Nothing is guessed.
+  - Research prefers stakeholders with a public footprint when several fit equally.
+  - The app never requests a linkedin.com page.
 - R6. A lead whose evidence is older than 90 days is flagged No recent signal.
 - R7. The user can reject a lead with a reason, and the last 20 rejection reasons are passed to the next run.
 
@@ -268,6 +280,12 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 9 Dec 2026. No digest email for now (Atishay). The daily digest lives on the home page only, and Resend is removed. The 9 AM job still syncs Gmail and drafts due follow ups. Later, optional: email the digest from the user's own Gmail to themselves only, using the `gmail.compose` scope the app already has (no new scope), in one self-addressed module that the no-send guard test explicitly allows. Not built.
 - 9 Dec 2026. Digest email by opt in (Atishay: "send it to yourself, and they can opt-in or opt-out"). Users can opt in (off by default) to get the same digest by email each morning: sent from their own Gmail to their own connected address only, using the `gmail.compose` scope the app already has (no new scope, no mail service), from one module (`lib/google/self-digest.ts`) that takes no recipient and refuses any other address. It is offered once on Home after Gmail connects and can be turned off in Settings. Nothing is sent when there is nothing to report. This is the one exception to "no code path sends email"; the guard test allows that file only.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
+
+- 14 Dec 2026. LinkedIn URL and person profile.
+  - Each lead gets its own profile step: one web search call per stakeholder, up to 4 searches. It finds the LinkedIn URL by name and company match on the search result title, and writes a 2 to 4 line About with sources.
+  - Apollo's `linkedin_url` is a second source.
+  - The extra step costs one more model call per lead, inside the run's cost cap.
+  - LinkedIn pages are still never fetched (R5).
 
 ## Open questions
 

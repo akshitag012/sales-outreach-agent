@@ -8,7 +8,8 @@ import { apolloProvider } from "./apollo";
 import { hunterProvider } from "./hunter";
 
 export type EmailLookupInput = { firstName: string; lastName: string; domain: string; company: string };
-export type EmailLookup = { email: string; source: "apollo" | "hunter" } | null;
+/** linkedinUrl: the profile URL the provider returned with the person (Apollo), a second LinkedIn source (R5). */
+export type EmailLookup = { email: string | null; linkedinUrl?: string | null; source: "apollo" | "hunter" } | null;
 
 export interface EnrichmentProvider {
   name: "apollo" | "hunter";
