@@ -2,8 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
-import { readInput } from "@/lib/anthropic";
-import { setFixtureHandler } from "@/lib/anthropic/fixture";
+import { readInput } from "@/lib/llm";
+import { setFixtureHandler } from "@/lib/llm/fixture";
 import { resetFixtureMailboxes } from "@/lib/google/fixture";
 import { diffSections } from "@/lib/icp-diff";
 import {

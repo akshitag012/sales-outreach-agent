@@ -2,7 +2,7 @@ import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, evidence, icpVersions, leads, researchRuns, users } from "@/db/schema";
-import { LlmStepError, runStep } from "@/lib/anthropic";
+import { LlmStepError, runStep } from "@/lib/llm";
 import { track } from "@/lib/analytics";
 import { domainOf, isExternal, normalizeDomain } from "@/lib/domains";
 import { providerFor, splitName } from "@/lib/enrichment";
@@ -11,7 +11,7 @@ import { getAccessToken } from "@/lib/google/tokens";
 import { isLinkedIn, normalizeUrl, type UrlChecker } from "@/lib/links";
 import type { RunContext } from "@/lib/types";
 import { leadResearchPrompt } from "@/prompts/lead-research";
-import type { SearchResult } from "@/lib/anthropic/types";
+import type { SearchResult } from "@/lib/llm/types";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 

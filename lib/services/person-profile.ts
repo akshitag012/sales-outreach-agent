@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db } from "@/db";
-import { LlmStepError, runStep } from "@/lib/anthropic";
-import type { SearchResult } from "@/lib/anthropic/types";
+import { LlmStepError, runStep } from "@/lib/llm";
+import type { SearchResult } from "@/lib/llm/types";
 import { isLinkedIn, normalizeUrl } from "@/lib/links";
 import type { AboutLine } from "@/lib/types";
 import { personProfilePrompt } from "@/prompts/person-profile";

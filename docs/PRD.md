@@ -183,9 +183,9 @@ The app server handles sign in, pages and short reads and writes. Research, draf
 - Auth: Auth.js with the Google provider.
 - Jobs: Inngest runs research, drafting and sync. A scheduled function starts each user's daily run at 9:00 AM in their time zone. Any step that can take more than 10 seconds runs as a job.
 - Progress: the run page polls run status every 3 seconds.
-- LLM: the Anthropic TypeScript SDK, called only from `/lib/anthropic`.
+- LLM: one provider interface in `/lib/llm` with two adapters: Anthropic (the TypeScript SDK) and OpenRouter (its OpenAI-compatible Chat Completions API over fetch). The provider and model are chosen per pipeline step by environment variables. Every step keeps the Zod check, the one retry and the per-call log of tokens and cost.
 - Analytics and errors: PostHog and Sentry.
-- Repo layout: `/app` for pages and routes, `/jobs` for Inngest functions, `/lib/google`, `/lib/anthropic` and `/lib/enrichment` for external clients, `/prompts`, `/db`, `/tests`.
+- Repo layout: `/app` for pages and routes, `/jobs` for Inngest functions, `/lib/google`, `/lib/llm` and `/lib/enrichment` for external clients, `/prompts`, `/db`, `/tests`.
 
 ## Agent pipeline
 
@@ -216,7 +216,8 @@ Seven LLM steps and one Gmail sync job make up the pipeline. Starting prompt tex
 | Gmail API | Client discovery, voice examples, exclusion of emailed domains, sent and reply detection | `gmail.readonly` | Requested on the connect screen |
 | Gmail API | Creating drafts; the opt-in digest to the user themselves | `gmail.compose` | `drafts.create` for outreach; `messages.send` only in `lib/google/self-digest.ts`, to the user's own address |
 | Google Calendar API | Repeat meetings as client evidence, prior contact | `calendar.readonly` | Requested on the connect screen |
-| Anthropic API | All LLM steps and web search | API key | Confirm the current web search tool version in the API docs |
+| Anthropic API | All LLM steps and web search (default provider) | API key | Confirm the current web search tool version in the API docs |
+| OpenRouter | The same LLM steps on open-weight models, with the `openrouter:web_search` server tool (optional, chosen by `LLM_PROVIDER` or per step) | API key | Server tools are in beta; the search engine (Parallel or Exa) is an environment variable |
 | Enrichment provider | Email lookup by name and company | User's own API key, stored encrypted | Apollo and Hunter in version 1, behind one provider interface |
 | PostHog | Product analytics | Project key | Event list is in the next section |
 
@@ -286,6 +287,16 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - Apollo's `linkedin_url` is a second source.
   - The extra step costs one more model call per lead, inside the run's cost cap.
   - LinkedIn pages are still never fetched (R5).
+
+- 14 Dec 2026. OpenRouter and open models, to cut cost per lead.
+  - Atishay kept the USD 2 run cap and chose cheaper models instead. A live Claude lead cost about USD 0.45.
+  - `LLM_PROVIDER=openrouter` runs every step on open-weight models through OpenRouter, and `LLM_PROVIDER_<STEP>` / `LLM_MODEL_<STEP>` override one step.
+  - Defaults, from OpenRouter's live model list on 14 Dec 2026, both supporting tool calls and JSON output:
+    - Strong tier (research, person profile, drafting, ICP): `deepseek/deepseek-v4.1-flash`, USD 0.05 per million input tokens and USD 0.48 per million output.
+    - Fast tier (quality check, small steps): `qwen/qwen4-35b-a3b`, USD 0.02 input and USD 0.14 output.
+  - Web search uses the `openrouter:web_search` server tool with an explicit engine. The default is Parallel (USD 1 to 5 per 1,000 searches); Exa is USD 7 per 1,000.
+  - Cost per call is OpenRouter's own `usage.cost`, search included.
+  - Evidence rules are unchanged: URLs come only from the search results OpenRouter returns, and no linkedin.com page is fetched.
 
 ## Open questions
 

@@ -1,5 +1,5 @@
-import { inputBlock } from "@/lib/anthropic";
-import type { Prompt } from "@/lib/anthropic/types";
+import { inputBlock } from "@/lib/llm";
+import type { Prompt } from "@/lib/llm/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import type { DraftWriterVars } from "./draft-writer";
 

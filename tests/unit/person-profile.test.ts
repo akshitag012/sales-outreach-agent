@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as s from "@/db/schema";
 import type { Db } from "@/db";
-import { setFixtureHandler } from "@/lib/anthropic/fixture";
+import { setFixtureHandler } from "@/lib/llm/fixture";
 import { fixtureCheckUrl } from "@/lib/links";
 import { resetFixtureMailboxes } from "@/lib/google/fixture";
 import { encrypt } from "@/lib/crypto";

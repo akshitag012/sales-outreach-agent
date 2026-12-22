@@ -2,7 +2,7 @@ import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, icpVersions, users } from "@/db/schema";
-import { runStep } from "@/lib/anthropic";
+import { runStep } from "@/lib/llm";
 import { track } from "@/lib/analytics";
 import { domainOf } from "@/lib/domains";
 import { SECTION_KEYS, lineKeys } from "@/lib/icp-diff";
