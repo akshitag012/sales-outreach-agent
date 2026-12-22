@@ -23,3 +23,49 @@ describe("Google errors say what to fix", () => {
     expect(await explainGoogleError({ status: 500, text: async () => "<html>" }, "/gmail/v1/x")).toBe("Google API /gmail/v1/x failed with HTTP 500");
   });
 });
+
+describe("Gmail rate limits", () => {
+  it("waits and tries again when Google says the app is reading too fast", async () => {
+    const { liveGoogle, RATE_LIMIT_WAITS_MS } = await import("@/lib/google/live");
+    const waits = [...RATE_LIMIT_WAITS_MS];
+    RATE_LIMIT_WAITS_MS.splice(0, RATE_LIMIT_WAITS_MS.length, 1, 1, 1);
+    let calls = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls++;
+      if (calls <= 2) {
+        return new Response(JSON.stringify({ error: { message: "Quota exceeded for quota metric 'Total Query Cost'", errors: [{ reason: "rateLimitExceeded" }] } }), { status: 403 });
+      }
+      return new Response(JSON.stringify({ messages: [] }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      expect(await liveGoogle.searchMessages("t", "q", 10)).toEqual([]);
+      expect(calls).toBe(3);
+    } finally {
+      globalThis.fetch = realFetch;
+      RATE_LIMIT_WAITS_MS.splice(0, RATE_LIMIT_WAITS_MS.length, ...waits);
+    }
+  });
+  it("does not retry other refusals", async () => {
+    const { liveGoogle } = await import("@/lib/google/live");
+    let calls = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response(JSON.stringify({ error: { errors: [{ reason: "insufficientPermissions" }] } }), { status: 403 });
+    }) as typeof fetch;
+    try {
+      await expect(liveGoogle.searchMessages("t", "q", 10)).rejects.toThrow(/Reconnect/);
+      expect(calls).toBe(1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+  it("explains a quota error in plain words", async () => {
+    const msg = await explainGoogleError(
+      reply(403, { error: { message: "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'" } }),
+      "/gmail/v1/users/me/messages",
+    );
+    expect(msg).toMatch(/Wait a couple of minutes/);
+  });
+});

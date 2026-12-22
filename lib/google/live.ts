@@ -47,14 +47,35 @@ export async function explainGoogleError(res: Pick<Response, "status" | "text">,
   if (reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || reason === "insufficientPermissions") {
     return `Google did not give the app permission for the ${api}. Reconnect Google and tick every box on the permission screen.`;
   }
+  if (res.status === 429 || /rateLimitExceeded|RATE_LIMIT_EXCEEDED/i.test(reason) || /Quota exceeded/i.test(detail)) {
+    return `Google limits how fast the ${api} can be read for one person, and the app kept hitting that limit for a few minutes. Wait a couple of minutes and try again.`;
+  }
   return detail ? `${base}: ${detail}` : base;
 }
 
-async function gfetch<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(url, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
-  });
+/** Waits between tries when Google says the app is calling too fast. Gmail's limits are per user per minute. */
+export const RATE_LIMIT_WAITS_MS = [2_000, 5_000, 15_000, 30_000, 45_000];
+
+/** True when Google refused a call only because of its rate limits, so waiting and trying again works. */
+export async function isRateLimited(res: Pick<Response, "status" | "clone">) {
+  if (res.status === 429) return true;
+  if (res.status !== 403) return false;
+  const text = await res.clone().text().catch(() => "");
+  return /rateLimitExceeded|userRateLimitExceeded|RATE_LIMIT_EXCEEDED|Quota exceeded/i.test(text);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function gfetch<T>(token: string, url: string, init: RequestInit = {}, waits = RATE_LIMIT_WAITS_MS): Promise<T> {
+  let res: Response;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(url, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...init.headers },
+    });
+    if (res.ok || attempt >= waits.length || !(await isRateLimited(res))) break;
+    await sleep(waits[attempt]!);
+  }
   if (!res.ok) {
     // Never include the token in errors.
     throw new GoogleApiError(await explainGoogleError(res, new URL(url).pathname), res.status);
@@ -275,10 +296,11 @@ export const liveGoogle: GoogleApi = {
       pageToken = page.nextPageToken;
     } while (pageToken && ids.length < max);
     const out: MessageMeta[] = [];
-    // Small batches keep within Gmail's per-user rate limits.
-    for (let i = 0; i < ids.length; i += 10) {
+    // Small batches with a pause keep within Gmail's per-user rate limits; gfetch waits and retries if they are hit anyway.
+    for (let i = 0; i < ids.length; i += 5) {
+      if (i > 0) await sleep(200);
       const batch = await Promise.all(
-        ids.slice(i, i + 10).map((m) => gfetch<GmailMessage>(accessToken, `${GMAIL}/messages/${m.id}?${META}`)),
+        ids.slice(i, i + 5).map((m) => gfetch<GmailMessage>(accessToken, `${GMAIL}/messages/${m.id}?${META}`)),
       );
       out.push(...batch.map(toMeta));
     }
