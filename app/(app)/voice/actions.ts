@@ -29,14 +29,14 @@ export async function learnVoiceAction(input: {
   const res = await attempt(async () => {
     await learnVoice(db, user.id, await getGoogle(), input);
   });
-  revalidatePath("/voice");
+  revalidatePath("/", "layout");
   return res as Result;
 }
 
 export async function saveNotesAction(notes: VoiceNotes): Promise<Result> {
   const { db, user } = await requireUser();
   const res = await attempt(() => saveVoiceNotes(db, user.id, notes));
-  revalidatePath("/voice");
+  revalidatePath("/", "layout");
   return res as Result;
 }
 
@@ -45,6 +45,6 @@ export async function saveHookAction(hookText: string): Promise<Result> {
   const res = await attempt(async () => {
     await saveHook(db, user.id, hookText);
   });
-  revalidatePath("/voice");
+  revalidatePath("/", "layout");
   return res as Result;
 }

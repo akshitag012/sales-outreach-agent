@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
 import { connectionState } from "@/lib/google/tokens";
 import { isAdmin } from "@/lib/services/admin";
+import { setupSteps, stepPath } from "@/lib/services/setup";
+import { SetupBar } from "@/components/setup-bar";
 
 const nav = [
   { href: "/dashboard", label: "Home" },
@@ -18,7 +20,8 @@ const nav = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { db, user } = await requireUser();
-  const accessEnded = (await connectionState(db, user.id)) === "ended";
+  const [state, steps] = await Promise.all([connectionState(db, user.id), setupSteps(db, user.id)]);
+  const accessEnded = state === "ended";
 
   async function logout() {
     "use server";
@@ -60,6 +63,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <a href="/api/google/connect" className="font-medium underline">Reconnect</a>
           </p>
         )}
+        <SetupBar steps={steps.map((s) => ({ ...s, path: stepPath(s) }))} />
         {children}
       </main>
     </div>

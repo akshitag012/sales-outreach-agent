@@ -64,6 +64,8 @@ export const users = pgTable("users", {
     .notNull()
     .default("idle"),
   discoveryError: text("discovery_error"),
+  /** What the user said to look for in their mail, such as one line of business among several. */
+  discoveryFocus: text("discovery_focus"),
   discoveredAt: timestamp("discovered_at", { withTimezone: true }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

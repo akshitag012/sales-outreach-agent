@@ -11,7 +11,8 @@ for (const [email, clientsShown] of [
     await signIn(page, email);
     await page.goto("/connect");
     await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
-    await page.waitForURL(/icp/);
+    await page.waitForURL(/settings|icp/);
+    await page.goto("/icp");
     await page.getByRole("button", { name: "Find my clients" }).click();
     for (const name of clientsShown) await expect(page.getByText(new RegExp(name, "i")).first()).toBeVisible({ timeout: 60_000 });
     // Nothing from the general demo inbox.

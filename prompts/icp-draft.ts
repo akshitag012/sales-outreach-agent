@@ -3,6 +3,8 @@ import type { Prompt } from "@/lib/llm/types";
 
 export type IcpDraftVars = {
   userDomain: string;
+  /** The user's own words on which line of business this ICP is for. */
+  focus?: string | null;
   clients: { id: string; company: string; domain: string | null; evidenceType: string; note: string | null }[];
   answers: { id: string; question: string; answer: string }[];
   previous?: unknown;
@@ -11,7 +13,7 @@ export type IcpDraftVars = {
 /** Step 2. Adapted from the workshop ICP doc prompt (six sections, evidence or guess on every line). */
 export const icpDraftPrompt: Prompt<IcpDraftVars> = {
   id: "icp_draft",
-  version: "2026-12-07.1",
+  version: "2026-12-22.1",
   system: `You draft an ideal customer profile (ICP) for a B2B business from the clients it has done paid work for.
 
 Write six sections:
@@ -29,8 +31,9 @@ Every line needs evidence:
 Use only client ids and question ids from the input.
 
 Then ask up to 5 short questions about the biggest gaps, such as deal size, sectors to avoid, seasonality or who signs off. Do not ask questions the answers already cover.
+When the user says which part of their work this profile is for, write it for that work only.
 Write plainly. No marketing language.`,
-  user: (v) => `The user's domain is ${v.userDomain}.
+  user: (v) => `The user's domain is ${v.userDomain}.${v.focus?.trim() ? ` This profile is for this part of their work: "${v.focus.trim()}"` : ""}
 
 ${inputBlock(v)}
 

@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     console.error("Google connect failed", (e as Error).message);
     return NextResponse.redirect(new URL(`${home}?error=${purpose === "sheet" ? encodeURIComponent("Google did not complete the connection. Please try again.") : "exchange"}`, req.url));
   }
-  let next = "/icp";
+  let next = "/setup";
   if (purpose === "sheet") {
     try {
       await exportToSheet(db, user.id, google);

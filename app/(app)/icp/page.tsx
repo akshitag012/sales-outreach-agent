@@ -59,8 +59,11 @@ export default async function IcpPage(props: PageProps<"/icp">) {
           {user.discoveryStatus === "failed" && (
             <p className="mb-3 text-sm text-red-700">Discovery failed: {user.discoveryError}</p>
           )}
-          <form action={startDiscoveryAction}>
-            <Button type="submit">Find my clients</Button>
+          <form action={startDiscoveryAction} className="flex flex-col gap-3">
+            <FocusField value={user.discoveryFocus} />
+            <div>
+              <Button type="submit">Find my clients</Button>
+            </div>
           </form>
         </Card>
       </>
@@ -182,10 +185,13 @@ export default async function IcpPage(props: PageProps<"/icp">) {
             {kept.length < MIN_CLIENTS_FOR_DRAFT && (
               <span className="text-sm text-zinc-500">Keep at least {MIN_CLIENTS_FOR_DRAFT} clients to draft.</span>
             )}
-            <form action={startDiscoveryAction} className="ml-auto">
-              <button className="text-sm underline">Search again</button>
-            </form>
           </div>
+          <form action={startDiscoveryAction} className="mt-6 flex flex-col gap-3 border-t border-zinc-100 pt-4" data-testid="search-again">
+            <FocusField value={user.discoveryFocus} />
+            <div>
+              <Button type="submit" variant="secondary">Search again</Button>
+            </div>
+          </form>
         </Card>
       </>
     );
@@ -219,5 +225,26 @@ export default async function IcpPage(props: PageProps<"/icp">) {
         hasSaved={!!current}
       />
     </>
+  );
+}
+
+/** What to look for in the user's mail, for people who run several businesses or projects from one inbox. */
+function FocusField({ value }: { value: string | null }) {
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="font-medium text-zinc-800">What should I look for? (optional)</span>
+      <span className="text-zinc-500">
+        If your inbox holds more than one business or project, say which one this is for, and what to leave out.
+      </span>
+      <textarea
+        name="focus"
+        rows={3}
+        maxLength={500}
+        defaultValue={value ?? ""}
+        data-testid="discovery-focus"
+        placeholder="For example: only my corporate wellness clients, not my consulting work or the school projects."
+        className="rounded-md border border-zinc-300 p-2 text-sm"
+      />
+    </label>
   );
 }

@@ -7,7 +7,14 @@ test("M2: connect, discover clients, draft and save the ICP", async ({ page }) =
   await expect(page.getByText("What we never do")).toBeVisible();
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
 
-  await expect(page).toHaveURL(/\/icp/);
+  // Connecting moves on to the next setup task, shown one per screen.
+  await expect(page.getByTestId("setup-bar")).toBeVisible();
+  if (!page.url().includes("/icp")) {
+    await expect(page.getByTestId("setup-step-count")).toContainText("Setup step 2 of 7");
+    await page.goto("/icp");
+  }
+  await expect(page.getByTestId("setup-step-count")).toContainText("Setup step 3 of 7");
+  await page.getByTestId("discovery-focus").fill("Only the corporate wellness clients");
   await page.getByRole("button", { name: "Find my clients" }).click();
   const rows = page.getByTestId("client-list").locator("tr");
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });
@@ -32,7 +39,10 @@ test("M2: connect, discover clients, draft and save the ICP", async ({ page }) =
 
   await page.getByRole("button", { name: "Save ICP" }).click();
   await expect(page.getByText("ICP saved as version 1.")).toBeVisible();
+  await expect(page.getByTestId("setup-next")).toContainText("Next:");
+  await expect(page.getByTestId("discovery-focus")).toHaveCount(0);
   await page.getByRole("link", { name: "Home" }).click();
+  await expect(page.getByTestId("setup-next-card")).toBeVisible();
   await expect(page.getByTestId("setup-steps")).toContainText("✓");
 });
 
@@ -40,6 +50,7 @@ test("M2: an empty inbox shows the questionnaire", async ({ page }) => {
   await signIn(page, "empty@acme.test");
   await page.goto("/connect");
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
+  await page.goto("/icp");
   await page.getByRole("button", { name: "Find my clients" }).click();
   await expect(page.getByTestId("questionnaire")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Tell us about your customers")).toBeVisible();

@@ -82,7 +82,7 @@ export async function discoverClients(db: Db, userId: string, google: GoogleApi)
       const { data } = await runStep(db, {
         userId,
         prompt: clientDiscoveryPrompt,
-        vars: { userDomain, candidates },
+        vars: { userDomain, focus: user.discoveryFocus, candidates },
         schema: DiscoverySchema,
         tier: "sonnet",
       });

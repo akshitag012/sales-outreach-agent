@@ -6,7 +6,8 @@ import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
 import { addFeedback, approveMessage, markMessageSent, rejectDraft, requestDrafts, skipMessage } from "@/lib/services/drafts";
 
-const done = () => revalidatePath("/drafts");
+// Whole app: the setup bar in the layout tracks the first approval.
+const done = () => revalidatePath("/", "layout");
 
 export async function approveAction(input: { messageId: string; subject: string | null; body: string }) {
   const { db, user } = await requireUser();
