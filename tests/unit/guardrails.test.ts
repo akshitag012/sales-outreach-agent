@@ -37,6 +37,11 @@ function codeFiles() {
 }
 
 describe("hard rules", () => {
+  it("the app sends no email at all: no mail provider and no digest mailer (T5 lives on the home page)", () => {
+    const hits = codeFiles().filter((f) => /api\.resend\.com|deliverDigest|nodemailer|sendgrid|@\/lib\/email/i.test(readFileSync(f, "utf8")));
+    expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
+  });
+
   it("no code path sends email: messages.send is never called", () => {
     // Built from parts so this file does not match itself.
     const needles = ["messages" + ".send", "messages/" + "send", "drafts" + ".send", "drafts/" + "send"];

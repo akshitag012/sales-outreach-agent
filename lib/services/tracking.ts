@@ -11,11 +11,10 @@ import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import type { Db } from "@/db";
 import { events, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
-import { getMailer, type Mailer } from "@/lib/email";
 import { getAccessToken, isConnected } from "@/lib/google/tokens";
 import { draftLeads, markMessageSent, requestDrafts, type DraftDeps } from "./drafts";
 
-export type TrackingDeps = DraftDeps & { mailer?: Mailer };
+export type TrackingDeps = DraftDeps;
 
 const DAY = 86_400_000;
 const nowOf = (deps: { now?: () => Date }) => deps.now?.() ?? new Date();
@@ -131,7 +130,7 @@ export type Digest = {
   replies: { company: string; at: string }[];
 };
 
-/** T5: drafts awaiting approval, follow ups due today, replies since yesterday. */
+/** T5: drafts awaiting approval, follow ups due today, replies since yesterday. Shown on the home page. */
 export async function buildDigest(db: Db, userId: string, now = new Date()): Promise<Digest> {
   const active = await db
     .select({ company: leads.company, stepNumber: messages.stepNumber, channel: messages.channel })
@@ -168,43 +167,6 @@ export async function buildDigest(db: Db, userId: string, now = new Date()): Pro
   };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-
-export function renderDigest(d: Digest, appUrl: string) {
-  const subject = `${plural(d.awaitingApproval.length, "draft")} to approve, ${plural(d.followUpsDue.length, "follow up")} due, ${plural(d.replies.length, "reply", "replies")}`;
-  const sections: [string, string[]][] = [
-    ["Drafts awaiting approval", d.awaitingApproval.map((a) => `${a.company}: ${a.stepNumber === 0 ? "first outreach" : `follow up ${a.stepNumber}`} (${a.channel === "email" ? "email" : "LinkedIn"})`)],
-    ["Follow ups due today", d.followUpsDue.map((f) => `${f.company}: follow up ${f.stepNumber}`)],
-    ["Replies since yesterday", d.replies.map((r) => r.company)],
-  ];
-  const text = [
-    "Good morning. Here is your outreach for today.",
-    ...sections.map(([h, items]) => `${h} (${items.length})\n${items.map((i) => `- ${i}`).join("\n") || "- None"}`),
-    `Review drafts: ${appUrl}/drafts`,
-    "Nothing is sent without you: approved emails wait in your Gmail drafts.",
-  ].join("\n\n");
-  const html = `<p>Good morning. Here is your outreach for today.</p>${sections
-    .map(([h, items]) => `<h3>${esc(h)} (${items.length})</h3><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("") || "<li>None</li>"}</ul>`)
-    .join("")}<p><a href="${esc(appUrl)}/drafts">Review drafts</a></p><p>Nothing is sent without you: approved emails wait in your Gmail drafts.</p>`;
-  return { subject, text, html };
-}
-
-export async function sendDigest(db: Db, userId: string, deps: { mailer?: Mailer; now?: () => Date }) {
-  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-  if (!user) return null;
-  const digest = await buildDigest(db, userId, nowOf(deps));
-  const mail = renderDigest(digest, process.env.AUTH_URL ?? "http://localhost:3000");
-  const res = await (deps.mailer ?? getMailer()).deliverDigest({ to: user.email, ...mail });
-  await track(db, userId, "digest_sent", {
-    awaiting: digest.awaitingApproval.length,
-    followUps: digest.followUpsDue.length,
-    replies: digest.replies.length,
-    skipped: res.skipped ?? null,
-  });
-  return { digest, ...res };
-}
-
 /** The 9 AM job for one user. Each part is independent, so one failure does not stop the rest. */
 export async function runDaily(db: Db, userId: string, deps: TrackingDeps) {
   const now = nowOf(deps);
@@ -212,7 +174,8 @@ export async function runDaily(db: Db, userId: string, deps: TrackingDeps) {
   const { followUps, closed } = await advanceSequences(db, userId, now);
   const queued = await requestDrafts(db, userId, followUps, now);
   const drafted = await draftLeads(db, userId, queued, deps);
-  const digest = await sendDigest(db, userId, deps);
+  // T5: the digest is shown on the home page; the app sends no email.
+  const digest = await buildDigest(db, userId, now);
   await db.update(users).set({ lastDailyAt: now }).where(eq(users.id, userId));
   return { sync, closed: closed.length, followUpsDrafted: drafted.drafted, digest };
 }

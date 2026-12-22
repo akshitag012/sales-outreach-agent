@@ -113,7 +113,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 - T3. A reply sets the lead to Replied and stops the sequence. No reply after step 3 sets the lead to Closed.
 - T4. LinkedIn messages are tracked by the Mark as sent and Mark as replied buttons.
 - T6. A LinkedIn lead has one Copy and open button: it copies the approved message to the clipboard and opens the LinkedIn URL in a new tab. The user pastes and sends. The app never automates LinkedIn.
-- T5. The digest email lists drafts awaiting approval, follow ups due today and replies since yesterday.
+- T5. The home page shows the daily digest: drafts awaiting approval, follow ups due today and replies since yesterday, with the companies behind each count. The app sends no email. Later, optional: email the digest from the user's own Gmail to themselves only, using the `gmail.compose` scope the app already has (no new scope), in one self-addressed module that the no-send guard test explicitly allows. Not built.
 
 ### Export
 
@@ -163,9 +163,8 @@ Component map (the original doc shows this as a diagram):
     - Anthropic API for LLM calls and web search
     - Google APIs for Gmail and Calendar
     - Enrichment provider (Apollo) for email lookup
-    - Email provider (Resend) for the daily digest
 
-The app server handles sign in, pages and short reads and writes. Research, drafting, Gmail sync and the digest run in the job runner, which writes results to Postgres for the web app to poll.
+The app server handles sign in, pages and short reads and writes. Research, drafting and Gmail sync run in the job runner, which writes results to Postgres for the web app to poll.
 
 - Web app and API: Next.js with the App Router, TypeScript, Tailwind and shadcn/ui, deployed on Vercel.
 - Database: Neon Postgres with Drizzle for schema and migrations.
@@ -207,7 +206,6 @@ Seven LLM steps and one Gmail sync job make up the pipeline. Starting prompt tex
 | Google Calendar API | Repeat meetings as client evidence, prior contact | `calendar.readonly` | Requested on the connect screen |
 | Anthropic API | All LLM steps and web search | API key | Confirm the current web search tool version in the API docs |
 | Enrichment provider | Email lookup by name and company | User's own API key, stored encrypted | Apollo and Hunter in version 1, behind one provider interface |
-| Resend | Daily digest email | API key | Sends from the product's own domain to the user only |
 | PostHog | Product analytics | Project key | Event list is in the next section |
 
 - Google Drive is left out of version 1. Gmail and Calendar hold enough client evidence, and each added Google scope lengthens the OAuth review.
@@ -267,6 +265,7 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 8 Dec 2026. Two channels: a lead with an email gets both an email and a LinkedIn draft (D1), and the user approves either or both. Follow ups are tracked per channel. Requested by Atishay after M6.
 - 8 Dec 2026. Dictation: a microphone button on free-text boxes uses the browser's built-in Web Speech API (no new service or dependency), default language en-IN, hidden where the browser has no support (Firefox). Chrome sends audio to Google's speech service and Safari to Apple's; the app never receives audio.
 - 8 Dec 2026. ICP page: one readable summary plus sample companies with thumbs up or down and a "What should change?" box replace the six box form as the main view (I7). Sample companies are named by the model from the ICP as examples to react to, not researched leads, so they cost one model call and no search.
+- 9 Dec 2026. No digest email for now (Atishay). The daily digest lives on the home page only, and Resend is removed. The 9 AM job still syncs Gmail and drafts due follow ups. Later, optional: email the digest from the user's own Gmail to themselves only, using the `gmail.compose` scope the app already has (no new scope), in one self-addressed module that the no-send guard test explicitly allows. Not built.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
 
 ## Open questions
