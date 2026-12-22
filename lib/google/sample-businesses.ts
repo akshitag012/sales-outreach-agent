@@ -28,11 +28,13 @@ export type SampleOutreach = {
   reply: string;
   daysAgo: number;
 };
-export type SampleBusiness = { clients: SampleClient[]; outreach: SampleOutreach[] };
+/** The (fictional) person sending from the sample account, used for draft sign offs. */
+export type SampleBusiness = { sender: { name: string; signature: string }; clients: SampleClient[]; outreach: SampleOutreach[] };
 
 /* ---------------------------------------------------------------- Home healthcare (portea@) */
 
 const HOME_HEALTH: SampleBusiness = {
+  sender: { name: "Ananya Rao", signature: "Ananya Rao\nCorporate Partnerships, Portea Medical" },
   clients: [
     {
       company: "Veridian Infotech",
@@ -222,6 +224,7 @@ const HOME_HEALTH: SampleBusiness = {
 /* ---------------------------------------------------------------- AI coaching and workshops (coaching@) */
 
 const AI_COACHING: SampleBusiness = {
+  sender: { name: "Kabir Mehta", signature: "Kabir Mehta\nAI workshops and coaching for leadership teams" },
   clients: [
     {
       company: "Ashoka Ridge Capital",

@@ -2,7 +2,8 @@
  * Fixture Google client. Replaces live calls in tests and in USE_FIXTURES=1 runs.
  * Tokens carry the user's email so each user gets their own mailbox (see mailbox.ts).
  */
-import { buildMailbox, matchesQuery, type Mailbox } from "./mailbox";
+import { buildMailbox, matchesQuery, scenarioFor, type Mailbox } from "./mailbox";
+import { SAMPLE_BUSINESSES } from "./sample-businesses";
 import type { GoogleApi, MessageFull } from "./types";
 
 const store = globalThis as unknown as { __fixtureMailboxes?: Map<string, Mailbox> };
@@ -95,6 +96,11 @@ export function fixtureGoogle(): FixtureGoogle {
     },
     async getUserEmail(accessToken) {
       return emailFromToken(accessToken);
+    },
+    async getProfileName(accessToken) {
+      const scenario = scenarioFor(emailFromToken(accessToken));
+      const b = scenario === "portea" || scenario === "coaching" ? SAMPLE_BUSINESSES[scenario] : null;
+      return b ? { name: b.sender.name, signature: b.sender.signature } : { name: null, signature: null };
     },
     async revokeToken(token) {
       revoked.push(token);

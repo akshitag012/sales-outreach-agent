@@ -22,6 +22,12 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWrite
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
 import { rejectLead } from "./research";
+import { withSignOff, type Sender } from "@/lib/signature";
+
+const senderOf = (u: { name: string | null; signature: string | null } | undefined): Sender => ({
+  name: u?.name ?? null,
+  signature: u?.signature ?? null,
+});
 
 export type DraftDeps = { google: GoogleApi; now?: () => Date };
 
@@ -116,6 +122,9 @@ export async function writeChecked(
   o: {
     channel: Channel;
     write: (fix: string[]) => Promise<Written>;
+    /** The app adds the sign off; limits and the quality check see the final text. */
+    sender?: Sender;
+    company?: string | null;
     checkVars: Omit<QualityCheckVars, "channel" | "subject" | "body">;
   },
 ): Promise<{ written: Written; quality: QualityResult }> {
@@ -124,6 +133,7 @@ export async function writeChecked(
   let reasons: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
+    if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
     reasons = limitProblems(o.channel, written);
     if (reasons.length === 0) {
       const { data } = await runStep(db, {
@@ -221,6 +231,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
   if (!lead) throw new DraftError("Lead not found");
   const all = await db.select().from(messages).where(and(eq(messages.userId, userId), eq(messages.leadId, leadId)));
   const step = currentStepFor(lead, all);
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   const clear = (draftError: string | null = null) =>
     db.update(leads).set({ draftRequestedAt: null, draftError }).where(and(eq(leads.userId, userId), eq(leads.id, leadId)));
   if (!DRAFTABLE.includes(lead.outreachStatus) || step > MAX_STEP) {
@@ -286,6 +297,8 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
       const { written, quality } = await writeChecked(db, userId, {
         channel,
         write,
+        sender: senderOf(user),
+        company: lead.company,
         checkVars: {
           lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: lead.reason },
           evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),

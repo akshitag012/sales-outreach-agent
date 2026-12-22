@@ -141,6 +141,11 @@ export const liveGoogle: GoogleApi = {
     return tokenRequest({ refresh_token: refreshToken, grant_type: "refresh_token" });
   },
 
+  async getProfileName(accessToken) {
+    const info = await gfetch<{ name?: string }>(accessToken, "https://openidconnect.googleapis.com/v1/userinfo");
+    return { name: info.name?.trim() || null, signature: null };
+  },
+
   async getUserEmail(accessToken) {
     const info = await gfetch<{ email: string }>(accessToken, "https://openidconnect.googleapis.com/v1/userinfo");
     return info.email;

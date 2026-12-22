@@ -110,7 +110,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 
 ### Drafting and approval
 
-- D1. A lead with a found email gets an email draft (subject plus body, under 120 words, one ask) and, if it also has a LinkedIn URL, a LinkedIn message under 300 characters. A lead with only a LinkedIn URL gets only the LinkedIn message. The draft card shows the LinkedIn profile link and each message in its own tab, with separate Approve buttons: approving the email creates a Gmail draft, approving the LinkedIn message adds it to Copy and open (T6) with Mark as sent. The user can approve either or both and skip the other. Follow ups (T2) go out on each channel that was sent; a reply on either channel stops both.
+- D1. A lead with a found email gets an email draft (subject plus body, under 120 words, one ask) and, if it also has a LinkedIn URL, a LinkedIn message under 300 characters. A lead with only a LinkedIn URL gets only the LinkedIn message. The draft card shows the LinkedIn profile link and each message in its own tab, with separate Approve buttons: approving the email creates a Gmail draft, approving the LinkedIn message adds it to Copy and open (T6) with Mark as sent. The user can approve either or both and skip the other. Follow ups (T2) go out on each channel that was sent; a reply on either channel stops both. Every draft signs off with the user's own name and signature from Settings (the full signature on email, the first name on LinkedIn), added by the app rather than the model; the name is filled in from the Google profile on connect when Google has one, and onboarding asks for it when it is empty.
 - D2. The draft opens with the reason for choosing the lead, is shaped by the sub persona, and mentions earlier contact if Gmail or Calendar shows any with that company.
 - D3. A quality check confirms that the draft is personalised, makes a single ask and contains no claim missing from the lead's evidence. A failing draft is regenerated once, then flagged.
 - D4. The approval queue supports approve, edit then approve, reject, and a feedback note.
@@ -270,6 +270,10 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - Stop and ask when a requirement conflicts with an API limit, instead of working around it.
 
 ## Decisions log
+
+- 14 Dec 2026, default model mix (Atishay's choice after the live comparison): open models through OpenRouter for client discovery, ICP, research, person profiles and the quality check; Claude for the draft writer and the follow up writer, since those write the text the lead reads. Set by LLM_PROVIDER=openrouter with LLM_PROVIDER_DRAFT_WRITER and LLM_PROVIDER_FOLLOW_UP_WRITER set to anthropic, documented in .env.example. Drafting on Claude adds about USD 0.02 per run of 5 leads.
+
+- 14 Dec 2026, sender name and signature: drafts were signing off with the company name. The app now strips any sign off the model writes and appends the user's own (Settings, prefilled from Google's profile name on connect). Applied in code, so it holds on every provider. Sample accounts: Ananya Rao (portea@) and Kabir Mehta (coaching@), both fictional.
 
 - 7 Dec 2026. The product is generic. QShala is the first example configuration (two ICPs, corporate and schools, the October to March school season, the quiz hook), kept as sample data in `examples/qshala/`, not as code.
 - 7 Dec 2026. Email lookup: bring your own Apollo or Hunter key (R8). Cheaper providers such as Icypeas or Prospeo can be added later through the same interface.
