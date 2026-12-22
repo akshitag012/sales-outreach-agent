@@ -610,11 +610,26 @@ export async function rejectDraft(db: Db, userId: string, messageId: string, rea
   return msg.id;
 }
 
-/** When the next touch is due after a message at this step is sent (V4 delays). */
-export async function nextTouchAfter(db: Db, userId: string, stepNumber: number, at: Date) {
+/** After the last follow up, the lead closes this many days later if they have not replied. */
+export const CLOSE_AFTER_DAYS = 7;
+
+/**
+ * V4: when the next touch is due after a message at this step is sent. Follow up days count from the first outreach,
+ * and a follow up sent late still leaves at least a day before the next one.
+ */
+export async function nextTouchAfter(db: Db, userId: string, leadId: string, stepNumber: number, at: Date) {
+  const day = 86_400_000;
+  if (stepNumber >= 3) return new Date(at.getTime() + CLOSE_AFTER_DAYS * day);
   const strategy = await getStrategyOrDefault(db, userId);
-  const next = strategy.find((s) => s.stepNumber === Math.min(stepNumber + 1, 3))!;
-  return new Date(at.getTime() + next.delayDays * 86_400_000);
+  const next = strategy.find((s) => s.stepNumber === stepNumber + 1)!;
+  const [first] = await db
+    .select({ sentAt: messages.sentAt })
+    .from(messages)
+    .where(and(eq(messages.userId, userId), eq(messages.leadId, leadId), eq(messages.stepNumber, 0), eq(messages.status, "sent")))
+    .orderBy(asc(messages.sentAt))
+    .limit(1);
+  const start = first?.sentAt ?? at;
+  return new Date(Math.max(start.getTime() + next.delayDays * day, at.getTime() + day));
 }
 
 /** T4: the user marks a message as sent (LinkedIn), or Gmail sync finds it sent (T1). */
@@ -629,7 +644,7 @@ export async function markMessageSent(db: Db, userId: string, messageId: string,
   // (or restarts) from the latest send at the lead's highest step.
   if (lead.outreachStatus !== "replied" && lead.outreachStatus !== "closed" && lead.outreachStatus !== "rejected") {
     const step = Math.max(lead.currentStep, msg.stepNumber);
-    const nextTouchAt = await nextTouchAfter(db, userId, step, at);
+    const nextTouchAt = await nextTouchAfter(db, userId, lead.id, step, at);
     await db
       .update(leads)
       .set({ outreachStatus: "sent", currentStep: step, lastOutreachAt: at, nextTouchAt })

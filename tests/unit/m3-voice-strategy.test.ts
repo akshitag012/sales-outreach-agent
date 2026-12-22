@@ -88,5 +88,7 @@ describe("M3 acceptance: follow up strategy (V4)", () => {
     const { user } = await connectedUser(db, "founder@acme.test");
     await expect(saveStrategy(db, user.id, DEFAULT_STEPS.slice(0, 2))).rejects.toThrow();
     await expect(saveStrategy(db, user.id, DEFAULT_STEPS.map((x) => ({ ...x, delayDays: 0 })))).rejects.toThrow();
+    // Days count from the first email, so they must go up.
+    await expect(saveStrategy(db, user.id, DEFAULT_STEPS.map((x, i) => ({ ...x, delayDays: [3, 7, 5][i]! })))).rejects.toThrow(/later than the one before/);
   });
 });

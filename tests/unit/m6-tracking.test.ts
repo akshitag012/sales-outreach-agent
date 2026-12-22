@@ -145,14 +145,17 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect(await activeFor(m.leadId, "email")).toHaveLength(0);
   });
 
-  it("runs the full sequence: follow ups 1 to 3 on the strategy delays, then Closed", async () => {
+  it("runs the full sequence: follow ups on days 3, 7 and 14 after the first email, then Closed", async () => {
     const { user, deps, byCompany } = await setUp();
     const m = byCompany("Copperleaf Bank");
     let a = await approveMessage(db, user.id, m.id, {}, deps(T0));
     simulateSend(EMAIL, a.gmailDraftId!, T0);
     let day = 0;
-    for (const [step, delay] of [[1, 3], [2, 7], [3, 14]] as const) {
-      day += delay;
+    for (const [step, due] of [[1, 3], [2, 7], [3, 14]] as const) {
+      // The day before it is due, nothing is drafted.
+      await runDaily(db, user.id, deps(at(due - 1, 4)));
+      expect(await activeFor(m.leadId, "email")).toHaveLength(0);
+      day = due;
       await runDaily(db, user.id, deps(at(day, 4)));
       const [f] = await activeFor(m.leadId, "email");
       expect(f?.stepNumber).toBe(step);
@@ -161,11 +164,26 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
       await syncGmail(db, user.id, deps(at(day, 5)));
       expect((await leadOf(m.leadId)).currentStep).toBe(step);
     }
-    await runDaily(db, user.id, deps(at(day + 13)));
+    await runDaily(db, user.id, deps(at(day + 6)));
     expect((await leadOf(m.leadId)).outreachStatus).toBe("sent");
-    await runDaily(db, user.id, deps(at(day + 14, 4)));
+    await runDaily(db, user.id, deps(at(day + 7, 4)));
     expect((await leadOf(m.leadId)).outreachStatus).toBe("closed");
     expect(await activeFor(m.leadId, "email")).toHaveLength(0);
+  });
+
+  it("counts from the first email, and leaves a day after a follow up sent late", async () => {
+    const { user, deps, byCompany } = await setUp();
+    const m = byCompany("Copperleaf Bank");
+    let a = await approveMessage(db, user.id, m.id, {}, deps(T0));
+    simulateSend(EMAIL, a.gmailDraftId!, T0);
+    await syncGmail(db, user.id, deps(at(0, 1)));
+    await runDaily(db, user.id, deps(at(3, 4)));
+    const [f] = await activeFor(m.leadId, "email");
+    // Follow up 1 waits in Drafts until day 8, after follow up 2's day 7.
+    a = await approveMessage(db, user.id, f!.id, {}, deps(at(8)));
+    simulateSend(EMAIL, a.gmailDraftId!, at(8));
+    await syncGmail(db, user.id, deps(at(8, 1)));
+    expect((await leadOf(m.leadId)).nextTouchAt).toEqual(at(9));
   });
 
   it("LinkedIn: Mark as sent, then a LinkedIn follow up under 300 characters; Mark as replied stops it (T4)", async () => {
