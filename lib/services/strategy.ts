@@ -4,7 +4,7 @@ import type { Db } from "@/db";
 import { sequenceSteps } from "@/db/schema";
 import { track } from "@/lib/analytics";
 
-/** V4 defaults: social proof after 3 days, a new value proposition after 7, top objections after 14. */
+/** V4 defaults, in days after the first outreach: social proof on day 3, a new value proposition on day 7, top objections on day 14. */
 export const DEFAULT_STEPS = [
   { stepNumber: 1, delayDays: 3, purpose: "Share social proof: a short example of a similar client and the result they got." },
   { stepNumber: 2, delayDays: 7, purpose: "Offer a new value proposition: a different benefit from the first email." },
@@ -20,7 +20,11 @@ export const StrategySchema = z
     }),
   )
   .length(3)
-  .refine((s) => s.map((x) => x.stepNumber).sort().join() === "1,2,3", "Steps must be 1, 2 and 3");
+  .refine((s) => s.map((x) => x.stepNumber).sort().join() === "1,2,3", "Steps must be 1, 2 and 3")
+  .refine((s) => {
+    const days = [...s].sort((a, b) => a.stepNumber - b.stepNumber).map((x) => x.delayDays);
+    return days[0]! < days[1]! && days[1]! < days[2]!;
+  }, "Each follow up must come later than the one before it");
 
 export type Strategy = z.infer<typeof StrategySchema>;
 

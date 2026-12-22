@@ -389,3 +389,11 @@ Covers E2 (new).
 - Migration 0011 adds `google_connections.leads_sheet_id`.
 - The Google project needs the Google Sheets API enabled (`docs/DEPLOY.md`). The live call has been tested only against stubbed replies.
 - Tests: 257 Vitest tests (7 new) and 21 Playwright flows (the M4 flow now covers the export).
+
+## Follow up days from the first outreach (branch `follow-up-days`, stacked on `google-sheet-export`)
+
+Covers V4, as decided on 22 Dec 2026.
+
+- Follow ups fall on days 3, 7 and 14 after the first outreach by default. They used to fall on days 3, 10 and 24.
+- The Follow ups page says "Days after your first message" and refuses days that do not go up.
+- A lead closes 7 days after the last follow up if there is no reply. It used to be 14.

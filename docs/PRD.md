@@ -84,7 +84,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 - V2. Option B accepts a free text hook idea, for example a 3 question quiz about the lead's organisation.
 - V3. The voice profile stores structured notes (opening, length, tone, how the ask is made, phrases to avoid) and up to 10 example emails.
 - V5. Every account starts with a written voice, shown on the Voice page to edit: opening, length, tone, ask, phrases to avoid, what the user offers, and the proof a draft may mention. Drafts use it until the user edits it, learns a voice from their emails (V1) or adds a hook (V2). Shared rules on how a message is built sit under every voice (`prompts/voice-foundation.ts`). Feedback notes win over the user's voice, which wins over the shared rules.
-- V4. The follow up strategy has 3 steps. Each step has a purpose and a delay in days after the previous touch. Defaults: social proof after 3 days, a new value proposition after 7, top objections after 14.
+- V4. The follow up strategy has 3 steps. Each step has a purpose and a day, counted from the first outreach. Defaults: social proof on day 3, a new value proposition on day 7, top objections on day 14. Each user can change the days and purposes on the Follow ups page. A lead with no reply 7 days after the last follow up is closed.
 
 ### Research
 
@@ -329,6 +329,7 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
   - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
 
+- 22 Dec 2026. Follow up days count from the first outreach, defaults 3, 7 and 14 (Atishay: "3,7,14 as default but folks can reset their follow up cadence"). Before this, each delay counted from the previous message, so the defaults fell on days 3, 10 and 24. A follow up sent late still leaves a day before the next one. Saved strategies keep their numbers, which now mean days from the first message.
 - 21 Dec 2026. The database holds the data, and a Google Sheet is an optional export (E2). Approved by Atishay.
 - 21 Dec 2026. Production rules.
   - One hosted Postgres (Neon) for all users, approved by Atishay. Each row belongs to a user, and every query filters by that user.
