@@ -10,9 +10,17 @@ import { discardDraft, draftIcp, reviseIcp, sampleCompanies, saveIcp, setClientK
 import type { z } from "zod";
 import type { GapQuestion, IcpSections } from "@/lib/types";
 
-export async function startDiscoveryAction() {
+export async function startDiscoveryAction(formData?: FormData) {
   const { db, user } = await requireUser();
-  await db.update(users).set({ discoveryStatus: "running", discoveryError: null }).where(eq(users.id, user.id));
+  const focus = formData?.get("focus");
+  await db
+    .update(users)
+    .set({
+      discoveryStatus: "running",
+      discoveryError: null,
+      ...(typeof focus === "string" ? { discoveryFocus: focus.trim().slice(0, 500) || null } : {}),
+    })
+    .where(eq(users.id, user.id));
   await enqueue("discovery/requested", { userId: user.id });
   revalidatePath("/icp");
 }

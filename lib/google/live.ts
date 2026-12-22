@@ -24,6 +24,32 @@ export class GoogleApiError extends Error {
   }
 }
 
+const API_NAMES: Record<string, string> = { gmail: "Gmail API", calendar: "Google Calendar API", sheets: "Google Sheets API", drive: "Google Drive API" };
+
+/** A plain message from Google's error body, so a disabled API or a missing permission says so. */
+export async function explainGoogleError(res: Pick<Response, "status" | "text">, path: string): Promise<string> {
+  const base = `Google API ${path} failed with HTTP ${res.status}`;
+  let reason = "";
+  let detail = "";
+  try {
+    const body = JSON.parse(await res.text()) as {
+      error?: { message?: string; errors?: { reason?: string }[]; details?: { reason?: string }[] };
+    };
+    reason = body.error?.details?.find((d) => d.reason)?.reason ?? body.error?.errors?.[0]?.reason ?? "";
+    detail = (body.error?.message ?? "").slice(0, 200);
+  } catch {
+    return base;
+  }
+  const api = API_NAMES[path.split("/").filter(Boolean)[0] ?? ""] ?? "this Google API";
+  if (reason === "SERVICE_DISABLED" || reason === "accessNotConfigured" || /has not been used|is disabled/i.test(detail)) {
+    return `The ${api} is turned off in the Google Cloud project that owns this app's login. Turn it on in the Google Cloud console, wait a minute, and try again.`;
+  }
+  if (reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT" || reason === "insufficientPermissions") {
+    return `Google did not give the app permission for the ${api}. Reconnect Google and tick every box on the permission screen.`;
+  }
+  return detail ? `${base}: ${detail}` : base;
+}
+
 async function gfetch<T>(token: string, url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...init,
@@ -31,7 +57,7 @@ async function gfetch<T>(token: string, url: string, init: RequestInit = {}): Pr
   });
   if (!res.ok) {
     // Never include the token in errors.
-    throw new GoogleApiError(`Google API ${new URL(url).pathname} failed with HTTP ${res.status}`, res.status);
+    throw new GoogleApiError(await explainGoogleError(res, new URL(url).pathname), res.status);
   }
   return (await res.json()) as T;
 }

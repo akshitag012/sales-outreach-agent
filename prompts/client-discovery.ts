@@ -3,6 +3,8 @@ import type { Prompt } from "@/lib/llm/types";
 
 export type ClientDiscoveryVars = {
   userDomain: string;
+  /** The user's own words on which work to look for. Empty means all paid work. */
+  focus?: string | null;
   candidates: {
     domain: string;
     messages: { id: string; direction: "sent" | "received"; subject: string; snippet: string; date: string }[];
@@ -13,7 +15,7 @@ export type ClientDiscoveryVars = {
 /** Step 1. Adapted from the workshop ICP prompt (client list part) for Gmail and Calendar. */
 export const clientDiscoveryPrompt: Prompt<ClientDiscoveryVars> = {
   id: "client_discovery",
-  version: "2026-12-07.1",
+  version: "2026-12-22.1",
   system: `You find the companies a business has done paid work for, using only email headers, snippets and calendar events from the last 12 months.
 
 Count a company as a client only when the evidence shows money or a commitment flowing from that company to the user's business:
@@ -25,8 +27,12 @@ Count a company as a client only when the evidence shows money or a commitment f
 
 Do not count suppliers that invoice the user, newsletters, personal contacts, recruiters, or companies that only received a pitch.
 Use only the message and event IDs given in the input as evidence references. Never invent an ID.
-Name each company as people would write it, not as the domain.`,
-  user: (v) => `The user's own domain is ${v.userDomain}. Here are the external domains found in their mail and calendar.
+Name each company as people would write it, not as the domain.
+
+The user may say which part of their work to look for, because they may run several businesses or projects from one inbox. When they do, keep only clients of that work, and leave out clients of their other work even when the evidence is strong. When the evidence does not show which work a client belongs to, leave it out.`,
+  user: (v) => `The user's own domain is ${v.userDomain}.${v.focus?.trim() ? `\n\nWhat to look for, in the user's words: "${v.focus.trim()}"` : ""}
+
+Here are the external domains found in their mail and calendar.
 
 ${inputBlock(v)}
 

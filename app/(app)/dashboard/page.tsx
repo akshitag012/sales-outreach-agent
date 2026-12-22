@@ -14,8 +14,23 @@ export default async function Dashboard() {
     <>
       <PageHeader
         title={`Welcome${user.name ? `, ${user.name}` : ""}`}
-        description="Set up your workspace in a few steps, then find leads."
+        description={next ? "Set up your workspace one step at a time, then find leads." : "Your workspace is set up."}
       />
+      {next && (
+        <div className="mb-6 rounded-lg border border-zinc-200 bg-white p-6" data-testid="setup-next-card">
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">
+            Step {steps.indexOf(next) + 1} of {steps.length}
+          </p>
+          <p className="mt-1 text-lg font-semibold text-zinc-900">{next.label}</p>
+          <p className="mt-1 text-sm text-zinc-600">{next.why}</p>
+          <Link
+            href={next.href}
+            className="mt-4 inline-block rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
+          >
+            {steps.some((s) => s.done) ? "Continue setup" : "Start setup"} →
+          </Link>
+        </div>
+      )}
       {gmail && !user.digestEmailOffered && (
         <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950" data-testid="digest-offer">
           <p className="font-medium">Get this summary by email each morning?</p>

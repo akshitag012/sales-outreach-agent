@@ -93,6 +93,7 @@ export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = 
     prompt: icpDraftPrompt,
     vars: {
       userDomain: domainOf(user.email),
+      focus: user.discoveryFocus,
       clients: kept.map((c) => ({ id: c.id, company: c.company, domain: c.domain, evidenceType: c.evidenceType, note: c.evidenceNote })),
       answers: answered.map((a) => ({ id: a.id, question: a.question, answer: a.answer! })),
     },

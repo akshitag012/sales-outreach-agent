@@ -9,12 +9,12 @@ export default async function Landing(props: PageProps<"/">) {
   const session = await auth();
   if (session?.user?.id) {
     const user = await getUser(await getDb(), session.user.id);
-    if (user) redirect("/dashboard");
+    if (user) redirect("/setup");
   }
 
   async function google() {
     "use server";
-    await signIn("google", { redirectTo: "/dashboard" });
+    await signIn("google", { redirectTo: "/setup" });
   }
 
   async function testLogin(formData: FormData) {
