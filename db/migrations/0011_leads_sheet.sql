@@ -1,0 +1,1 @@
+ALTER TABLE "google_connections" ADD COLUMN "leads_sheet_id" text;

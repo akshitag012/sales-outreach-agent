@@ -379,3 +379,13 @@ Covers R2 and D3. Rules are in the PRD Decisions log, 21 Dec 2026.
 - Security headers on every page, and search engines are told not to index the app.
 - Nothing is deployed. No account was created.
 - Tests: 250 Vitest tests (22 new).
+
+## Export to a Google Sheet (branch `google-sheet-export`, stacked on `production-prep`)
+
+Covers E2 (new).
+
+- Leads has "Export to my Google Sheet". The first click asks Google for `drive.file`, creates the sheet and fills it. Later clicks update the same sheet.
+- Every value is written as text, so nothing from research can run as a formula.
+- Migration 0011 adds `google_connections.leads_sheet_id`.
+- The Google project needs the Google Sheets API enabled (`docs/DEPLOY.md`). The live call has been tested only against stubbed replies.
+- Tests: 257 Vitest tests (7 new) and 21 Playwright flows (the M4 flow now covers the export).

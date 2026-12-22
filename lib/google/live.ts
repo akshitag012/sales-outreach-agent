@@ -9,6 +9,10 @@ import type {
 import { CONNECT_SCOPES, GoogleAccessEndedError } from "./types";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
+/** The id of the tab the app owns. Other tabs the user adds are left alone. */
+const LEADS_TAB = 1;
+const CELL_MAX = 50_000;
 const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary";
 
 export class GoogleApiError extends Error {
@@ -145,12 +149,12 @@ function encodeHeader(v: string) {
 }
 
 export const liveGoogle: GoogleApi = {
-  authUrl({ state, redirectUri, loginHint }) {
+  authUrl({ state, redirectUri, loginHint, extraScopes = [] }) {
     const p = new URLSearchParams({
       client_id: process.env.AUTH_GOOGLE_ID ?? "",
       redirect_uri: redirectUri,
       response_type: "code",
-      scope: CONNECT_SCOPES.join(" "),
+      scope: [...CONNECT_SCOPES, ...extraScopes].join(" "),
       access_type: "offline",
       prompt: "consent",
       include_granted_scopes: "true",
@@ -166,6 +170,47 @@ export const liveGoogle: GoogleApi = {
 
   refreshAccessToken(refreshToken) {
     return tokenRequest({ refresh_token: refreshToken, grant_type: "refresh_token" });
+  },
+
+  async createSheet(accessToken, title) {
+    const res = await gfetch<{ spreadsheetId: string }>(accessToken, `${SHEETS}?fields=spreadsheetId`, {
+      method: "POST",
+      body: JSON.stringify({ properties: { title }, sheets: [{ properties: { sheetId: LEADS_TAB, title: "Leads" } }] }),
+    });
+    return res.spreadsheetId;
+  },
+
+  async writeSheet(accessToken, sheetId, rows) {
+    const url = `${SHEETS}/${encodeURIComponent(sheetId)}`;
+    let tabs: number[];
+    try {
+      const res = await gfetch<{ sheets?: { properties: { sheetId: number } }[] }>(accessToken, `${url}?fields=sheets.properties.sheetId`);
+      tabs = (res.sheets ?? []).map((x) => x.properties.sheetId);
+    } catch (e) {
+      if (e instanceof GoogleApiError && (e.status === 404 || e.status === 403)) return false;
+      throw e;
+    }
+    const gridProperties = { rowCount: Math.max(rows.length, 2), columnCount: rows[0]!.length, frozenRowCount: 1 };
+    // One request, applied as a whole: a failure leaves the previous export in place.
+    await gfetch(accessToken, `${url}:batchUpdate`, {
+      method: "POST",
+      body: JSON.stringify({
+        requests: [
+          ...(tabs.includes(LEADS_TAB) ? [] : [{ addSheet: { properties: { sheetId: LEADS_TAB, title: `Leads ${new Date().toISOString().slice(0, 16)}` } } }]),
+          { updateSheetProperties: { properties: { sheetId: LEADS_TAB, gridProperties }, fields: "gridProperties(rowCount,columnCount,frozenRowCount)" } },
+          { updateCells: { range: { sheetId: LEADS_TAB }, fields: "userEnteredValue" } },
+          {
+            updateCells: {
+              start: { sheetId: LEADS_TAB, rowIndex: 0, columnIndex: 0 },
+              // Stored as text, so a value starting with "=" is never run as a formula.
+              rows: rows.map((r) => ({ values: r.map((v) => (v ? { userEnteredValue: { stringValue: v.slice(0, CELL_MAX) } } : {})) })),
+              fields: "userEnteredValue",
+            },
+          },
+        ],
+      }),
+    });
+    return true;
   },
 
   async getProfileName(accessToken) {

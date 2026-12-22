@@ -133,6 +133,10 @@ Each requirement has an ID so tests and pull requests can cite it.
 ### Export
 
 - E1. The leads table exports to CSV with every column in R2 plus status and dates.
+- E2. The leads table exports to a Google Sheet in the user's own Drive, with the same columns.
+  - The app asks for the extra permission (`drive.file`) only on the first export. It covers files the app created and nothing else in the user's Drive.
+  - Later exports update the same sheet by replacing its Leads tab. Other tabs are left alone. If the sheet was deleted, a new one is made.
+  - The sheet is a copy for reading and sharing. Edits in it do not come back into the app.
 
 ## Data model
 
@@ -325,6 +329,7 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
   - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
 
+- 21 Dec 2026. The database holds the data, and a Google Sheet is an optional export (E2). Approved by Atishay.
 - 21 Dec 2026. Production rules.
   - One hosted Postgres (Neon) for all users, approved by Atishay. Each row belongs to a user, and every query filters by that user.
   - Only emails or domains in `ALLOWED_EMAILS` may sign in, because every user spends the owner's model credit.

@@ -5,6 +5,7 @@ import { getUser } from "@/db/queries/users";
 import { track } from "@/lib/analytics";
 import { getGoogle } from "@/lib/google";
 import { saveConnection } from "@/lib/google/tokens";
+import { exportToSheet, SHEET_FAILED, SheetPermissionError } from "@/lib/services/sheet-export";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
@@ -17,9 +18,11 @@ export async function GET(req: NextRequest) {
 
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
-  const expected = req.cookies.get("g_connect_state")?.value;
+  // Base64url never holds a dot, so what follows one says why the user was sent to Google.
+  const [expected, purpose] = (req.cookies.get("g_connect_state")?.value ?? "").split(".");
+  const home = purpose === "sheet" ? "/leads" : "/connect";
   if (!code || !state || !expected || state !== expected) {
-    return NextResponse.redirect(new URL("/connect?error=state", req.url));
+    return NextResponse.redirect(new URL(`${home}?error=${purpose === "sheet" ? encodeURIComponent("Google did not complete the connection. Please try again.") : "state"}`, req.url));
   }
   const google = await getGoogle();
   try {
@@ -35,9 +38,19 @@ export async function GET(req: NextRequest) {
     await track(db, user.id, "google_connected", { scopes: tokens.scope });
   } catch (e) {
     console.error("Google connect failed", (e as Error).message);
-    return NextResponse.redirect(new URL("/connect?error=exchange", req.url));
+    return NextResponse.redirect(new URL(`${home}?error=${purpose === "sheet" ? encodeURIComponent("Google did not complete the connection. Please try again.") : "exchange"}`, req.url));
   }
-  const res = NextResponse.redirect(new URL("/icp", req.url));
+  let next = "/icp";
+  if (purpose === "sheet") {
+    try {
+      await exportToSheet(db, user.id, google);
+      next = "/leads?sheet=done";
+    } catch (e) {
+      console.error("Sheet export failed", (e as Error).message);
+      next = `/leads?error=${encodeURIComponent(e instanceof SheetPermissionError ? e.message : SHEET_FAILED)}`;
+    }
+  }
+  const res = NextResponse.redirect(new URL(next, req.url));
   res.cookies.delete({ name: "g_connect_state", path: "/api/google/callback" });
   return res;
 }

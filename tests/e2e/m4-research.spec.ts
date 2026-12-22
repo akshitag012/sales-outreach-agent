@@ -32,4 +32,16 @@ test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) 
   expect(lines[0]).toContain("company,website,stakeholder_name");
   expect(lines).toHaveLength(11);
   expect(csv).toContain("Already works with a competitor");
+
+  // E2: the first export goes through Google's permission screen, later ones update the same sheet.
+  await page.goto("/leads");
+  await expect(page.getByTestId("sheet-link")).toHaveCount(0);
+  await page.getByRole("link", { name: "Export to my Google Sheet" }).click();
+  await expect(page.getByTestId("sheet-link")).toContainText("Your leads are in your Google Sheet");
+  const link = await page.getByRole("link", { name: "Open my Google Sheet" }).getAttribute("href");
+  expect(link).toMatch(/^https:\/\/docs\.google\.com\/spreadsheets\/d\/fixture-sheet-/);
+  await page.goto("/leads");
+  await page.getByRole("button", { name: "Update my Google Sheet" }).click();
+  await expect(page.getByTestId("sheet-link")).toContainText("Your leads are in your Google Sheet");
+  await expect(page.getByRole("link", { name: "Open my Google Sheet" })).toHaveAttribute("href", link!);
 });

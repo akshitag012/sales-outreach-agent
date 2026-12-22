@@ -38,6 +38,8 @@ export function evalGoogle(prior: DraftLead["priorContact"]): GoogleApi {
     getThread: no("getThread"),
     createDraft: no("createDraft"),
     getDraft: no("getDraft"),
+    createSheet: no("getDraft"),
+    writeSheet: no("getDraft"),
     async listEvents() {
       return [];
     },

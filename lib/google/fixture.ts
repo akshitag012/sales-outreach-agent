@@ -4,7 +4,7 @@
  */
 import { buildMailbox, matchesQuery, scenarioFor, type Mailbox } from "./mailbox";
 import { SAMPLE_BUSINESSES } from "./sample-businesses";
-import type { GoogleApi, MessageFull } from "./types";
+import { SHEET_SCOPE, type GoogleApi, type MessageFull } from "./types";
 
 const store = globalThis as unknown as { __fixtureMailboxes?: Map<string, Mailbox> };
 const boxes = () => (store.__fixtureMailboxes ??= new Map());
@@ -18,6 +18,9 @@ export function fixtureMailbox(email: string): Mailbox {
   }
   return box;
 }
+
+const sheetStore = globalThis as unknown as { __fixtureSheets?: Map<string, { owner: string; rows: string[][] }> };
+export const sheets = () => (sheetStore.__fixtureSheets ??= new Map());
 
 export function resetFixtureMailboxes() {
   boxes().clear();
@@ -88,8 +91,8 @@ export function fixtureGoogle(): FixtureGoogle {
   let draftSeq = 0;
   return {
     revoked,
-    authUrl({ state, redirectUri, loginHint }) {
-      const p = new URLSearchParams({ code: `fixture-code:${loginHint ?? "user@example.com"}`, state });
+    authUrl({ state, redirectUri, loginHint, extraScopes }) {
+      const p = new URLSearchParams({ code: `fixture-code${extraScopes?.length ? "+sheet" : ""}:${loginHint ?? "user@example.com"}`, state });
       return `${redirectUri}?${p}`;
     },
     async exchangeCode(code) {
@@ -98,8 +101,19 @@ export function fixtureGoogle(): FixtureGoogle {
         accessToken: `fixture-access:${email}`,
         refreshToken: `fixture-refresh:${email}`,
         expiresAt: new Date(Date.now() + 3600_000),
-        scope: "openid email gmail.readonly gmail.compose calendar.readonly",
+        scope: `openid email gmail.readonly gmail.compose calendar.readonly${code.startsWith("fixture-code+sheet:") ? ` ${SHEET_SCOPE}` : ""}`,
       };
+    },
+    async createSheet(accessToken) {
+      const id = `fixture-sheet-${sheets().size + 1}`;
+      sheets().set(id, { owner: emailFromToken(accessToken), rows: [] });
+      return id;
+    },
+    async writeSheet(accessToken, sheetId, rows) {
+      const sheet = sheets().get(sheetId);
+      if (!sheet || sheet.owner !== emailFromToken(accessToken)) return false;
+      sheet.rows = rows;
+      return true;
     },
     async refreshAccessToken(refreshToken) {
       const email = emailFromToken(refreshToken);

@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { enqueue } from "@/lib/jobs";
+import { getGoogle } from "@/lib/google";
+import { exportToSheet, SHEET_FAILED, SheetPermissionError } from "@/lib/services/sheet-export";
 import { createRun, rejectLead } from "@/lib/services/research";
 import { markReplied, setAwayUntil } from "@/lib/services/tracking";
 
@@ -24,6 +26,19 @@ export async function rejectLeadAction(formData: FormData) {
   const { db, user } = await requireUser();
   await rejectLead(db, user.id, String(formData.get("leadId")), String(formData.get("reason") ?? ""));
   revalidatePath("/leads");
+}
+
+/** E2: updates the user's sheet. The first export goes through Google's permission screen instead (see the Leads page). */
+export async function exportSheetAction() {
+  const { db, user } = await requireUser();
+  let next = "/leads?sheet=done";
+  try {
+    await exportToSheet(db, user.id, await getGoogle());
+  } catch (e) {
+    console.error("Sheet export failed", (e as Error).message);
+    next = `/leads?error=${encodeURIComponent(e instanceof SheetPermissionError ? e.message : SHEET_FAILED)}`;
+  }
+  redirect(next);
 }
 
 /** T4: the user marks a lead as replied (LinkedIn, or an email reply Gmail sync has not seen yet). */

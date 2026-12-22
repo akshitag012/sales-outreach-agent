@@ -77,6 +77,8 @@ export const googleConnections = pgTable(
     userId: userId(),
     googleEmail: text("google_email"),
     scopes: text("scopes").notNull(),
+    /** E2: the spreadsheet the app created in this account's Drive for lead exports. */
+    leadsSheetId: text("leads_sheet_id"),
     accessTokenEnc: text("access_token_enc").notNull(),
     refreshTokenEnc: text("refresh_token_enc"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
