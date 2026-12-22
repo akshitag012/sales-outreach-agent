@@ -3,6 +3,7 @@
  * Web search runs on OpenRouter's server tool (openrouter:web_search); the app itself fetches no web page.
  * OpenRouter reports the real cost of each request, search included, in usage.cost.
  */
+import { BilledError } from "./anthropic";
 import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./types";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
@@ -53,6 +54,9 @@ export const openRouterTransport: LlmTransport = {
         { role: "user", content: req.user },
       ],
       usage: { include: true },
+      // Reasoning models spend max_tokens on thinking first. Steps that only read and sort data
+      // need little of it, and on 22 Dec 2026 client discovery used all 8,000 tokens thinking and returned nothing.
+      ...(req.webSearch ? {} : { reasoning: { effort: process.env.OPENROUTER_REASONING_EFFORT ?? "low" } }),
     };
     if (req.webSearch) {
       const { maxUses, allowedDomains, maxResults = 5 } = req.webSearch;
@@ -88,6 +92,12 @@ export const openRouterTransport: LlmTransport = {
     };
     if (json.error) throw new Error(`OpenRouter: ${json.error.message ?? "error"}`);
     const content = json.choices?.[0]?.message?.content ?? "";
+    if (!content && json.choices?.[0]?.finish_reason === "length") {
+      throw new BilledError(
+        `the model used all ${req.maxTokens} tokens before answering`,
+        typeof json.usage?.cost === "number" ? json.usage.cost : 0,
+      );
+    }
     return {
       text: typeof content === "string" ? content : "",
       model: json.model ?? req.model,
