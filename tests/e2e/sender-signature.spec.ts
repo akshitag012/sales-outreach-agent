@@ -11,7 +11,7 @@ test("Sender name: filled in on connect for a sample account, editable in Settin
 
   await page.goto("/connect");
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
-  await page.waitForURL(/icp/);
+  await page.waitForURL(/settings|icp/);
   await page.goto("/settings");
   await expect(page.getByLabel("Your name")).toHaveValue("Ananya Rao");
   await expect(page.getByLabel("Email signature")).toHaveValue("Ananya Rao\nCorporate Partnerships, Portea Medical");

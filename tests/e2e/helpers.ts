@@ -10,7 +10,9 @@ export async function signIn(page: Page, email: string) {
 export async function connectGoogle(page: Page) {
   await page.goto("/connect");
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
-  await expect(page).toHaveURL(/\/icp/);
+  // Connecting moves on to the next setup task; the ICP is the one these tests need.
+  await expect(page.getByTestId("setup-bar")).toBeVisible();
+  await page.goto("/icp");
 }
 
 /** Connect, discover clients, draft and save the ICP through the UI. */

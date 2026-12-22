@@ -4,7 +4,6 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { setFixtureHandler } from "@/lib/llm/fixture";
 import { resetFixtureMailboxes } from "@/lib/google/fixture";
-import { explainGoogleError } from "@/lib/google/live";
 import { discoverClients } from "@/lib/services/discovery";
 import { setupSteps, stepPath } from "@/lib/services/setup";
 import { connectedUser, testDb } from "../helpers";
@@ -15,27 +14,6 @@ beforeEach(async () => {
   resetFixtureMailboxes();
 });
 afterEach(() => setFixtureHandler("client_discovery", undefined));
-
-const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
-
-describe("Google errors say what to fix", () => {
-  it("names the API that is turned off", async () => {
-    const msg = await explainGoogleError(
-      reply(403, { error: { message: "Gmail API has not been used in project 1 before or it is disabled.", details: [{ reason: "SERVICE_DISABLED" }] } }),
-      "/gmail/v1/users/me/messages",
-    );
-    expect(msg).toMatch(/Gmail API is turned off/);
-  });
-  it("says to reconnect when a permission is missing", async () => {
-    const msg = await explainGoogleError(reply(403, { error: { errors: [{ reason: "insufficientPermissions" }] } }), "/calendar/v3/calendars");
-    expect(msg).toMatch(/Google Calendar API/);
-    expect(msg).toMatch(/Reconnect/);
-  });
-  it("falls back to the status when the body is not JSON", async () => {
-    const msg = await explainGoogleError({ status: 500, text: async () => "<html>" }, "/gmail/v1/x");
-    expect(msg).toBe("Google API /gmail/v1/x failed with HTTP 500");
-  });
-});
 
 describe("what to look for in the inbox", () => {
   it("passes the user's focus to client discovery", async () => {

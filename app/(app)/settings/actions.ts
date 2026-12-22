@@ -11,7 +11,7 @@ import { getGoogle } from "@/lib/google";
 export async function disconnectGoogleAction() {
   const { db, user } = await requireUser();
   await disconnectGoogle(db, user.id, await getGoogle());
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 }
 
 export async function deleteAllDataAction(formData: FormData) {
@@ -31,8 +31,8 @@ export async function saveSenderAction(formData: FormData) {
   if (!name) return;
   const { db, user } = await requireUser();
   await db.update(users).set({ name, signature: signature || null }).where(eq(users.id, user.id));
-  revalidatePath("/settings");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
+  revalidatePath("/", "layout");
 }
 
 export async function saveTimeZoneAction(formData: FormData) {
@@ -40,7 +40,7 @@ export async function saveTimeZoneAction(formData: FormData) {
   if (!Intl.supportedValuesOf("timeZone").includes(tz) && tz !== "UTC") return;
   const { db, user } = await requireUser();
   await db.update(users).set({ timeZone: tz }).where(eq(users.id, user.id));
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 }
 
 export async function saveEnrichmentAction(formData: FormData) {
@@ -55,7 +55,7 @@ export async function saveEnrichmentAction(formData: FormData) {
       .set({ enrichmentProvider: provider, enrichmentKeyEnc: encrypt(key) })
       .where(eq(users.id, user.id));
   }
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 }
 
 export async function saveLeadTargetAction(formData: FormData) {
@@ -63,13 +63,13 @@ export async function saveLeadTargetAction(formData: FormData) {
   if (!Number.isFinite(n) || n < 5 || n > 25) return;
   const { db, user } = await requireUser();
   await db.update(users).set({ leadTarget: n }).where(eq(users.id, user.id));
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 }
 
 export async function saveDailyRunAction(formData: FormData) {
   const { db, user } = await requireUser();
   await db.update(users).set({ dailyRunEnabled: formData.get("dailyRun") === "on" }).where(eq(users.id, user.id));
-  revalidatePath("/settings");
+  revalidatePath("/", "layout");
 }
 
 /** T5: opt in or out of the daily digest email, sent from the user's own Gmail to themselves. */
@@ -79,6 +79,6 @@ export async function saveDigestEmailAction(formData: FormData) {
     .update(users)
     .set({ digestEmailEnabled: formData.get("digestEmail") === "on", digestEmailOffered: true })
     .where(eq(users.id, user.id));
-  revalidatePath("/settings");
-  revalidatePath("/dashboard");
+  revalidatePath("/", "layout");
+  revalidatePath("/", "layout");
 }

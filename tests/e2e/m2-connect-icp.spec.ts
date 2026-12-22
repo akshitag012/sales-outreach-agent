@@ -50,6 +50,7 @@ test("M2: an empty inbox shows the questionnaire", async ({ page }) => {
   await signIn(page, "empty@acme.test");
   await page.goto("/connect");
   await page.getByRole("link", { name: "Connect Gmail and Calendar" }).last().click();
+  await page.goto("/icp");
   await page.getByRole("button", { name: "Find my clients" }).click();
   await expect(page.getByTestId("questionnaire")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Tell us about your customers")).toBeVisible();
