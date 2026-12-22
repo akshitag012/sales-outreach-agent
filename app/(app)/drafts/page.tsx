@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/auth";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
+import { isAway } from "@/lib/ooo";
 import { gmailSimulated } from "@/lib/google/mode";
 import { listQueue } from "@/lib/services/drafts";
 import { getVoiceProfile } from "@/lib/services/voice";
@@ -15,12 +16,13 @@ const gmailDraftLink = (messageId: string) => `https://mail.google.com/mail/u/0/
 export default async function DraftsPage() {
   const { db, user } = await requireUser();
   const [q, voice] = await Promise.all([listQueue(db, user.id), getVoiceProfile(db, user.id)]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = q.today;
+  const pausedLeads = [...new Map(q.paused.map((r) => [r.lead.id, r.lead])).values()];
   const linkedinToSend = q.approved.filter((r) => r.message.channel === "linkedin");
   // One card per lead and step, holding its email and LinkedIn drafts.
   const byKey = new Map<string, { lead: (typeof q.toReview)[number]["lead"]; drafts: (typeof q.toReview)[number]["message"][] }>();
   const redrafting = new Set(q.redrafting.map((r) => r.message.id));
-  for (const { message, lead } of [...q.toReview, ...q.redrafting]) {
+  for (const { message, lead } of [...q.toReview, ...q.redrafting.filter((r) => !isAway(r.lead.oooUntil, today))]) {
     const key = `${lead.id}:${message.stepNumber}`;
     const g = byKey.get(key) ?? { lead, drafts: [] };
     g.drafts.push(message);
@@ -119,6 +121,18 @@ export default async function DraftsPage() {
         ))}
       </section>
 
+      {pausedLeads.length > 0 && (
+        <Card className="mb-6" title="Paused: out of office" description="These drafts come back to the queue on the day the lead returns. Change the date, or end the pause, on the Leads page.">
+          <ul className="flex flex-col gap-1 text-sm" data-testid="paused-drafts">
+            {pausedLeads.map((l) => (
+              <li key={l.id}>
+                <span className="font-medium">{l.company}</span>, {l.stakeholderName}: {l.oooStated ? "back" : "no return date given, waiting until"} {l.oooUntil}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       {linkedinToSend.length > 0 && (
         <Card className="mb-6" title="LinkedIn messages to send" description="Copy and open puts the message on your clipboard and opens the profile. Paste it, send it yourself, then mark it as sent.">
           <ul className="flex flex-col gap-4">
@@ -127,6 +141,7 @@ export default async function DraftsPage() {
                 <div className="flex items-center gap-3">
                   <span className="font-medium">{l.company}</span>
                   <span className="text-sm text-zinc-600">{l.stakeholderName}</span>
+                  {isAway(l.oooUntil, today) && <Badge tone="amber">Out of office until {l.oooUntil}: do not send yet</Badge>}
                 </div>
                 <p className="whitespace-pre-wrap rounded bg-zinc-50 p-2 text-sm">{m.approvedText}</p>
                 <div className="flex items-center gap-3">
@@ -155,6 +170,7 @@ export default async function DraftsPage() {
                 <span className="font-medium">{l.company}</span>
                 <span className="text-zinc-600">{m.subject}</span>
                 <Badge tone={simulated ? "amber" : "green"}>{simulated ? "Simulated Gmail draft" : "Gmail draft"}</Badge>
+                {isAway(l.oooUntil, today) && <Badge tone="amber">Out of office until {l.oooUntil}: do not send yet</Badge>}
                 {m.gmailMessageId && !simulated && (
                   <a href={gmailDraftLink(m.gmailMessageId)} target="_blank" rel="noreferrer" className="ml-auto underline">
                     Open in Gmail

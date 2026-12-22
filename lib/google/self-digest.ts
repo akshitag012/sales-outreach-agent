@@ -102,6 +102,9 @@ export function renderDigest(d: Digest, appUrl: string) {
     ],
     ["Follow ups due today", d.followUpsDue.map((f) => `${oneLine(f.company)}: follow up ${f.stepNumber}`)],
     ["Replies since yesterday", d.replies.map((r) => oneLine(r.company))],
+    ...(d.outOfOffice.length
+      ? [["Out of office, follow ups paused", d.outOfOffice.map((l) => `${oneLine(l.company)}: until ${l.until}`)] as [string, string[]]]
+      : []),
   ];
   const text = [
     "Good morning. Here is your outreach for today.",

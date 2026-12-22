@@ -25,6 +25,7 @@ const digest: Digest = {
   awaitingApproval: [{ company: "Copperleaf Bank", stepNumber: 0, channel: "email" }],
   followUpsDue: [{ company: "Helio Health", stepNumber: 1 }],
   replies: [{ company: "Ridgeline Learning", at: "2026-12-09T08:00:00Z" }],
+  outOfOffice: [],
 };
 const optIn = (userId: string, on = true) => db.update(s.users).set({ digestEmailEnabled: on }).where(eq(s.users.id, userId));
 const decode = (raw: string) =>
@@ -60,7 +61,7 @@ describe("Daily digest email to yourself (T5)", () => {
   it("sends nothing when there is nothing to report", async () => {
     const { user, google } = await connectedUser(db, EMAIL);
     await optIn(user.id);
-    const empty: Digest = { awaitingApproval: [], followUpsDue: [], replies: [] };
+    const empty: Digest = { awaitingApproval: [], followUpsDue: [], replies: [], outOfOffice: [] };
     expect(await sendSelfDigest(db, user.id, { google, digest: empty })).toEqual({ sent: false, skipped: "nothing to report" });
     expect(sent).toEqual([]);
   });

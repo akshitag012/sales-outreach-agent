@@ -60,6 +60,21 @@ export function simulateReply(email: string, threadId: string, at = new Date()) 
   return reply;
 }
 
+/** Simulates an out of office reply. Exchange often starts a new thread with its own subject. */
+export function simulateAutoReply(email: string, threadId: string, body: string, at = new Date(), o: { newThread?: boolean } = {}) {
+  const box = fixtureMailbox(email);
+  const reply = simulateReply(email, threadId, at);
+  const mine = box.messages.find((m) => m.id === reply.id)!;
+  Object.assign(mine, {
+    subject: `Automatic reply: ${reply.subject.replace(/^(Re: )+/, "")}`,
+    body,
+    snippet: body.slice(0, 40),
+    autoReply: true,
+    ...(o.newThread ? { threadId: `auto-${reply.id}` } : {}),
+  });
+  return mine;
+}
+
 function withoutBody(m: MessageFull) {
   const meta: Partial<MessageFull> = { ...m };
   delete meta.body;

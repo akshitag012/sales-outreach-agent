@@ -248,6 +248,12 @@ export const leads = pgTable(
     lastOutreachAt: timestamp("last_outreach_at", { withTimezone: true }),
     nextTouchAt: timestamp("next_touch_at", { withTimezone: true }),
     rejectedReason: text("rejected_reason"),
+    /** T6b: first day back, from an out of office reply or set by the user. No drafts or follow ups before it. */
+    oooUntil: date("ooo_until"),
+    /** False when the reply gave no date and the default wait was used. */
+    oooStated: boolean("ooo_stated").notNull().default(false),
+    /** When the last out of office reply handled for this lead arrived, so each one is applied once. */
+    oooSeenAt: timestamp("ooo_seen_at", { withTimezone: true }),
     /** Set while a draft job is queued for this lead; cleared when it finishes. */
     draftRequestedAt: timestamp("draft_requested_at", { withTimezone: true }),
     /** Why the last drafting attempt failed, shown to the user. */

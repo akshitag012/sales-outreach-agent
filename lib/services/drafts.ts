@@ -22,6 +22,8 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWrite
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
 import { STARTER_VOICE } from "@/prompts/voice-foundation";
+import { isAway } from "@/lib/ooo";
+import { todayFor } from "@/lib/today";
 import { correctReason, timingProblems } from "@/lib/timing";
 import { rejectLead } from "./research";
 import { withSignOff, type Sender } from "@/lib/signature";
@@ -447,7 +449,8 @@ async function listRedrafting(db: Db, userId: string) {
 }
 
 /** D4: the approval queue. */
-export async function listQueue(db: Db, userId: string) {
+export async function listQueue(db: Db, userId: string, now = new Date()) {
+  const today = await todayFor(db, userId, now);
   const rows = await db
     .select({ message: messages, lead: leads })
     .from(messages)
@@ -464,7 +467,10 @@ export async function listQueue(db: Db, userId: string) {
     where: and(eq(leads.userId, userId), eq(leads.outreachStatus, "not_contacted"), isNull(leads.draftRequestedAt), isNull(leads.draftError)),
   });
   return {
-    toReview: rows.filter((r) => r.message.status !== "approved"),
+    toReview: rows.filter((r) => r.message.status !== "approved" && !isAway(r.lead.oooUntil, today)),
+    /** T6b: drafts held back while the lead is out of office. They return to the queue when the lead does. */
+    paused: rows.filter((r) => r.message.status !== "approved" && isAway(r.lead.oooUntil, today)),
+    today,
     redrafting: await listRedrafting(db, userId),
     approved: rows.filter((r) => r.message.status === "approved"),
     drafting: pending,
@@ -494,12 +500,15 @@ export async function approveMessage(
 ) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
+  const now = deps.now?.() ?? new Date();
+  if (isAway(lead.oooUntil, await todayFor(db, userId, now))) {
+    throw new DraftError(`${lead.stakeholderName ?? lead.company} is out of office. This draft can be approved from ${lead.oooUntil}.`);
+  }
   const body = (edits.body ?? msg.generatedText).trim();
   const subject = msg.channel === "email" ? (edits.subject ?? msg.subject ?? "").trim() : null;
   if (!body) throw new DraftError("The message is empty");
   if (msg.channel === "email" && !subject) throw new DraftError("The email needs a subject");
   const distance = editDistance(msg.generatedText, body) + (subject !== null ? editDistance(msg.subject ?? "", subject) : 0);
-  const now = deps.now?.() ?? new Date();
 
   let gmail: { draftId: string; messageId: string; threadId: string } | null = null;
   if (msg.channel === "email") {

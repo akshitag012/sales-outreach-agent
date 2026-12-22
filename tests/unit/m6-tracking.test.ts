@@ -67,7 +67,7 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     expect((await syncGmail(db, user.id, deps(at(0, 1)))).sent).toBe(0); // still a draft
 
     simulateSend(EMAIL, approved.gmailDraftId!, at(0, 2));
-    expect(await syncGmail(db, user.id, deps(at(0, 3)))).toEqual({ sent: 1, deleted: 0, replied: 0 });
+    expect(await syncGmail(db, user.id, deps(at(0, 3)))).toEqual({ sent: 1, deleted: 0, replied: 0, outOfOffice: 0 });
     const lead = await leadOf(m.leadId);
     expect(lead.outreachStatus).toBe("sent");
     expect(lead.lastOutreachAt).toEqual(at(0, 2));
@@ -76,7 +76,7 @@ describe("M6 acceptance: tracking, follow ups and digest (T1 to T5)", () => {
     const ev = await db.select().from(s.events).where(and(eq(s.events.userId, user.id), eq(s.events.type, "message_sent_detected")));
     expect(ev).toHaveLength(1);
     // A second sync changes nothing.
-    expect(await syncGmail(db, user.id, deps(at(0, 4)))).toEqual({ sent: 0, deleted: 0, replied: 0 });
+    expect(await syncGmail(db, user.id, deps(at(0, 4)))).toEqual({ sent: 0, deleted: 0, replied: 0, outOfOffice: 0 });
   });
 
   it("with the clock advanced 3 days, follow up 1 is drafted in the same thread (T2)", async () => {

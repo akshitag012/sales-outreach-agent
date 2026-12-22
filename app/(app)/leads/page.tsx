@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/auth";
 import { LeadsTable } from "@/components/leads-table";
+import { localParts } from "@/lib/today";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { getCurrentIcp, listLeads } from "@/db/queries/scoped";
 import { RUNS_PER_DAY, listRuns, runsToday } from "@/lib/services/research";
@@ -63,7 +64,7 @@ export default async function LeadsPage(props: PageProps<"/leads">) {
         </Card>
       )}
       <Card>
-        <LeadsTable rows={rows} />
+        <LeadsTable rows={rows} today={localParts(new Date(), user.timeZone).date} />
       </Card>
     </>
   );

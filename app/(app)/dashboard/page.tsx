@@ -63,6 +63,11 @@ export default async function Dashboard() {
           <DigestList title="Follow ups due" testId="list-follow-ups" items={digest.followUpsDue.map((f) => `${f.company}: follow up ${f.stepNumber}`)} />
           <DigestList title="Replies since yesterday" testId="list-replies" items={digest.replies.map((r) => r.company)} />
           <DigestList
+            title="Out of office, follow ups paused"
+            testId="list-out-of-office"
+            items={digest.outOfOffice.map((l) => `${l.company}: ${l.stated ? "back" : "no return date, waiting until"} ${l.until}`)}
+          />
+          <DigestList
             title="Drafts awaiting approval"
             testId="list-awaiting"
             items={digest.awaitingApproval.map(

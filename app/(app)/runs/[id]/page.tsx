@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/auth";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { LeadsTable } from "@/components/leads-table";
+import { localParts } from "@/lib/today";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { getRun } from "@/db/queries/scoped";
 import { leads } from "@/db/schema";
@@ -68,7 +69,7 @@ export default async function RunPage(props: PageProps<"/runs/[id]">) {
         )}
       </Card>
       <Card>
-        <LeadsTable rows={rows} />
+        <LeadsTable rows={rows} today={localParts(new Date(), user.timeZone).date} />
       </Card>
     </>
   );
