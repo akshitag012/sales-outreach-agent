@@ -30,6 +30,24 @@ export type IcpReviewProps = {
 };
 
 type Vote = { vote?: "up" | "down"; note?: string };
+type Busy = "samples" | "revise" | "save" | "answers";
+
+function Working({ text }: { text: string }) {
+  return (
+    <p className="mt-3 flex items-center gap-2 text-sm text-zinc-600" role="status" data-testid="working">
+      <span className="h-3 w-3 animate-spin rounded-full border-2 border-zinc-300 border-t-zinc-700" aria-hidden />
+      {text}
+    </p>
+  );
+}
+
+function ErrorNote({ message }: { message: string }) {
+  return (
+    <p className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800" role="alert" data-testid="action-error">
+      {message}
+    </p>
+  );
+}
 
 /**
  * The ICP as one readable page, with two ways to correct it: react to sample companies the ICP would
@@ -41,21 +59,31 @@ export function IcpReview(p: IcpReviewProps) {
   );
   const [request, setRequest] = useState("");
   const [questions, setQuestions] = useState<GapQuestion[]>(p.gapQuestions);
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState<"samples" | "revise" | "save" | "answers" | null>(null);
+  const [error, setError] = useState<{ area: Busy; message: string }>();
+  const [busy, setBusy] = useState<Busy | null>(null);
   const [, start] = useTransition();
 
   const diff = useMemo(() => (p.revision ? diffSections(p.revision.baseSections, p.sections) : null), [p.revision, p.sections]);
   const rated = Object.values(votes).filter((v) => v.vote).length;
 
-  const run = (what: NonNullable<typeof busy>, fn: () => Promise<{ error?: string } | void>) =>
+  // Progress is set before the transition starts: state set inside a transition only shows once it ends,
+  // which made a 10 to 20 second model call look like a click that did nothing.
+  const run = (what: Busy, fn: () => Promise<{ error?: string } | void>) => {
+    if (busy) return;
+    setError(undefined);
+    setBusy(what);
     start(async () => {
-      setError(undefined);
-      setBusy(what);
-      const res = await fn();
-      if (res && res.error) setError(res.error);
-      setBusy(null);
+      try {
+        const res = await fn();
+        if (res && res.error) setError({ area: what, message: res.error });
+        else if (what === "revise") window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch {
+        setError({ area: what, message: "Something went wrong and nothing was changed. Check your connection and try again." });
+      } finally {
+        setBusy(null);
+      }
     });
+  };
 
   const revise = () =>
     run("revise", async () => {
@@ -94,7 +122,7 @@ export function IcpReview(p: IcpReviewProps) {
         )}
       </div>
 
-      {error && <p className="rounded-md bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {error && (error.area === "save" || error.area === "answers") && <ErrorNote message={error.message} />}
 
       {p.revision && diff && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" data-testid="revision-summary">
@@ -206,6 +234,8 @@ export function IcpReview(p: IcpReviewProps) {
                 <p className="mt-2 text-xs text-zinc-500">Examples to test the ICP, named by the model. They are not researched leads.</p>
               </>
             )}
+            {busy === "samples" && <Working text="Finding 5 companies your ICP would pick. This takes about 10 seconds." />}
+            {error?.area === "samples" && <ErrorNote message={error.message} />}
           </Card>
 
           <Card title="What should change?" description="Say it in your own words. Click the microphone to talk instead of typing.">
@@ -223,13 +253,15 @@ export function IcpReview(p: IcpReviewProps) {
               <Button type="button" disabled={busy !== null || (!request.trim() && rated === 0)} onClick={revise}>
                 {busy === "revise" ? "Redrafting..." : "Redraft ICP"}
               </Button>
-              {rated > 0 && (
+              {rated > 0 && busy !== "revise" && (
                 <span className="text-xs text-zinc-500">
                   Uses your {rated} rating{rated === 1 ? "" : "s"} of sample companies
                   {request.trim() ? " and what you wrote" : ""}.
                 </span>
               )}
             </div>
+            {busy === "revise" && <Working text="Redrafting your ICP. This takes about 20 seconds; the changes will be highlighted at the top." />}
+            {error?.area === "revise" && <ErrorNote message={error.message} />}
           </Card>
         </div>
       </div>
