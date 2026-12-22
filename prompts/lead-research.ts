@@ -16,7 +16,7 @@ export type LeadResearchVars = {
 /** Step 4. Adapted from the workshop research skill: one lead per call, every claim with a URL and date. */
 export const leadResearchPrompt: Prompt<LeadResearchVars> = {
   id: "lead_research",
-  version: "2026-12-17.2",
+  version: "2026-12-21.1",
   system: `You research one new B2B lead at a time for a small sales team, using web search.
 
 Find one company that fits the ideal customer profile (ICP) in the input and has a recent reason to buy, then the right person to contact there.
@@ -27,7 +27,10 @@ To name the person, search for the company with the role, for example "<company>
 Rules:
 - The company must not be in excludedCompanies, excludedDomains or foundThisRun, and must not match an ICP exclusion.
 - Learn from rejectionReasons: they are why the user rejected earlier leads.
-- reason: one or two sentences on why this company, why now. It must come from a page you found in search, given as reasonUrl with its publication date as reasonDate (YYYY-MM-DD). Prefer signals from the last 90 days.
+- reason: one or two sentences on what happened at this company and when, only as the page reports it. No conclusions: nothing about what they may need, or why it suits the user. It must come from a page you found in search, given as reasonUrl with its publication date as reasonDate (YYYY-MM-DD). Prefer signals from the last 90 days.
+  Give the sentence that supports it as the quote on a "reason" evidence row for that page, word for word, with any figure you mention.
+  Prefer a signal the page states outright over one you would have to infer. If you can only guess that a company has a reason to buy, choose another company.
+- whyItMatters: one sentence on what the reason may mean for them, given the ICP. This is your inference and the app labels it a guess. Use null if you have none.
   Compare every event date with today. An event whose date has passed has happened: write "started on 11 December", never "starting now" or "set for 11 December". A source may be older than the event it announces.
 - stakeholder: a named person whose job title matches "who to contact" in the ICP. subPersona must be one of the ICP's sub personas.
   When several people fit equally well, prefer one with a public footprint (a LinkedIn profile in search results, a team page, talks or interviews), so they can be reached and the message can be specific.
@@ -44,7 +47,7 @@ ${inputBlock(v)}
 
 Search the web, then reply with only this JSON:
 {"company": "...", "website": "https://...", "stakeholderName": "...", "title": "...", "subPersona": "...", "fitScore": 1-5,
- "reason": "...", "reasonUrl": "https://...", "reasonDate": "YYYY-MM-DD",
+ "reason": "...", "whyItMatters": "..." or null, "reasonUrl": "https://...", "reasonDate": "YYYY-MM-DD",
  "linkedinUrl": "https://www.linkedin.com/in/..." or null, "email": "..." or null, "emailSourceUrl": "https://..." or null,
  "evidence": [{"url": "https://...", "publishedOn": "YYYY-MM-DD" or null, "quote": "...", "kind": "reason"}]}`,
 };

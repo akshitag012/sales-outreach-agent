@@ -72,6 +72,8 @@ export type LeadOutput = {
     emailSource: string | null;
     linkedinUrl: string | null;
     reason: string | null;
+    /** Missing in runs made before the two were kept apart. */
+    reasonGuess?: string | null;
     reasonUrl: string | null;
     reasonDate: string | null;
     about: AboutLine[];

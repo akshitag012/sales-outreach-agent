@@ -105,6 +105,7 @@ function leadCard(item) {
   return el("div", { class: "card", "data-testid": "output" },
     el("h2", {}, l.company), el("p", {}, link(l.website)),
     el("p", {}, l.reason || "No reason given"), el("p", { class: "soft" }, (l.reasonDate || "No date") + ", ", link(l.reasonUrl)),
+    l.reasonGuess ? el("p", { class: "soft" }, "Guess: " + l.reasonGuess) : null,
     el("h3", {}, "Contact"),
     el("dl", {}, row("Name", l.stakeholderName || "not given"), row("Title", l.title || "not given"), row("Role type", l.subPersona || "not given"),
       row("Email", l.email || "not found"), row("Email source", l.email ? link(l.emailSource) : "-"), row("LinkedIn", l.linkedinUrl ? link(l.linkedinUrl) : "not found")),

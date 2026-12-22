@@ -15,7 +15,7 @@ export type FollowUpWriterVars = Omit<DraftWriterVars, "stepNumber" | "priorCont
 /** Step 7 (T2). Adapted from the workshop follow up cadence. */
 export const followUpWriterPrompt: Prompt<FollowUpWriterVars> = {
   id: "follow_up_writer",
-  version: "2026-12-17.1",
+  version: "2026-12-21.1",
   system: `You write a follow up to a B2B outreach message that got no reply. The user approves it before anything is sent; you only draft.
 
 ${VOICE_FOUNDATION}
@@ -27,7 +27,7 @@ Rules:
 - Keep the same voice as the earlier messages, and follow voice.notes and voice.hookText if given.
 - Follow every feedback note; they override the voice notes.
 - Make exactly one small ask at the end.
-- Only state facts about the lead that appear in the lead's reason or evidence. Facts about the sender's own work must be general unless the voice examples or step purpose give specifics.
+- Only state facts about the lead that appear in the lead's reason or evidence. lead.reasonGuess and about lines with guess true are inferences: never state them as fact. Facts about the sender's own work must be general unless the voice examples or step purpose give specifics.
 - Compare every date with today: an event that has passed is in the past tense.
 - If fixFromLastAttempt is not empty, fix each of those problems.
 - Email: body under ${EMAIL_MAX_WORDS} words including the greeting. Do not write a sign off, closing line or name at the end (the app adds the sender's signature); the subject is set by the app (it replies in the same thread), so return null for it.

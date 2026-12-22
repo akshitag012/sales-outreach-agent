@@ -22,6 +22,7 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWrite
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
 import { STARTER_VOICE } from "@/prompts/voice-foundation";
+import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
 import { todayFor } from "@/lib/today";
 import { correctReason, timingProblems } from "@/lib/timing";
@@ -187,6 +188,7 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
     hookText: voice?.mode === "hook" ? voice.hookText : null,
   };
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
+  const { fact, guess } = reasonOf(lead);
   return {
     today,
     sender: { name: user?.name ?? null, email: user?.email ?? "" },
@@ -197,7 +199,8 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
       title: lead.title,
       subPersona: lead.subPersona,
       // The date may have passed since the lead was researched.
-      reason: lead.reason && correctReason(lead.reason, today, ev.map((e) => e.quote ?? "")),
+      reason: fact && correctReason(fact, today, ev.map((e) => e.quote ?? "")),
+      reasonGuess: guess,
       reasonUrl: lead.reasonUrl,
       reasonDate: lead.reasonDate,
       about: lead.about ?? [],
@@ -318,6 +321,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
         checkVars: {
           today: ctx.today,
           lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: ctx.lead.reason },
+          guesses: [ctx.lead.reasonGuess, ...ctx.lead.about.filter((a) => a.guess).map((a) => a.text)].filter((g): g is string => !!g),
           evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
           priorContact: checkPrior,
         },

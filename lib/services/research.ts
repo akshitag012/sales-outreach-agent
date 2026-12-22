@@ -13,6 +13,7 @@ import type { RunContext } from "@/lib/types";
 import { leadResearchPrompt } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
 import { findLinkedIn } from "@/lib/services/linkedin-lookup";
+import { splitClaims } from "@/lib/claims";
 import { correctReason } from "@/lib/timing";
 import { reserveFor, spentOn } from "@/lib/services/run-budget";
 import { profilePerson } from "@/lib/services/person-profile";
@@ -42,6 +43,7 @@ const LeadSchema = z.union([
     subPersona: z.string().min(1),
     fitScore: z.coerce.number().int().min(1).max(5),
     reason: z.string().min(1),
+    whyItMatters: z.string().nullable().optional(),
     reasonUrl: z.string().url(),
     reasonDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
     linkedinUrl: z.string().nullable().optional(),
@@ -317,6 +319,14 @@ async function storeLead(
       ? validDate(lead.reasonDate)
       : validDate(evidenceRows.find((e) => e.url === reasonUrl)?.publishedOn);
 
+  // The reason is what the source reported. Conclusions are kept apart, and a lead with nothing but conclusions is dropped.
+  const quoteAt = (u: string) => evidenceRows.find((e) => normalizeUrl(e.url) === normalizeUrl(u) && e.quote?.trim())?.quote?.trim() ?? null;
+  const quotes = evidenceRows.map((e) => e.quote ?? "");
+  const claims = splitClaims(correctReason(lead.reason.trim(), isoDate(now), quotes));
+  const reason = claims.fact ?? quoteAt(reasonUrl);
+  if (!reason) return { ok: false, why: `the reason for ${lead.company} was a guess, with nothing quoted from its source`, costUsd: 0 };
+  const reasonGuess = [claims.guess, lead.whyItMatters?.trim()].filter(Boolean).join(" ") || null;
+
   // R5: every lead needs a LinkedIn profile, so look for it before spending more on the lead.
   const person = { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain };
   const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budget.leftUsd);
@@ -391,7 +401,8 @@ async function storeLead(
         linkedinUrl,
         linkedinSource,
         about: profile.about,
-        reason: correctReason(lead.reason.trim(), isoDate(now), evidenceRows.map((e) => e.quote ?? "")),
+        reason,
+        reasonGuess,
         reasonUrl,
         reasonDate,
         subPersona: lead.subPersona.trim(),
@@ -409,7 +420,7 @@ async function storeLead(
       kind: e.kind,
     }));
     if (!rows.some((r) => normalizeUrl(r.url) === normalizeUrl(reasonUrl!))) {
-      rows.unshift({ userId: run.userId, leadId: row!.id, url: reasonUrl!, publishedOn: reasonDate, quote: lead.reason, kind: "reason" });
+      rows.unshift({ userId: run.userId, leadId: row!.id, url: reasonUrl!, publishedOn: reasonDate, quote: null, kind: "reason" });
     }
     // R2: sourced About lines are evidence too, so drafts may use them and the quality check can verify them.
     for (const line of profile.about) {

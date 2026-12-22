@@ -186,6 +186,7 @@ async function researchCell(db: Db, cell: Cell, maxLeads: number, d: { checkUrl:
           emailSource: fresh.emailSource,
           linkedinUrl: fresh.linkedinUrl,
           reason: fresh.reason,
+          reasonGuess: fresh.reasonGuess,
           reasonUrl: fresh.reasonUrl,
           reasonDate: fresh.reasonDate,
           about: fresh.about ?? [],

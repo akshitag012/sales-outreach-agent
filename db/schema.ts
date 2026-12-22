@@ -233,7 +233,10 @@ export const leads = pgTable(
     linkedinSource: text("linkedin_source"),
     /** R2: "About {name}", 2 to 4 lines with sources. Null when the profile step has not run (older leads). */
     about: jsonb("about").$type<AboutLine[]>(),
+    /** What the source at reasonUrl reported. */
     reason: text("reason"),
+    /** What the app concluded from it. Shown as Guess and never stated as fact in a draft. */
+    reasonGuess: text("reason_guess"),
     reasonUrl: text("reason_url"),
     reasonDate: date("reason_date"),
     subPersona: text("sub_persona"),

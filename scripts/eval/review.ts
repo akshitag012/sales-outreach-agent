@@ -111,6 +111,7 @@ export function blindGroups(run: Run): BlindGroup[] {
               emailSource: cleanUrl(lead.emailSource),
               linkedinUrl: cleanUrl(lead.linkedinUrl),
               reason: lead.reason,
+              reasonGuess: lead.reasonGuess ?? null,
               reasonUrl: cleanUrl(lead.reasonUrl),
               reasonDate: lead.reasonDate,
               about: lead.about.map((a) => ({ text: a.text, url: cleanUrl(a.url), date: a.date, guess: a.guess })),

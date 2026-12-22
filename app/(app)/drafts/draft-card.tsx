@@ -6,6 +6,7 @@ import { Badge, Button, inputClass } from "@/components/ui";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { wordCount } from "@/lib/text";
 import type { AboutLine } from "@/lib/types";
+import { Reason } from "@/components/reason";
 import { AboutPerson, LinkedInLink } from "@/components/person-about";
 import { approveAction, draftLeadsAction, feedbackAction, rejectDraftAction, skipAction } from "./actions";
 
@@ -32,7 +33,9 @@ export type LeadDraftsProps = {
     linkedinUrl: string | null;
     about: AboutLine[] | null;
     reason: string | null;
+    reasonGuess: string | null;
     reasonUrl: string | null;
+    reasonDate: string | null;
   };
   drafts: ChannelDraft[];
   /** Other channels for this lead that are already approved or sent, for context. */
@@ -65,14 +68,9 @@ export function LeadDrafts({ lead, drafts, done }: LeadDraftsProps) {
             <AboutPerson name={lead.stakeholderName} about={lead.about} />
           </div>
           {lead.reason && (
-            <p className="mt-2 max-w-2xl text-xs text-zinc-500">
-              {lead.reason}{" "}
-              {lead.reasonUrl && (
-                <a href={lead.reasonUrl} target="_blank" rel="noreferrer" className="underline">
-                  Source
-                </a>
-              )}
-            </p>
+            <div className="mt-2 max-w-2xl text-xs text-zinc-500">
+              <Reason lead={lead} />
+            </div>
           )}
         </div>
         <Badge>{drafts[0]!.stepNumber === 0 ? "First outreach" : `Follow up ${drafts[0]!.stepNumber}`}</Badge>

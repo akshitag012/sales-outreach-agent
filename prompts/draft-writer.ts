@@ -20,7 +20,10 @@ export type DraftWriterVars = {
     stakeholderName: string | null;
     title: string | null;
     subPersona: string | null;
+    /** What the source reported. */
     reason: string | null;
+    /** What the app concluded from it. Not a fact. */
+    reasonGuess: string | null;
     reasonUrl: string | null;
     reasonDate: string | null;
     /** R2: "About {name}". Lines with guess true are inferences, not facts. */
@@ -43,13 +46,13 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: "2026-12-17.2",
+  version: "2026-12-21.1",
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
 ${VOICE_FOUNDATION}
 
 Rules:
-- Open with the lead's reason (why this company, why now), in your own words. If the reason mixes a reported fact with a guess about what they need, treat only the reported fact as fact.
+- Open with the lead's reason (why this company, why now), in your own words. lead.reasonGuess is an inference about what they may need: use it to choose your angle, and if you mention it, word it as your own guess (for example "I'd guess ...").
 - Shape the message to the sub persona and what they care about.
 - lead.about describes the person. You may refer to one sourced line (guess false), such as a recent talk or article, if it fits naturally. Never state a guess line as fact, and never mention LinkedIn.
 - If priorContact is not empty, mention the earlier contact briefly and accurately (for example "since we spoke in March").

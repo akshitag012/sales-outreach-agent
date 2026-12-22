@@ -358,3 +358,14 @@ Covers T6b (new) and changes T1 to T3 and T5. Rules are in the PRD Decisions log
 - Migration 0009 adds `leads.ooo_until`, `ooo_stated` and `ooo_seen_at`.
 - Date reading covers English messages. Other languages are recognised by header or a few subjects, and wait 7 days.
 - Tests: 212 Vitest tests (47 new) and 21 Playwright flows (1 new).
+
+## Sourced and inferred claims (branch `sourced-claims`, stacked on `out-of-office`)
+
+Covers R2 and D3. Rules are in the PRD Decisions log, 21 Dec 2026.
+
+- `lib/claims.ts` splits a reason into what was reported and what was concluded. Leads stored earlier are split when shown or drafted.
+- The draft writer uses the guess for its angle only. The quality check gets the list of guesses and fails a draft that states one as fact.
+- Fixed on the way: when a reason had no quoted source, the app stored the model's own sentence as the quote, which made it look supported.
+- Migration 0010 adds `leads.reason_guess`. The CSV gains `reason_guess`.
+- The split reads English wording, so an unhedged conclusion can still pass as a fact. The prompt change has not been tried on live research, because that costs money.
+- Tests: 228 Vitest tests (16 new) and 21 Playwright flows.
