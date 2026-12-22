@@ -4,12 +4,14 @@
  * - returns JSON validated against a Zod schema (one retry on invalid output),
  * - records tokens, cost and prompt version in llm_calls.
  */
+import Anthropic from "@anthropic-ai/sdk";
+import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "@/db";
 import { llmCalls } from "@/db/schema";
-import { costUsd } from "./pricing";
+import { ceilingUsd, costUsd } from "./pricing";
 import type { LlmRequest, LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
-import { liveTransport } from "./anthropic";
+import { BilledError, liveTransport } from "./anthropic";
 import { openRouterTransport } from "./openrouter";
 
 export type * from "./types";
@@ -68,6 +70,17 @@ export class LlmStepError extends Error {
   }
 }
 
+/** The step was not run, because its highest cost does not fit in the money left. */
+export class LlmBudgetError extends LlmStepError {}
+
+/** The request never left this machine, so nothing was billed. */
+function neverSent(e: unknown) {
+  const code = ((e as { cause?: { code?: string } })?.cause?.code ?? "") as string;
+  return ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"].includes(code);
+}
+/** The connection broke after sending. The provider may have done, and billed, the work. */
+const dropped = (e: unknown) => (e instanceof TypeError || e instanceof Anthropic.APIConnectionError) && !neverSent(e);
+
 /** Pulls the JSON value out of a model reply (fenced block or first brace to last brace). */
 export function extractJson(text: string): unknown {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -92,65 +105,90 @@ export async function runStep<V, S extends z.ZodType>(
     tier: ModelTier;
     maxTokens?: number;
     webSearch?: LlmRequest["webSearch"];
-    /** Money left for this step. An unusable reply is not retried when a second call like it would not fit. */
+    /** Money left for this step. No request is sent, first try or retry, whose highest cost is more than what is left. */
     budgetUsd?: number;
   },
 ): Promise<StepResult<z.infer<S>>> {
   const { provider, model } = modelFor(opts.tier, opts.prompt.id);
   const t = await transport(provider);
-  const base = opts.prompt.user(opts.vars);
-  let user = base;
   let total = 0;
   let lastError = "";
+  let fix = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    let response: LlmResponse | undefined;
+    // Never send a request whose highest cost does not fit: use fewer searches, or stop.
+    const left = opts.budgetUsd === undefined ? undefined : opts.budgetUsd - total;
+    let webSearch = opts.webSearch;
+    const render = () => opts.prompt.user(webSearch && hasSearchBudget(opts.vars) ? { ...opts.vars, searchBudget: webSearch.maxUses } : opts.vars) + fix;
+    const highest = () =>
+      ceilingUsd(provider, model, {
+        promptChars: opts.prompt.system.length + render().length,
+        maxTokens: opts.maxTokens ?? 8000,
+        searches: webSearch?.maxUses ?? 0,
+      });
+    while (left !== undefined && webSearch && highest() > left && webSearch.maxUses > (webSearch.minUses ?? 1)) {
+      webSearch = { ...webSearch, maxUses: webSearch.maxUses - 1 };
+    }
+    const reserved = highest();
+    if (left !== undefined && reserved > left) {
+      if (attempt > 1) break;
+      throw new LlmBudgetError(opts.prompt.id, `not run: it could cost $${reserved.toFixed(2)} and $${Math.max(0, left).toFixed(2)} is left`);
+    }
+    // Written before the call, at its highest cost. If the process dies halfway, the spend is still on record.
+    const [call] = await db
+      .insert(llmCalls)
+      .values({
+        userId: opts.userId,
+        runId: opts.runId ?? null,
+        step: opts.prompt.id,
+        model,
+        promptVersion: opts.prompt.version,
+        costUsd: reserved,
+        ok: false,
+        error: "No reply recorded; counted at its highest cost",
+      })
+      .returning({ id: llmCalls.id });
+    const settle = (v: Partial<typeof llmCalls.$inferInsert>) =>
+      db.update(llmCalls).set(v).where(and(eq(llmCalls.userId, opts.userId), eq(llmCalls.id, call!.id)));
+    let response: LlmResponse;
     try {
       response = await t.complete({
         step: opts.prompt.id,
         model,
         system: opts.prompt.system,
-        user,
+        user: render(),
         maxTokens: opts.maxTokens ?? 8000,
-        webSearch: opts.webSearch,
+        webSearch,
+        budgetUsd: left,
       });
-      const cost = response.costUsd ?? costUsd(response.model, response.inputTokens, response.outputTokens, response.webSearches);
-      total += cost;
-      const parsed = opts.schema.safeParse(safeExtract(response.text));
-      await db.insert(llmCalls).values({
-        userId: opts.userId,
-        runId: opts.runId ?? null,
-        step: opts.prompt.id,
-        model: response.model,
-        promptVersion: opts.prompt.version,
-        inputTokens: response.inputTokens,
-        outputTokens: response.outputTokens,
-        webSearches: response.webSearches,
-        costUsd: cost,
-        ok: parsed.success,
-        error: parsed.success ? null : parsed.error.message.slice(0, 2000),
-      });
-      if (parsed.success) return { data: parsed.data, response, costUsd: total };
-      lastError = parsed.error.message;
     } catch (e) {
       lastError = (e as Error).message;
-      if (!response) {
-        await db.insert(llmCalls).values({
-          userId: opts.userId,
-          runId: opts.runId ?? null,
-          step: opts.prompt.id,
-          model,
-          promptVersion: opts.prompt.version,
-          ok: false,
-          error: lastError.slice(0, 2000),
-        });
-        throw new LlmStepError(opts.prompt.id, lastError, total);
-      }
+      const lost = dropped(e);
+      const cost = lost ? reserved : e instanceof BilledError ? e.costUsd : 0;
+      total += cost;
+      await settle({ costUsd: cost, error: `${lastError}${lost ? " (counted at its highest cost)" : ""}`.slice(0, 2000) });
+      if (lost) continue;
+      throw new LlmStepError(opts.prompt.id, lastError, total);
     }
-    if (opts.budgetUsd !== undefined && total * 2 > opts.budgetUsd) break;
-    user = `${base}\n\nYour previous reply could not be used: ${lastError.slice(0, 800)}\nReply again with only the JSON object described above.`;
+    const cost = response.costUsd ?? costUsd(response.model, response.inputTokens, response.outputTokens, response.webSearches);
+    total += cost;
+    const parsed = opts.schema.safeParse(safeExtract(response.text));
+    await settle({
+      model: response.model,
+      inputTokens: response.inputTokens,
+      outputTokens: response.outputTokens,
+      webSearches: response.webSearches,
+      costUsd: cost,
+      ok: parsed.success,
+      error: parsed.success ? null : parsed.error.message.slice(0, 2000),
+    });
+    if (parsed.success) return { data: parsed.data, response, costUsd: total };
+    lastError = `invalid response: ${parsed.error.message}`;
+    fix = `\n\nYour previous reply could not be used: ${parsed.error.message.slice(0, 800)}\nReply again with only the JSON object described above.`;
   }
-  throw new LlmStepError(opts.prompt.id, `invalid response: ${lastError.slice(0, 500)}`, total);
+  throw new LlmStepError(opts.prompt.id, lastError.slice(0, 500), total);
 }
+
+const hasSearchBudget = (vars: unknown): vars is { searchBudget: number } => !!vars && typeof vars === "object" && "searchBudget" in vars;
 
 function safeExtract(text: string): unknown {
   try {

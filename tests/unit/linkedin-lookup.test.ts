@@ -88,17 +88,16 @@ describe("OpenRouter search limited to a domain", () => {
   const ask = (webSearch: { maxUses: number; allowedDomains?: string[] }) =>
     openRouterTransport.complete({ step: "linkedin_lookup", model: "m", system: "", user: "", maxTokens: 10, webSearch });
 
-  it("uses Exa for people, keeps the excerpt, and retries one dropped connection", async () => {
+  it("uses Exa for people, and keeps the excerpt", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "x");
-    const fetchMock = vi.fn().mockRejectedValueOnce(new TypeError("fetch failed")).mockImplementation(async () => reply());
+    const fetchMock = vi.fn().mockImplementation(async () => reply());
     vi.stubGlobal("fetch", fetchMock);
     const res = await ask({ maxUses: 2, allowedDomains: ["linkedin.com"] });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetchMock.mock.calls[1]![1].body).tools[0].parameters).toMatchObject({ engine: "exa", allowed_domains: ["linkedin.com"] });
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).tools[0].parameters).toMatchObject({ engine: "exa", allowed_domains: ["linkedin.com"] });
     expect(res.searchResults).toEqual([expect.objectContaining({ url: url("a"), excerpt: "CEO at X" })]);
 
     await ask({ maxUses: 2 });
-    expect(JSON.parse(fetchMock.mock.calls[2]![1].body).tools[0].parameters).toMatchObject({ engine: "parallel" });
+    expect(JSON.parse(fetchMock.mock.calls[1]![1].body).tools[0].parameters).toMatchObject({ engine: "parallel" });
     vi.unstubAllEnvs();
   });
 });

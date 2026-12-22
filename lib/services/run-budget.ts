@@ -1,8 +1,8 @@
 /**
- * Keeps a research run under its cost cap. A model call's price is only known once it ends, so the run sets money
- * aside for the next lead and does not start it unless the whole lead should fit.
+ * Keeps a research run under its cost cap, in two layers. The run does not start a lead unless the whole lead should
+ * fit at what leads have cost so far. Then runStep refuses any single call whose highest cost is more than what is left.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { llmCalls } from "@/db/schema";
 import { modelFor } from "@/lib/llm";
@@ -21,11 +21,21 @@ const FIRST: Record<"openrouter" | "haiku" | "claude", Record<Step, number>> = {
 const ENOUGH = 3;
 const MARGIN = 1.25;
 
+/** What the run has spent, from the call log. The log is written before each call, so a crash or job retry loses nothing. */
+export async function spentOn(db: Db, userId: string, runId: string): Promise<number> {
+  const [row] = await db
+    .select({ usd: sql<number>`coalesce(sum(${llmCalls.costUsd}), 0)::float8` })
+    .from(llmCalls)
+    .where(and(eq(llmCalls.userId, userId), eq(llmCalls.runId, runId)));
+  return row?.usd ?? 0;
+}
+
 export async function reserveFor(db: Db, userId: string, runId: string): Promise<Reserve> {
   const seen = await db
     .select({ step: llmCalls.step, n: sql<number>`count(*)::int`, max: sql<number>`max(${llmCalls.costUsd})::float8` })
     .from(llmCalls)
-    .where(and(eq(llmCalls.userId, userId), eq(llmCalls.runId, runId)))
+    // Calls without a reply are recorded at their highest cost, which says nothing about a normal one.
+    .where(and(eq(llmCalls.userId, userId), eq(llmCalls.runId, runId), gt(llmCalls.inputTokens, 0)))
     .groupBy(llmCalls.step);
   const cost = (step: Step) => {
     const { provider, model } = modelFor("sonnet", step);

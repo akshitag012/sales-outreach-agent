@@ -1,7 +1,17 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { ceilingUsd, costUsd } from "./pricing";
 import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./types";
 
-export class LlmRefusalError extends Error {}
+/** A reply that cannot be used but was billed. */
+export class BilledError extends Error {
+  constructor(
+    message: string,
+    public costUsd: number,
+  ) {
+    super(message);
+  }
+}
+export class LlmRefusalError extends BilledError {}
 
 let client: Anthropic | undefined;
 
@@ -10,9 +20,6 @@ export const liveTransport: LlmTransport = {
     client ??= new Anthropic();
     const isHaiku = req.model.includes("haiku");
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.user }];
-    const tools: Anthropic.Beta.BetaToolUnion[] = req.webSearch
-      ? [{ type: "web_search_20260209", name: "web_search", max_uses: req.webSearch.maxUses, ...(req.webSearch.allowedDomains ? { allowed_domains: req.webSearch.allowedDomains } : {}) }]
-      : [];
     const out: LlmResponse = {
       text: "",
       model: req.model,
@@ -24,6 +31,11 @@ export const liveTransport: LlmTransport = {
 
     // Web search turns can pause; resume up to 5 times.
     for (let turn = 0; turn < 6; turn++) {
+      // max_uses counts per request, so a resumed turn gets only the searches that are left.
+      const searchesLeft = Math.max(1, (req.webSearch?.maxUses ?? 0) - out.webSearches);
+      const tools: Anthropic.Beta.BetaToolUnion[] = req.webSearch
+        ? [{ type: "web_search_20260209", name: "web_search", max_uses: searchesLeft, ...(req.webSearch.allowedDomains ? { allowed_domains: req.webSearch.allowedDomains } : {}) }]
+        : [];
       const stream = client.beta.messages.stream({
         model: req.model,
         max_tokens: req.maxTokens,
@@ -47,8 +59,18 @@ export const liveTransport: LlmTransport = {
           }
         }
       }
-      if (res.stop_reason === "refusal") throw new LlmRefusalError(`The model declined the ${req.step} step`);
+      const spent = costUsd(out.model, out.inputTokens, out.outputTokens, out.webSearches);
+      if (res.stop_reason === "refusal") throw new LlmRefusalError(`The model declined the ${req.step} step`, spent);
       if (res.stop_reason === "pause_turn") {
+        const next = ceilingUsd("anthropic", req.model, {
+          // The resumed turn reads everything so far again.
+          promptChars: (res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + res.usage.output_tokens) * 3,
+          maxTokens: req.maxTokens,
+          searches: Math.max(1, (req.webSearch?.maxUses ?? 0) - out.webSearches),
+        });
+        if (req.budgetUsd !== undefined && spent + next > req.budgetUsd) {
+          throw new BilledError(`The ${req.step} step stopped before it could pass the cost cap`, spent);
+        }
         messages.push({ role: "assistant", content: res.content });
         continue;
       }
@@ -58,6 +80,6 @@ export const liveTransport: LlmTransport = {
         .join("\n");
       return out;
     }
-    throw new Error(`The ${req.step} step paused too many times`);
+    throw new BilledError(`The ${req.step} step paused too many times`, costUsd(out.model, out.inputTokens, out.outputTokens, out.webSearches));
   },
 };

@@ -71,20 +71,14 @@ export const openRouterTransport: LlmTransport = {
       ];
       body.max_tool_calls = maxUses;
     }
-    const call = async () => {
-      const res = await fetch(ENDPOINT, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Sales outreach agent" },
-        body: JSON.stringify(body),
-        signal: req.signal,
-      });
-      return { res, text: await res.text() };
-    };
-    // A dropped connection (fetch throws a TypeError) is retried once.
-    const { res, text } = await call().catch((e) => {
-      if (req.signal?.aborted || !(e instanceof TypeError)) throw e;
-      return call();
+    // A dropped connection may have been billed, so it is retried by runStep, which checks the budget first.
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "X-Title": "Sales outreach agent" },
+      body: JSON.stringify(body),
+      signal: req.signal,
     });
+    const text = await res.text();
     if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${text.slice(0, 300)}`);
     const json = JSON.parse(text) as {
       model?: string;
