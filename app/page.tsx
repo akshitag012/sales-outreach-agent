@@ -41,6 +41,11 @@ export default async function Landing(props: PageProps<"/">) {
           Your workspace and all of its data were deleted.
         </p>
       )}
+      {params.denied === "1" && (
+        <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          This email is not on the list of people who can use this app yet. Ask the person who runs it to add you.
+        </p>
+      )}
       <Card>
         <form action={google}>
           <Button type="submit" className="w-full">

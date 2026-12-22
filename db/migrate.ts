@@ -4,7 +4,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 
 async function main() {
-  const url = process.env.DATABASE_URL;
+  // Migrations use the direct address when there is one: Neon's pooled one is for the app.
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!url || url.startsWith("pglite://")) {
     console.log("Embedded database: migrations run automatically on first use.");
     return;

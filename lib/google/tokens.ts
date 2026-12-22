@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Db } from "@/db";
 import { googleConnections } from "@/db/schema";
 import { decrypt, encrypt } from "@/lib/crypto";
-import type { GoogleApi, TokenSet } from "./types";
+import { GoogleAccessEndedError, type GoogleApi, type TokenSet } from "./types";
 
 export class GoogleNotConnectedError extends Error {
   constructor() {
@@ -41,7 +41,18 @@ export async function getAccessToken(db: Db, userId: string, google: GoogleApi):
     return decrypt(conn.accessTokenEnc);
   }
   if (!conn.refreshTokenEnc) throw new GoogleNotConnectedError();
-  const fresh = await google.refreshAccessToken(decrypt(conn.refreshTokenEnc));
+  let fresh: TokenSet;
+  try {
+    fresh = await google.refreshAccessToken(decrypt(conn.refreshTokenEnc));
+  } catch (e) {
+    if (!(e instanceof GoogleAccessEndedError)) throw e;
+    // Forget the dead token, unless the user reconnected in the meantime. The app then asks them to connect again.
+    await db
+      .update(googleConnections)
+      .set({ refreshTokenEnc: null })
+      .where(and(eq(googleConnections.userId, userId), eq(googleConnections.refreshTokenEnc, conn.refreshTokenEnc)));
+    throw new GoogleNotConnectedError();
+  }
   await db
     .update(googleConnections)
     .set({ accessTokenEnc: encrypt(fresh.accessToken), expiresAt: fresh.expiresAt })
@@ -54,6 +65,13 @@ export async function connectedEmail(db: Db, userId: string) {
   return (await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) }))?.googleEmail ?? null;
 }
 
+/** "ended" means the user connected before, but Google has since stopped accepting the stored access. */
+export async function connectionState(db: Db, userId: string): Promise<"none" | "connected" | "ended"> {
+  const conn = await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) });
+  if (!conn) return "none";
+  return conn.refreshTokenEnc || (conn.expiresAt && conn.expiresAt.getTime() > Date.now()) ? "connected" : "ended";
+}
+
 export async function isConnected(db: Db, userId: string) {
-  return !!(await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) }));
+  return (await connectionState(db, userId)) === "connected";
 }

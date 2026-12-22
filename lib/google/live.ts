@@ -6,7 +6,7 @@ import type {
   MessageMeta,
   TokenSet,
 } from "./types";
-import { CONNECT_SCOPES } from "./types";
+import { CONNECT_SCOPES, GoogleAccessEndedError } from "./types";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const CAL = "https://www.googleapis.com/calendar/v3/calendars/primary";
@@ -56,7 +56,12 @@ async function tokenRequest(params: Record<string, string>) {
       ...params,
     }),
   });
-  if (!res.ok) throw new GoogleApiError(`Google token request failed with HTTP ${res.status}`, res.status);
+  if (!res.ok) {
+    const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+    // The user removed access, changed their password, or (while the Google app is in Testing) 7 days passed.
+    if (error === "invalid_grant" && params.grant_type === "refresh_token") throw new GoogleAccessEndedError();
+    throw new GoogleApiError(`Google token request failed with HTTP ${res.status}`, res.status);
+  }
   return tokenSet(await res.json());
 }
 
