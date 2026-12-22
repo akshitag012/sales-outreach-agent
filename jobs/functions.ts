@@ -3,7 +3,7 @@ import { getDeps } from "@/lib/deps";
 import { draftLead } from "@/lib/services/drafts";
 import { prepareRun, researchNextLead } from "@/lib/services/research";
 import { inngest } from "./client";
-import { advanceSequences, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
+import { advanceSequences, buildDigest, emailDigest, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
 import { requestDrafts } from "@/lib/services/drafts";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -103,9 +103,12 @@ export const dailyUserFn = inngest.createFunction(
         }
       });
     }
-    // T5: the digest lives on the home page and is built when the user opens it; nothing is emailed.
-    await step.run("done", async () => {
-      await (await getDb()).update(users).set({ lastDailyAt: new Date() }).where(eq(users.id, userId));
+    // T5: the digest lives on the home page; it is also emailed to the user's own Gmail if they opted in.
+    await step.run("digest", async () => {
+      const db = await getDb();
+      const res = await emailDigest(db, userId, (await getDeps()).google, await buildDigest(db, userId));
+      await db.update(users).set({ lastDailyAt: new Date() }).where(eq(users.id, userId));
+      return res;
     });
     const runId = await step.run("research", async () => startDailyResearch(await getDb(), userId));
     if (runId) await step.sendEvent("research", { name: "research/run.requested", data: { userId, runId } });

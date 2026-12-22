@@ -49,6 +49,10 @@ export const users = pgTable("users", {
   /** R1: leads per run, 5 to 25. */
   leadTarget: integer("lead_target").notNull().default(10),
   dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
+  /** T5: email the daily digest from the user's own Gmail to themselves. Off until the user opts in. */
+  digestEmailEnabled: boolean("digest_email_enabled").notNull().default(false),
+  /** The one-time offer on Home has been answered (yes or no). */
+  digestEmailOffered: boolean("digest_email_offered").notNull().default(false),
   /** When the 9 AM daily job last ran for this user, so the hourly scheduler runs it once a day. */
   lastDailyAt: timestamp("last_daily_at", { withTimezone: true }),
   /** Client discovery job state (I1). */

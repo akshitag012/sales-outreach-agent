@@ -4,6 +4,9 @@ import { setUpIcp, signIn } from "./helpers";
 test("M6: sent detection, follow up after 3 days, reply stops the sequence, home page digest", async ({ page }) => {
   await signIn(page, "tracking@acme.test");
   await setUpIcp(page);
+  // Opt in to the digest email from the one-time offer on Home.
+  await page.goto("/dashboard");
+  await page.getByTestId("digest-offer").getByRole("button", { name: "Yes, email me" }).click();
   await page.goto("/leads");
   await page.getByRole("button", { name: "Find leads" }).click();
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
@@ -31,11 +34,12 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   // T2 and T5: three days later the daily job drafts follow up 1 and emails the digest.
   const day3 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 3.1 } })).json();
   expect(day3.followUpsDrafted).toBe(1);
-  // The home page digest: drafts awaiting approval, follow ups due, replies. Nothing is emailed.
+  // The home page digest: drafts awaiting approval, follow ups due, replies.
   expect(day3.digest.awaitingApproval).toHaveLength(11);
   expect(day3.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
   expect(day3.digest.replies).toEqual([]);
-  expect(day3.mail).toBeUndefined();
+  // Opted in: the digest went from the user's Gmail to the user, and only to them.
+  expect(day3.emailed.sent).toBe(true);
   await page.goto("/dashboard");
   await expect(page.getByTestId("list-follow-ups")).toContainText("Copperleaf Bank: follow up 1");
   await page.goto("/drafts");

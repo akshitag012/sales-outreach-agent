@@ -37,19 +37,24 @@ function codeFiles() {
 }
 
 describe("hard rules", () => {
-  it("the app sends no email at all: no mail provider and no digest mailer (T5 lives on the home page)", () => {
+  it("no mail provider: the only email is the digest from the user's own Gmail", () => {
     const hits = codeFiles().filter((f) => /api\.resend\.com|deliverDigest|nodemailer|sendgrid|@\/lib\/email/i.test(readFileSync(f, "utf8")));
     expect(hits.map((f) => path.relative(ROOT, f))).toEqual([]);
   });
 
-  it("no code path sends email: messages.send is never called", () => {
+  it("no code path sends email except the self-addressed digest module", () => {
     // Built from parts so this file does not match itself.
     const needles = ["messages" + ".send", "messages/" + "send", "drafts" + ".send", "drafts/" + "send"];
     const hits = codeFiles().filter((f) => {
       const text = readFileSync(f, "utf8");
       return needles.some((n) => text.includes(n));
     });
-    expect(hits).toEqual([]);
+    // The one allowed exception: the opt-in daily digest, from the user's Gmail to themselves (T5).
+    expect(hits.map((f) => path.relative(ROOT, f))).toEqual([path.join("lib", "google", "self-digest.ts")]);
+    // Its send function takes no recipient, and nothing else imports its private sender.
+    const src = readFileSync(path.join(ROOT, "lib/google/self-digest.ts"), "utf8");
+    expect(src).toMatch(/export async function sendSelfDigest\(db: Db, userId: string, deps: \{ google: GoogleApi; digest: Digest \}\)/);
+    expect(src).not.toMatch(/export (const|function) liveSender/);
   });
 
   it("never requests a linkedin.com page", () => {

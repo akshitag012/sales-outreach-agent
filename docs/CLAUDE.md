@@ -24,7 +24,7 @@ This folder holds the spec. The code lives in https://github.com/akshitag012/sal
 
 ## Hard rules
 
-- No code path sends email. Approving creates a Gmail draft (`drafts.create`). A test greps the codebase for `messages.send` and fails if found. The daily digest is on the home page only; there is no mail provider. Later, optional: email the digest from the user's own Gmail to themselves only, using the `gmail.compose` scope the app already has (no new scope), in one self-addressed module that the no-send guard test explicitly allows. Do not build it unless Atishay asks.
+- No code path sends email. Approving creates a Gmail draft (`drafts.create`). A test greps the codebase for `messages.send` and fails if found. The one exception: the opt-in daily digest in `lib/google/self-digest.ts`, sent from the user's own Gmail to their own connected address only (no recipient parameter, refuses any other address, `gmail.compose`, no mail provider). The guard test allows that file and no other; keep it that way.
 - Never request a linkedin.com page and never automate LinkedIn. LinkedIn leads get the Copy and open button (T6).
 - Email lookup goes through one provider interface with Apollo and Hunter adapters, using the user's own key (R8). Never build an email from a pattern.
 - Every query filters by `user_id`. Keep the cross user access test passing.

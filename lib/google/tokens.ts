@@ -49,6 +49,11 @@ export async function getAccessToken(db: Db, userId: string, google: GoogleApi):
   return fresh.accessToken;
 }
 
+/** The Gmail address the user connected, or null. */
+export async function connectedEmail(db: Db, userId: string) {
+  return (await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) }))?.googleEmail ?? null;
+}
+
 export async function isConnected(db: Db, userId: string) {
   return !!(await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) }));
 }

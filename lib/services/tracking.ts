@@ -8,6 +8,8 @@
  *   research run.
  */
 import { and, asc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { sendSelfDigest, type SelfDigestResult } from "@/lib/google/self-digest";
+import type { GoogleApi } from "@/lib/google";
 import type { Db } from "@/db";
 import { events, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
@@ -174,10 +176,21 @@ export async function runDaily(db: Db, userId: string, deps: TrackingDeps) {
   const { followUps, closed } = await advanceSequences(db, userId, now);
   const queued = await requestDrafts(db, userId, followUps, now);
   const drafted = await draftLeads(db, userId, queued, deps);
-  // T5: the digest is shown on the home page; the app sends no email.
+  // T5: the digest is on the home page, and emailed to the user's own Gmail only if they opted in.
   const digest = await buildDigest(db, userId, now);
+  const emailed = await emailDigest(db, userId, deps.google, digest);
   await db.update(users).set({ lastDailyAt: now }).where(eq(users.id, userId));
-  return { sync, closed: closed.length, followUpsDrafted: drafted.drafted, digest };
+  return { sync, closed: closed.length, followUpsDrafted: drafted.drafted, digest, emailed };
+}
+
+/** Never lets a failed digest email stop the daily run. */
+export async function emailDigest(db: Db, userId: string, google: GoogleApi, digest: Digest): Promise<SelfDigestResult> {
+  try {
+    return await sendSelfDigest(db, userId, { google, digest });
+  } catch (e) {
+    console.error("Digest email failed", (e as Error).message);
+    return { sent: false, skipped: (e as Error).message };
+  }
 }
 
 /** Local hour and date of an instant in a time zone. */
