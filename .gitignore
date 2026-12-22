@@ -46,3 +46,6 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# model test bench results (real people and companies from live runs)
+/evals/runs/

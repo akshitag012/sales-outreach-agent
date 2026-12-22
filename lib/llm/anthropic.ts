@@ -33,9 +33,10 @@ export const liveTransport: LlmTransport = {
         output_config: { effort: isHaiku ? "low" : "medium" },
         // Refusal fallback (server side). Haiku has no server-side fallback.
         ...(isHaiku ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-      });
+      }, req.signal ? { signal: req.signal } : undefined);
       const res = await stream.finalMessage();
       out.model = res.model;
+      out.finishReason = res.stop_reason ?? undefined;
       out.inputTokens += res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0);
       out.outputTokens += res.usage.output_tokens;
       out.webSearches += res.usage.server_tool_use?.web_search_requests ?? 0;

@@ -297,3 +297,10 @@ The open model's leads matched the ICP more closely: a hospital launching home c
 - `lib/signature.ts`: the app strips any sign off the model wrote (closings, the sender's name, the company name) and appends the signature on email, or " - FirstName" on LinkedIn, before the limit and quality checks. Writer prompts now say not to sign off.
 - `scripts/set-sample-senders.ts` fills the names in an existing demo database.
 - Tests: 102 Vitest tests (4 new) and 17 Playwright flows (1 new).
+
+## Model test bench (local branch `model-test-bench`, stacked on `sender-signature`)
+
+- `scripts/eval`, `evals/` and `docs/EVALS.md`: runner with spend caps, blinded review page, results and CSV. It runs the app's own research and drafting services on an in-memory database.
+- App changes: model requests accept an optional abort signal and responses carry an optional finish reason (`lib/llm`). Nothing in the app uses them yet.
+- Tests: 123 Vitest tests (21 new) and 18 Playwright flows (1 new), all on mocks.
+- Not done: no live run, so no model has been compared yet.

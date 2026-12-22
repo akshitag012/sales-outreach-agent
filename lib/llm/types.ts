@@ -10,6 +10,8 @@ export type LlmRequest = {
   maxTokens: number;
   /** Web search server tool (research only). The app never adds web fetch, so no page is loaded by the app. */
   webSearch?: { maxUses: number };
+  /** Cancels the request. The app does not set it; the eval bench uses it for timeouts. */
+  signal?: AbortSignal;
 };
 
 export type SearchResult = { url: string; title?: string; pageAge?: string };
@@ -23,6 +25,8 @@ export type LlmResponse = {
   searchResults: SearchResult[];
   /** The provider's own figure for this request, search included, when it reports one (OpenRouter). */
   costUsd?: number;
+  /** Why the model stopped, as the provider reports it (for example "length" when the reply was cut off). */
+  finishReason?: string;
 };
 
 export interface LlmTransport {

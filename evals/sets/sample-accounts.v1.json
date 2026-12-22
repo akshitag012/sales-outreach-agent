@@ -1,0 +1,861 @@
+{
+  "id": "sample-accounts",
+  "version": 1,
+  "description": "The two sample accounts. Every client and drafting lead is fictional (.test domains). The portea ICP is the one saved in the demo on 14 Dec 2026, lightly shortened; the coaching ICP was written by hand from the sample inbox, because that account has no saved ICP.",
+  "items": [
+    {
+      "id": "portea",
+      "sender": {
+        "name": "Ananya Rao",
+        "signature": "Ananya Rao\nCorporate Partnerships, Portea Medical",
+        "email": "portea@acme.test"
+      },
+      "icp": {
+        "whoWeSellTo": [
+          {
+            "text": "Hospitals that pay for post-discharge and on-site care for their patients (Shalimar Hospital, Banyan Grove).",
+            "evidence": {
+              "type": "client",
+              "label": "Shalimar Hospital"
+            }
+          },
+          {
+            "text": "Employers in IT and financial services that buy a care benefit for staff or their parents (Veridian Infotech, Tamarind Finserv).",
+            "evidence": {
+              "type": "client",
+              "label": "Veridian Infotech"
+            }
+          },
+          {
+            "text": "Insurers and claims administrators (Kaveri Assure, Nilgiri TPA) that bring us in as a care or network provider.",
+            "evidence": {
+              "type": "client",
+              "label": "Nilgiri TPA"
+            }
+          },
+          {
+            "text": "Pharma companies (Ridgeway Pharma) that buy care services, probably for patient support.",
+            "evidence": {
+              "type": "client",
+              "label": "Ridgeway Pharma"
+            }
+          },
+          {
+            "text": "Deal size so far runs from about INR 2.3 lakh (a pilot) to INR 9.9 lakh per invoice, with most between INR 3 and 7.5 lakh.",
+            "evidence": {
+              "type": "client",
+              "label": "Veridian Infotech"
+            }
+          }
+        ],
+        "moreLikeThis": [
+          {
+            "text": "Veridian Infotech",
+            "domain": "veridian-infotech.test",
+            "evidence": {
+              "type": "client",
+              "label": "Veridian Infotech"
+            }
+          },
+          {
+            "text": "Banyan Grove",
+            "domain": "banyan-grove.test",
+            "evidence": {
+              "type": "client",
+              "label": "Banyan Grove"
+            }
+          },
+          {
+            "text": "Shalimar Hospital",
+            "domain": "shalimar-hospital.test",
+            "evidence": {
+              "type": "client",
+              "label": "Shalimar Hospital"
+            }
+          },
+          {
+            "text": "Kaveri Assure",
+            "domain": "kaveri-assure.test",
+            "evidence": {
+              "type": "client",
+              "label": "Kaveri Assure"
+            }
+          },
+          {
+            "text": "Silverbirch",
+            "domain": "silverbirch.test",
+            "evidence": {
+              "type": "client",
+              "label": "Silverbirch"
+            }
+          },
+          {
+            "text": "Ridgeway Pharma",
+            "domain": "ridgeway-pharma.test",
+            "evidence": {
+              "type": "client",
+              "label": "Ridgeway Pharma"
+            }
+          },
+          {
+            "text": "Nilgiri TPA",
+            "domain": "nilgiri-tpa.test",
+            "evidence": {
+              "type": "client",
+              "label": "Nilgiri TPA"
+            }
+          },
+          {
+            "text": "Tamarind Finserv",
+            "domain": "tamarind-finserv.test",
+            "evidence": {
+              "type": "client",
+              "label": "Tamarind Finserv"
+            }
+          },
+          {
+            "text": "Lotus Lane",
+            "domain": "lotuslane-retail.test",
+            "evidence": {
+              "type": "client",
+              "label": "Lotus Lane"
+            }
+          }
+        ],
+        "whyNowSignals": [
+          {
+            "text": "The company is rolling out a new employee or family benefit for a set start date.",
+            "evidence": {
+              "type": "client",
+              "label": "Tamarind Finserv"
+            }
+          },
+          {
+            "text": "The company wants to test a service before committing, as Lotus Lane did with a three-month pilot.",
+            "evidence": {
+              "type": "client",
+              "label": "Lotus Lane"
+            }
+          },
+          {
+            "text": "A hospital wants to reduce readmissions or extend care after discharge.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "An insurer or TPA is widening its provider network or reviewing operations.",
+            "evidence": {
+              "type": "client",
+              "label": "Nilgiri TPA"
+            }
+          }
+        ],
+        "whoToContact": [
+          {
+            "text": "HR or benefits head at employers buying a parent care or staff benefit.",
+            "title": "Head of HR / Total Rewards",
+            "subPersona": "Benefits buyer",
+            "caresAbout": "A benefit staff will use, a predictable cost, and few complaints.",
+            "evidence": {
+              "type": "client",
+              "label": "Veridian Infotech"
+            }
+          },
+          {
+            "text": "Hospital operations or patient experience lead for post-discharge care.",
+            "title": "Head of Operations / Patient Experience",
+            "subPersona": "Hospital operator",
+            "caresAbout": "Smooth discharge, fewer readmissions, and patient satisfaction.",
+            "evidence": {
+              "type": "client",
+              "label": "Shalimar Hospital"
+            }
+          },
+          {
+            "text": "Provider network or operations manager at insurers and TPAs.",
+            "title": "Head of Provider Network / Claims Operations",
+            "subPersona": "Network manager",
+            "caresAbout": "Service quality, turnaround times, and meeting empanelment terms.",
+            "evidence": {
+              "type": "client",
+              "label": "Nilgiri TPA"
+            }
+          },
+          {
+            "text": "Procurement or patient support lead at pharma companies.",
+            "title": "Patient Support Program Lead / Procurement",
+            "subPersona": "Pharma program owner",
+            "caresAbout": "Compliance, clear documentation, and reliable delivery against the PO.",
+            "evidence": {
+              "type": "client",
+              "label": "Ridgeway Pharma"
+            }
+          }
+        ],
+        "exclusions": [
+          {
+            "text": "Very small employers or clinics with no benefits budget.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "Companies that want only a one-off service with no repeat billing.",
+            "evidence": {
+              "type": "guess"
+            }
+          }
+        ],
+        "fitScoreRule": [
+          {
+            "text": "5: Hospital, insurer/TPA, or mid-to-large employer with a benefit launch or care programme planned in the next 6 months, and a named HR or operations owner.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "4: Fits a client type we already serve, with no clear timing signal yet.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "3: Adjacent sector, such as another pharma, retail or senior living company, with a plausible use for care services.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "2: Right sector but too small to pay at our usual deal size, or no clear buyer.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "1: Matches an exclusion or has no link to patient or employee care.",
+            "evidence": {
+              "type": "guess"
+            }
+          }
+        ]
+      },
+      "exclusions": {
+        "companies": [
+          "veridian infotech",
+          "banyan grove",
+          "shalimar hospital",
+          "kaveri assure",
+          "silverbirch",
+          "ridgeway pharma",
+          "nilgiri tpa",
+          "tamarind finserv",
+          "lotus lane"
+        ],
+        "domains": [
+          "veridian-infotech.test",
+          "banyan-grove.test",
+          "shalimar-hospital.test",
+          "kaveri-assure.test",
+          "silverbirch.test",
+          "ridgeway-pharma.test",
+          "nilgiri-tpa.test",
+          "tamarind-finserv.test",
+          "lotuslane-retail.test"
+        ],
+        "rejectionReasons": []
+      },
+      "voice": {
+        "mode": "learned",
+        "notes": {
+          "opening": "Greets by first name, then names something specific and recent about the company.",
+          "length": "50 to 80 words in 2 or 3 short paragraphs.",
+          "tone": "Warm, plain and direct. No jargon.",
+          "ask": "One small ask: a 15 to 20 minute call.",
+          "avoid": [
+            "I hope this email finds you well",
+            "Long introductions about us"
+          ]
+        },
+        "examples": [
+          {
+            "subject": "Parents of Halcyon's new joiners in Noida",
+            "body": "Hi Ritika,\n\nSaw Halcyon added about 600 people in Noida this year. Many of them have parents in other cities, and a parent's illness is one of the biggest reasons people take long leave.\n\nWe run a parent care benefit: nurses, physiotherapists and doctor visits at home for employees' parents, with a care manager for each family.\n\nWorth 20 minutes next week to see if it fits your benefits plan?",
+            "source": "pasted"
+          },
+          {
+            "subject": "Cashless home care for Meridian policyholders",
+            "body": "Hi Shreya,\n\nHome care after hospitalisation is now one of the most asked for add-ons in retail health policies. Kaveri Assure lists us for cashless nursing and physiotherapy in Mumbai, Pune and Bengaluru.\n\nCould we show your network team how the claims flow works? 30 minutes is enough.",
+            "source": "pasted"
+          }
+        ]
+      },
+      "strategy": [
+        {
+          "stepNumber": 1,
+          "delayDays": 3,
+          "purpose": "Share social proof: a short example of a similar client and the result they got."
+        },
+        {
+          "stepNumber": 2,
+          "delayDays": 7,
+          "purpose": "Offer a new value proposition: a different benefit from the first email."
+        },
+        {
+          "stepNumber": 3,
+          "delayDays": 14,
+          "purpose": "Address the top objections, such as price or effort on their side, and make the ask easy."
+        }
+      ],
+      "feedbackNotes": [],
+      "draftLeads": [
+        {
+          "key": "hospital-first-touch",
+          "note": "Email and LinkedIn. One About line is a guess and must not be stated as fact.",
+          "company": "Nandi Hills Hospital",
+          "domain": "nandi-hills-hospital.test",
+          "website": "https://nandi-hills-hospital.test",
+          "stakeholderName": "Meera Krishnan",
+          "title": "Chief Operating Officer",
+          "subPersona": "Hospital operator",
+          "email": "meera.krishnan@nandi-hills-hospital.test",
+          "emailSource": "https://nandi-hills-hospital.test/contact",
+          "linkedinUrl": "https://www.linkedin.com/in/meera-krishnan-nandi-test",
+          "reason": "Nandi Hills Hospital opened a 60-bed orthopaedic wing in Bengaluru on 18 November 2026 and said it will follow up with joint replacement patients for 30 days after discharge.",
+          "reasonUrl": "https://news.example.test/nandi-hills/ortho-wing",
+          "reasonDate": "2026-11-18",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/nandi-hills/ortho-wing",
+              "publishedOn": "2026-11-18",
+              "quote": "The 60-bed wing opened on Wednesday. The hospital will follow up with joint replacement patients for 30 days after discharge.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://nandi-hills-hospital.test/leadership",
+              "publishedOn": null,
+              "quote": "Meera Krishnan, Chief Operating Officer",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Spoke on reducing bed-days after joint replacement at a hospital operations meet in Pune.",
+              "url": "https://news.example.test/hospital-ops-meet",
+              "date": "2026-09-12",
+              "guess": false
+            },
+            {
+              "text": "Probably owns the budget for home follow-up visits.",
+              "url": null,
+              "date": null,
+              "guess": true
+            }
+          ],
+          "priorContact": [],
+          "sent": []
+        },
+        {
+          "key": "insurer-prior-contact",
+          "note": "Email only. An earlier email exists, so the draft should mention it accurately.",
+          "company": "Coromandel General Insurance",
+          "domain": "coromandel-general.test",
+          "website": "https://coromandel-general.test",
+          "stakeholderName": "Arjun Pillai",
+          "title": "Head of Provider Network",
+          "subPersona": "Network manager",
+          "email": "arjun.pillai@coromandel-general.test",
+          "emailSource": "https://coromandel-general.test/network/contact",
+          "linkedinUrl": null,
+          "reason": "Coromandel General added home nursing cover to its retail health policy on 2 December 2026 and is inviting care providers in Chennai and Kochi to join its cashless network.",
+          "reasonUrl": "https://news.example.test/coromandel/home-nursing",
+          "reasonDate": "2026-12-02",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/coromandel/home-nursing",
+              "publishedOn": "2026-12-02",
+              "quote": "The policy now covers home nursing. Providers in Chennai and Kochi can apply to join the cashless network.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://coromandel-general.test/network",
+              "publishedOn": null,
+              "quote": "Arjun Pillai leads the provider network team.",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Leads the provider network team at Coromandel General.",
+              "url": "https://coromandel-general.test/network",
+              "date": null,
+              "guess": false
+            }
+          ],
+          "priorContact": [
+            {
+              "date": "2026-03-17",
+              "subject": "Home care claims flow for Coromandel"
+            }
+          ],
+          "sent": []
+        },
+        {
+          "key": "employer-follow-up",
+          "note": "Follow up 1 by email, 3 days after the first message.",
+          "company": "Kestrel Payments",
+          "domain": "kestrel-payments.test",
+          "website": "https://kestrel-payments.test",
+          "stakeholderName": "Sana Qureshi",
+          "title": "Head of Total Rewards",
+          "subPersona": "Benefits buyer",
+          "email": "sana.qureshi@kestrel-payments.test",
+          "emailSource": "https://kestrel-payments.test/people",
+          "linkedinUrl": null,
+          "reason": "Kestrel Payments said on 24 November 2026 that it will launch a family wellbeing benefit for its 3,100 employees on 1 April 2027.",
+          "reasonUrl": "https://news.example.test/kestrel/family-benefit",
+          "reasonDate": "2026-11-24",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/kestrel/family-benefit",
+              "publishedOn": "2026-11-24",
+              "quote": "The family wellbeing benefit will cover 3,100 employees from 1 April 2027.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://kestrel-payments.test/people",
+              "publishedOn": null,
+              "quote": "Sana Qureshi, Head of Total Rewards",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Head of Total Rewards at Kestrel Payments.",
+              "url": "https://kestrel-payments.test/people",
+              "date": null,
+              "guess": false
+            }
+          ],
+          "priorContact": [],
+          "sent": [
+            {
+              "channel": "email",
+              "sentAt": "2026-12-10",
+              "subject": "Parents in Kestrel's family benefit",
+              "body": "Hi Sana,\n\nKestrel's family wellbeing benefit goes live on 1 April for 3,100 people. Parents' care is often the part employees ask about first.\n\nWe arrange nursing, physiotherapy and doctor visits at home for employees' parents, with one care manager per family.\n\nWorth 20 minutes before you finalise the plan?"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coaching",
+      "sender": {
+        "name": "Kabir Mehta",
+        "signature": "Kabir Mehta\nAI workshops and coaching for leadership teams",
+        "email": "coaching@acme.test"
+      },
+      "icp": {
+        "whoWeSellTo": [
+          {
+            "text": "Mid-size and large companies in India that buy AI workshops for leaders and managers (Ashoka Ridge, Marigold, Ironwood Auto, Lakeshore Logistics).",
+            "evidence": {
+              "type": "client",
+              "label": "Ashoka Ridge"
+            }
+          },
+          {
+            "text": "Business schools that want an AI elective or an executive education module (Westbrook, Riverstone).",
+            "evidence": {
+              "type": "client",
+              "label": "Westbrook School of Management"
+            }
+          },
+          {
+            "text": "Accelerators and investor communities that run AI clinics for founders (Foundry Ninety, Monsoon Ventures).",
+            "evidence": {
+              "type": "client",
+              "label": "Foundry Ninety"
+            }
+          },
+          {
+            "text": "Deal size runs from about INR 0.9 lakh for a clinic series to INR 5.9 lakh for a programme.",
+            "evidence": {
+              "type": "client",
+              "label": "Marigold"
+            }
+          }
+        ],
+        "moreLikeThis": [
+          {
+            "text": "Ashoka Ridge",
+            "domain": "ashoka-ridge.test",
+            "evidence": {
+              "type": "client",
+              "label": "Ashoka Ridge"
+            }
+          },
+          {
+            "text": "Westbrook School of Management",
+            "domain": "westbrook-som.test",
+            "evidence": {
+              "type": "client",
+              "label": "Westbrook School of Management"
+            }
+          },
+          {
+            "text": "Foundry Ninety",
+            "domain": "foundry-ninety.test",
+            "evidence": {
+              "type": "client",
+              "label": "Foundry Ninety"
+            }
+          },
+          {
+            "text": "Marigold",
+            "domain": "marigold-cg.test",
+            "evidence": {
+              "type": "client",
+              "label": "Marigold"
+            }
+          },
+          {
+            "text": "Tessellate Analytics",
+            "domain": "tessellate-analytics.test",
+            "evidence": {
+              "type": "client",
+              "label": "Tessellate Analytics"
+            }
+          },
+          {
+            "text": "Lakeshore Logistics",
+            "domain": "lakeshore-logistics.test",
+            "evidence": {
+              "type": "client",
+              "label": "Lakeshore Logistics"
+            }
+          },
+          {
+            "text": "Monsoon Ventures",
+            "domain": "monsoon-ventures.test",
+            "evidence": {
+              "type": "client",
+              "label": "Monsoon Ventures"
+            }
+          },
+          {
+            "text": "Riverstone Business School",
+            "domain": "riverstone-bschool.test",
+            "evidence": {
+              "type": "client",
+              "label": "Riverstone Business School"
+            }
+          },
+          {
+            "text": "Ironwood Auto",
+            "domain": "ironwood-auto.test",
+            "evidence": {
+              "type": "client",
+              "label": "Ironwood Auto"
+            }
+          }
+        ],
+        "whyNowSignals": [
+          {
+            "text": "The company announced an AI rollout or an AI-first process that managers now have to use.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "A new CHRO, Head of L&D or dean is planning next year's programmes.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "A new founder cohort or executive programme is about to start.",
+            "evidence": {
+              "type": "client",
+              "label": "Foundry Ninety"
+            }
+          }
+        ],
+        "whoToContact": [
+          {
+            "text": "L&D or HR head planning leadership programmes.",
+            "title": "Head of L&D / CHRO",
+            "subPersona": "Learning owner",
+            "caresAbout": "Programmes managers use at work, and proof of adoption after 30 days.",
+            "evidence": {
+              "type": "client",
+              "label": "Ashoka Ridge"
+            }
+          },
+          {
+            "text": "Programme director or dean for executive education.",
+            "title": "Programme Director / Dean, Executive Education",
+            "subPersona": "Programme director",
+            "caresAbout": "Strong participant ratings and current case material.",
+            "evidence": {
+              "type": "client",
+              "label": "Westbrook School of Management"
+            }
+          },
+          {
+            "text": "Community or programme lead at an accelerator or fund.",
+            "title": "Community Director / Programme Lead",
+            "subPersona": "Community lead",
+            "caresAbout": "Sessions founders show up for and use the same week.",
+            "evidence": {
+              "type": "client",
+              "label": "Monsoon Ventures"
+            }
+          }
+        ],
+        "exclusions": [
+          {
+            "text": "AI training companies and consultancies that sell the same workshops.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "Companies under 50 people, unless they run a founder cohort.",
+            "evidence": {
+              "type": "guess"
+            }
+          }
+        ],
+        "fitScoreRule": [
+          {
+            "text": "5: A client type we already serve, a public AI or learning programme signal in the last 90 days, and a named learning or programme owner.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "4: A client type we already serve with a named owner, but no recent signal.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "3: Adjacent organisation with a plausible need.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "2: Right type but too small, or no clear buyer.",
+            "evidence": {
+              "type": "guess"
+            }
+          },
+          {
+            "text": "1: Matches an exclusion.",
+            "evidence": {
+              "type": "guess"
+            }
+          }
+        ]
+      },
+      "exclusions": {
+        "companies": [
+          "ashoka ridge",
+          "westbrook school of management",
+          "foundry ninety",
+          "marigold",
+          "tessellate analytics",
+          "lakeshore logistics",
+          "monsoon ventures",
+          "riverstone business school",
+          "ironwood auto"
+        ],
+        "domains": [
+          "ashoka-ridge.test",
+          "westbrook-som.test",
+          "foundry-ninety.test",
+          "marigold-cg.test",
+          "tessellate-analytics.test",
+          "lakeshore-logistics.test",
+          "monsoon-ventures.test",
+          "riverstone-bschool.test",
+          "ironwood-auto.test"
+        ],
+        "rejectionReasons": []
+      },
+      "voice": {
+        "mode": "hook",
+        "hookText": "People learn AI fastest on their own work: every session uses the team's real reports and plans."
+      },
+      "strategy": [
+        {
+          "stepNumber": 1,
+          "delayDays": 3,
+          "purpose": "Share social proof: a short example of a similar client and the result they got."
+        },
+        {
+          "stepNumber": 2,
+          "delayDays": 7,
+          "purpose": "Offer a new value proposition: a different benefit from the first email."
+        },
+        {
+          "stepNumber": 3,
+          "delayDays": 14,
+          "purpose": "Address the top objections, such as price or effort on their side, and make the ask easy."
+        }
+      ],
+      "feedbackNotes": [
+        "Keep it under 80 words."
+      ],
+      "draftLeads": [
+        {
+          "key": "company-first-touch",
+          "note": "Email and LinkedIn. One About line is a guess and must not be stated as fact.",
+          "company": "Solstice Retail",
+          "domain": "solstice-retail.test",
+          "website": "https://solstice-retail.test",
+          "stakeholderName": "Devika Nair",
+          "title": "Head of L&D",
+          "subPersona": "Learning owner",
+          "email": "devika.nair@solstice-retail.test",
+          "emailSource": "https://solstice-retail.test/careers",
+          "linkedinUrl": "https://www.linkedin.com/in/devika-nair-solstice-test",
+          "reason": "Solstice Retail said on 27 November 2026 that its 140 store managers will use an AI assistant for weekly staffing plans from February 2027.",
+          "reasonUrl": "https://news.example.test/solstice/ai-staffing",
+          "reasonDate": "2026-11-27",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/solstice/ai-staffing",
+              "publishedOn": "2026-11-27",
+              "quote": "From February, 140 store managers will prepare weekly staffing plans with an AI assistant.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://solstice-retail.test/careers",
+              "publishedOn": null,
+              "quote": "Devika Nair, Head of L&D",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Wrote about training store managers in short weekly sessions.",
+              "url": "https://news.example.test/devika-nair-column",
+              "date": "2026-08-21",
+              "guess": false
+            },
+            {
+              "text": "Likely to prefer in-person sessions.",
+              "url": null,
+              "date": null,
+              "guess": true
+            }
+          ],
+          "priorContact": [],
+          "sent": []
+        },
+        {
+          "key": "school-prior-contact",
+          "note": "Email only. An earlier email exists, so the draft should mention it accurately.",
+          "company": "Harbourline Institute of Management",
+          "domain": "harbourline-im.test",
+          "website": "https://harbourline-im.test",
+          "stakeholderName": "Vikram Sethi",
+          "title": "Programme Director, Executive Education",
+          "subPersona": "Programme director",
+          "email": "vikram.sethi@harbourline-im.test",
+          "emailSource": "https://harbourline-im.test/exec-ed",
+          "linkedinUrl": null,
+          "reason": "Harbourline announced on 5 December 2026 that its executive MBA will add two technology electives for the cohort starting in June 2027.",
+          "reasonUrl": "https://news.example.test/harbourline/emba-electives",
+          "reasonDate": "2026-12-05",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/harbourline/emba-electives",
+              "publishedOn": "2026-12-05",
+              "quote": "Two technology electives will be added for the June 2027 cohort.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://harbourline-im.test/exec-ed",
+              "publishedOn": null,
+              "quote": "Vikram Sethi, Programme Director, Executive Education",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Programme Director for Executive Education at Harbourline.",
+              "url": "https://harbourline-im.test/exec-ed",
+              "date": null,
+              "guess": false
+            }
+          ],
+          "priorContact": [
+            {
+              "date": "2026-06-09",
+              "subject": "AI electives: outline for Harbourline"
+            }
+          ],
+          "sent": []
+        },
+        {
+          "key": "accelerator-follow-up",
+          "note": "Follow up 1 by LinkedIn, 3 days after the first message.",
+          "company": "Tidewater Accelerator",
+          "domain": "tidewater-accelerator.test",
+          "website": "https://tidewater-accelerator.test",
+          "stakeholderName": "Nikhil Bose",
+          "title": "Programme Lead",
+          "subPersona": "Community lead",
+          "email": null,
+          "emailSource": null,
+          "linkedinUrl": "https://www.linkedin.com/in/nikhil-bose-tidewater-test",
+          "reason": "Tidewater Accelerator opened applications on 1 December 2026 for a 20-startup cohort that begins in March 2027.",
+          "reasonUrl": "https://news.example.test/tidewater/cohort",
+          "reasonDate": "2026-12-01",
+          "fitScore": 5,
+          "evidence": [
+            {
+              "url": "https://news.example.test/tidewater/cohort",
+              "publishedOn": "2026-12-01",
+              "quote": "Applications are open for a cohort of 20 startups beginning in March 2027.",
+              "kind": "reason"
+            },
+            {
+              "url": "https://tidewater-accelerator.test/team",
+              "publishedOn": null,
+              "quote": "Nikhil Bose, Programme Lead",
+              "kind": "stakeholder"
+            }
+          ],
+          "about": [
+            {
+              "text": "Programme Lead at Tidewater Accelerator.",
+              "url": "https://tidewater-accelerator.test/team",
+              "date": null,
+              "guess": false
+            }
+          ],
+          "priorContact": [],
+          "sent": [
+            {
+              "channel": "linkedin",
+              "sentAt": "2026-12-10",
+              "subject": null,
+              "body": "Hi Nikhil, saw applications are open for Tidewater's 20-startup March cohort. I run short AI sprints where founders build on their own product in week one. Worth a quick chat? - Kabir"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

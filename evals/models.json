@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "checkedOn": "2026-12-17",
+  "notes": "Edit this file to choose models. Prices are USD per million tokens and per web search, used for estimates, the spend cap and mock costs; live OpenRouter calls use the cost OpenRouter reports. Slugs and prices were read from OpenRouter's public model list on checkedOn; run `pnpm tsx scripts/eval/check-models.ts` to check again. None of these has been run live by the bench.",
+  "models": {
+    "sonnet-5.5": {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "webSearch": true,
+      "price": {
+        "input": 2,
+        "output": 10,
+        "search": 0.01
+      }
+    },
+    "haiku-5.5": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "webSearch": true,
+      "price": {
+        "input": 0.1,
+        "output": 0.5,
+        "search": 0.01,
+        "longPrompt": {
+          "above": 100000,
+          "input": 0.5,
+          "output": 2.5
+        }
+      }
+    },
+    "deepseek-v4.1-flash": {
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4.1-flash",
+      "webSearch": true,
+      "price": {
+        "input": 0.05,
+        "output": 0.48,
+        "search": 0.005
+      }
+    },
+    "deepseek-v4-pro": {
+      "provider": "openrouter",
+      "model": "deepseek/deepseek-v4-pro",
+      "webSearch": true,
+      "price": {
+        "input": 0.888,
+        "output": 1.508,
+        "search": 0.005
+      }
+    },
+    "kimi-k3.1-pro": {
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "webSearch": true,
+      "price": {
+        "input": 0.21,
+        "output": 8.1,
+        "search": 0.005
+      }
+    },
+    "kimi-k2.6": {
+      "provider": "openrouter",
+      "model": "moonshotai/kimi-k2.6",
+      "webSearch": true,
+      "price": {
+        "input": 0.65,
+        "output": 3.41,
+        "search": 0.005
+      }
+    },
+    "qwen4-35b": {
+      "provider": "openrouter",
+      "model": "qwen/qwen4-35b-a3b",
+      "webSearch": true,
+      "price": {
+        "input": 0.02,
+        "output": 0.15,
+        "search": 0.005
+      }
+    }
+  },
+  "qualityCheck": "qwen4-35b",
+  "mixes": {
+    "deepseek-research-sonnet-drafts": {
+      "research": "deepseek-v4.1-flash",
+      "profile": "deepseek-v4.1-flash",
+      "draft": "sonnet-5.5"
+    }
+  }
+}

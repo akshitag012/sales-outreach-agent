@@ -271,6 +271,7 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 
 ## Decisions log
 
+- 17 Dec 2026, model test bench (Atishay's request): a local tool in `scripts/eval` compares Sonnet 5.5, Haiku 5.5 and OpenRouter models on the same ICPs and leads, with blind human review and cost per accepted lead and draft. Mocks by default; paid calls need `--live` and `--max-usd`. It creates no Gmail drafts, adds no dependency and changes no default. Guide: `docs/EVALS.md`.
 - 14 Dec 2026, default model mix (Atishay's choice after the live comparison): open models through OpenRouter for client discovery, ICP, research, person profiles and the quality check; Claude for the draft writer and the follow up writer, since those write the text the lead reads. Set by LLM_PROVIDER=openrouter with LLM_PROVIDER_DRAFT_WRITER and LLM_PROVIDER_FOLLOW_UP_WRITER set to anthropic, documented in .env.example. Drafting on Claude adds about USD 0.02 per run of 5 leads.
 
 - 14 Dec 2026, sender name and signature: drafts were signing off with the company name. The app now strips any sign off the model writes and appends the user's own (Settings, prefilled from Google's profile name on connect). Applied in code, so it holds on every provider. Sample accounts: Ananya Rao (portea@) and Kabir Mehta (coaching@), both fictional.
