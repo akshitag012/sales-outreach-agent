@@ -18,8 +18,7 @@ test("M5: drafts appear after a run; approve, edit, feedback, reject, LinkedIn c
 
   await page.getByRole("link", { name: "Review drafts" }).click();
   const cards = page.getByTestId("draft-card");
-  await expect(cards).toHaveCount(8, { timeout: 30_000 });
-  await expect(page.getByText("Could not draft")).toBeVisible();
+  await expect(cards).toHaveCount(10, { timeout: 30_000 });
 
   // Copperleaf has an email and a LinkedIn profile, so its card holds both drafts.
   const copper = cards.filter({ hasText: "Copperleaf Bank" });
@@ -39,7 +38,7 @@ test("M5: drafts appear after a run; approve, edit, feedback, reject, LinkedIn c
   await expect(copper).toContainText("Email in Gmail drafts");
   // Skip the LinkedIn message: the lead's card leaves the queue, the lead stays Approved.
   await copper.getByRole("button", { name: "Skip LinkedIn" }).click();
-  await expect(cards).toHaveCount(7);
+  await expect(cards).toHaveCount(9);
 
   // Feedback redrafts the message without the greeting.
   const ridge = cards.filter({ hasText: "Ridgeline Learning" });

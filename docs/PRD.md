@@ -83,6 +83,7 @@ Each requirement has an ID so tests and pull requests can cite it.
 - V1. Option A finds first outreach emails to external recipients in the last 6 months that got a reply and shows the 10 strongest. With fewer than 5, the app asks the user to paste examples.
 - V2. Option B accepts a free text hook idea, for example a 3 question quiz about the lead's organisation.
 - V3. The voice profile stores structured notes (opening, length, tone, how the ask is made, phrases to avoid) and up to 10 example emails.
+- V5. Every account starts with a written voice, shown on the Voice page to edit: opening, length, tone, ask, phrases to avoid, what the user offers, and the proof a draft may mention. Drafts use it until the user edits it, learns a voice from their emails (V1) or adds a hook (V2). Shared rules on how a message is built sit under every voice (`prompts/voice-foundation.ts`). Feedback notes win over the user's voice, which wins over the shared rules.
 - V4. The follow up strategy has 3 steps. Each step has a purpose and a delay in days after the previous touch. Defaults: social proof after 3 days, a new value proposition after 7, top objections after 14.
 
 ### Research
@@ -99,11 +100,11 @@ Each requirement has an ID so tests and pull requests can cite it.
 - R3. A run excludes companies in the more like this list, companies already in the leads table, and domains the user has emailed in the last 90 days.
 - R4. An email address is stored only with its source, which is the enrichment provider or a public page. The app never builds an address from a pattern. A blank email is valid.
 - R8. Email lookup uses the user's own enrichment key. Apollo and Hunter are supported in version 1, behind one provider interface. With no key, the app uses only emails found on public pages during research.
-- R5. After the stakeholder is chosen, a dedicated web search per person looks for their LinkedIn URL, for example `"Name" "Company" linkedin`.
-  - A URL is accepted only when it is a linkedin.com/in/ search result whose title names both the person (first and last name) and the company. The matching title is stored as its source.
+- R5. Every lead has a LinkedIn profile. After the stakeholder is chosen, a separate lookup searches for their profile, limited to linkedin.com search results.
+  - A URL is accepted only when it is a linkedin.com/in/ search result that names the person and shows the company, in its title, its excerpt or a post by the same profile. The result title is stored as its source.
+  - If the person has left or cannot be found, the lookup searches for whoever holds the role at the company now, and the lead moves to that person. An email found for the first person is not carried over.
   - Second source: when the user has an Apollo key, the `linkedin_url` Apollo returns with the email lookup, used if search found none.
-  - If neither gives a URL, the lead shows "LinkedIn not found". Nothing is guessed.
-  - Research prefers stakeholders with a public footprint when several fit equally.
+  - A lead with no profile from either source is dropped, and the run looks for another. A run can therefore finish with fewer leads than asked. Nothing is guessed.
   - The app never requests a linkedin.com page.
 - R6. A lead whose evidence is older than 90 days is flagged No recent signal.
 - R7. The user can reject a lead with a reason, and the last 20 rejection reasons are passed to the next run.
@@ -237,7 +238,7 @@ Seven LLM steps and one Gmail sync job make up the pipeline. Starting prompt tex
 
 ### Cost controls
 
-- Each research run has a cost cap, default USD 2. At the cap the run stops and reports the leads completed.
+- Each research run has a cost cap, default USD 2. The run estimates the next lead from the calls it has already made, and stops before a lead that could pass the cap. Failed and repeated calls count. The run reports the leads completed.
 - Each user is limited to 3 research runs per day.
 - `llm_calls` records tokens and cost per step, and the admin page shows cost per lead and cost per approved draft.
 
@@ -287,6 +288,15 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
 - 9 Dec 2026. Digest email by opt in (Atishay: "send it to yourself, and they can opt-in or opt-out"). Users can opt in (off by default) to get the same digest by email each morning: sent from their own Gmail to their own connected address only, using the `gmail.compose` scope the app already has (no new scope, no mail service), from one module (`lib/google/self-digest.ts`) that takes no recipient and refuses any other address. It is offered once on Home after Gmail connects and can be turned off in Settings. Nothing is sent when there is nothing to report. This is the one exception to "no code path sends email"; the guard test allows that file only.
 - QShala runs Microsoft 365, so it cannot use version 1 until an Outlook connector exists.
 
+- 17 Dec 2026. Past events and guessed offers (Atishay).
+  - A test draft said Northbridge Online "has its inauguration on 11 December", six days after it. The app now compares explicit dates with today in code (`lib/timing.ts`): a lead's reason is corrected, a draft is sent back once and then flagged, and the Drafts page checks again on every view.
+  - Voice notes can mark the offer or proof as unconfirmed. Drafts leave those out until the user corrects or confirms them on the Voice page.
+
+- 17 Dec 2026. The run cost cap holds (Atishay: "let's set a cap behavior").
+  - Two earlier runs with a USD 2 cap cost USD 2.53 and USD 2.12. The run compared the cap with money already spent, then paid for one more whole lead. The cost of failed steps was left out of the total.
+  - The run now keeps back the expected cost of the next lead: the most one has cost so far in this run plus 25%, or a first estimate per model until it has three calls to go by.
+  - A model call cannot be stopped halfway, so one call that costs far more than any before it can still pass the cap by its own excess.
+
 - 14 Dec 2026. LinkedIn URL and person profile.
   - Each lead gets its own profile step: one web search call per stakeholder, up to 4 searches. It finds the LinkedIn URL by name and company match on the search result title, and writes a 2 to 4 line About with sources.
   - Apollo's `linkedin_url` is a second source.
@@ -302,6 +312,11 @@ Build in this order. A milestone is done when its acceptance test passes in CI.
   - Web search uses the `openrouter:web_search` server tool with an explicit engine. The default is Parallel (USD 1 to 5 per 1,000 searches); Exa is USD 7 per 1,000.
   - Cost per call is OpenRouter's own `usage.cost`, search included.
   - Evidence rules are unchanged: URLs come only from the search results OpenRouter returns, and no linkedin.com page is fetched.
+
+- 17 Dec 2026. LinkedIn profile required on every lead, and a starting voice (both asked for by Atishay).
+  - Cause of missing profiles: the general search engine (Parallel) rarely returns LinkedIn pages, so 3 of 10 leads in the last run had one. The lookup now uses Exa limited to linkedin.com (about USD 0.007 a lookup); with Anthropic, Claude's own search with the same limit on Haiku (about USD 0.012).
+  - On the 15 leads saved in the demo, 14 now match, up from 8. Two had the wrong surname in the source article.
+  - `scripts/backfill-linkedin.ts` looks up saved leads that have no profile. `scripts/persona-run.ts` runs sample personas end to end on live models, in memory.
 
 ## Open questions
 

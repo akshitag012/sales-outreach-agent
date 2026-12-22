@@ -87,6 +87,12 @@ export const VoiceNotesSchema = z.object({
   tone: z.string(),
   ask: z.string(),
   avoid: z.array(z.string()),
+  /** What the user offers, in the words they would use with a stranger. */
+  offer: z.string().optional(),
+  /** Results, clients or credentials a draft may mention. Nothing else about the user's work may be claimed. */
+  proof: z.string().optional(),
+  /** Fields filled in by a guess. Drafts leave them out until the user confirms them on the Voice page. */
+  unconfirmed: z.array(z.enum(["offer", "proof"])).optional(),
 });
 export type VoiceNotes = z.infer<typeof VoiceNotesSchema>;
 

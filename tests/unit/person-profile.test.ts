@@ -73,7 +73,7 @@ describe("LinkedIn URL and About profile (R2, R5)", () => {
         expect(l.linkedinSource).toContain(l.company);
       }
     }
-    expect(rows.find((l) => l.company === "KiteKart")!.linkedinUrl).toBeNull(); // no match and no provider key
+    expect(rows.find((l) => l.company === "KiteKart")).toBeUndefined(); // no match and no provider key
     // About lines from evidence are available to the drafting quality check.
     const helio = rows.find((l) => l.company === "Helio Health")!;
     const ev = await db.select().from(s.evidence).where(eq(s.evidence.leadId, helio.id));

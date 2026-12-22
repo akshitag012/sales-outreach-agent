@@ -3,6 +3,7 @@ import { requireUser } from "@/auth";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { isConnected } from "@/lib/google/tokens";
 import { getVoiceProfile } from "@/lib/services/voice";
+import { STARTER_VOICE } from "@/prompts/voice-foundation";
 import { NotesEditor } from "./notes-editor";
 import { VoiceSetup } from "./voice-setup";
 
@@ -11,7 +12,7 @@ export default async function VoicePage(props: PageProps<"/voice">) {
   const params = await props.searchParams;
   const [connected, profile] = await Promise.all([isConnected(db, user.id), getVoiceProfile(db, user.id)]);
   const header = (
-    <PageHeader title="Your voice" description="Drafts are written the way you write, or around a hook you choose." />
+    <PageHeader title="Your voice" description="Drafts start from a plain, friendly voice. Edit it here, teach it from your own emails, or build messages around a hook." />
   );
   if (!connected) {
     return (
@@ -32,7 +33,9 @@ export default async function VoicePage(props: PageProps<"/voice">) {
           <span className="text-sm text-zinc-600">
             {profile.mode === "learned"
               ? `Learned from ${profile.examples.length} example email${profile.examples.length === 1 ? "" : "s"}.`
-              : "Using your hook idea."}
+              : profile.mode === "hook"
+                ? "Using your hook idea."
+                : "Using the starting voice with your edits."}
           </span>
           <Link href="/voice?redo=1" className="ml-auto text-sm underline">Start again</Link>
           <Link href="/strategy" className="text-sm underline">Next: follow up strategy</Link>
@@ -43,7 +46,7 @@ export default async function VoicePage(props: PageProps<"/voice">) {
               <p className="whitespace-pre-line text-sm">{profile.hookText}</p>
             </Card>
           )}
-          {profile.notes && <NotesEditor notes={profile.notes} />}
+          <NotesEditor notes={profile.notes ?? STARTER_VOICE} />
           {profile.examples.length > 0 && (
             <Card title="Kept examples">
               <ul className="flex flex-col gap-3 text-sm">
@@ -63,6 +66,11 @@ export default async function VoicePage(props: PageProps<"/voice">) {
   return (
     <>
       {header}
+      {!profile && (
+        <div className="mb-6">
+          <NotesEditor notes={STARTER_VOICE} starter />
+        </div>
+      )}
       <VoiceSetup initialHook={profile?.mode === "hook" ? profile.hookText : null} />
     </>
   );

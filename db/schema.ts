@@ -140,7 +140,7 @@ export const voiceProfiles = pgTable(
   {
     id: id(),
     userId: userId(),
-    mode: text("mode", { enum: ["learned", "hook"] }).notNull(),
+    mode: text("mode", { enum: ["learned", "hook", "starter"] }).notNull(),
     notes: jsonb("notes").$type<VoiceNotes | null>(),
     examples: jsonb("examples").$type<VoiceExample[]>().notNull().default([]),
     hookText: text("hook_text"),

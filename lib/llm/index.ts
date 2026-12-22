@@ -8,7 +8,7 @@ import type { z } from "zod";
 import type { Db } from "@/db";
 import { llmCalls } from "@/db/schema";
 import { costUsd } from "./pricing";
-import type { LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
+import type { LlmRequest, LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
 import { liveTransport } from "./anthropic";
 import { openRouterTransport } from "./openrouter";
 
@@ -61,6 +61,8 @@ export class LlmStepError extends Error {
   constructor(
     public step: string,
     message: string,
+    /** What the failed attempts cost. Callers that track spend must count it. */
+    public costUsd = 0,
   ) {
     super(`${step}: ${message}`);
   }
@@ -89,7 +91,9 @@ export async function runStep<V, S extends z.ZodType>(
     schema: S;
     tier: ModelTier;
     maxTokens?: number;
-    webSearch?: { maxUses: number };
+    webSearch?: LlmRequest["webSearch"];
+    /** Money left for this step. An unusable reply is not retried when a second call like it would not fit. */
+    budgetUsd?: number;
   },
 ): Promise<StepResult<z.infer<S>>> {
   const { provider, model } = modelFor(opts.tier, opts.prompt.id);
@@ -139,12 +143,13 @@ export async function runStep<V, S extends z.ZodType>(
           ok: false,
           error: lastError.slice(0, 2000),
         });
-        throw new LlmStepError(opts.prompt.id, lastError);
+        throw new LlmStepError(opts.prompt.id, lastError, total);
       }
     }
+    if (opts.budgetUsd !== undefined && total * 2 > opts.budgetUsd) break;
     user = `${base}\n\nYour previous reply could not be used: ${lastError.slice(0, 800)}\nReply again with only the JSON object described above.`;
   }
-  throw new LlmStepError(opts.prompt.id, `invalid response after retry: ${lastError.slice(0, 500)}`);
+  throw new LlmStepError(opts.prompt.id, `invalid response: ${lastError.slice(0, 500)}`, total);
 }
 
 function safeExtract(text: string): unknown {

@@ -6,7 +6,7 @@ import { isLinkedIn, normalizeUrl } from "@/lib/links";
 import type { AboutLine } from "@/lib/types";
 import { personProfilePrompt } from "@/prompts/person-profile";
 
-const SEARCHES = 6;
+const SEARCHES = 4;
 const MAX_LINES = 4;
 
 const ProfileSchema = z.object({
@@ -31,7 +31,7 @@ export type PersonProfile = {
   costUsd: number;
 };
 
-const fold = (s: string) =>
+export const fold = (s: string) =>
   s
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -42,7 +42,7 @@ const fold = (s: string) =>
 const COMPANY_NOISE = new Set(["the", "and", "of", "pvt", "private", "ltd", "limited", "inc", "llc", "llp", "co", "company", "corp", "corporation", "group", "india", "technologies", "solutions", "services"]);
 
 /** Words that identify the company: its name without legal suffixes, plus the domain's first label. */
-function companyKeys(company: string, domain: string) {
+export function companyKeys(company: string, domain: string) {
   const words = fold(company).split(" ").filter((w) => w.length > 2 && !COMPANY_NOISE.has(w));
   const stem = fold(domain.split(".")[0] ?? "").replace(/ /g, "");
   return { words, stem };
@@ -106,6 +106,7 @@ export async function profilePerson(
   person: { name: string; title: string; company: string; domain: string },
   earlierResults: SearchResult[] = [],
   knownPages: { url: string; quote: string | null }[] = [],
+  budgetUsd?: number,
 ): Promise<PersonProfile> {
   try {
     const res = await runStep(db, {
@@ -117,11 +118,12 @@ export async function profilePerson(
       tier: "sonnet",
       maxTokens: 2000,
       webSearch: { maxUses: SEARCHES },
+      budgetUsd,
     });
     return { ...checkProfile(res.data, [...res.response.searchResults, ...earlierResults], person), costUsd: res.costUsd };
   } catch (e) {
     if (!(e instanceof LlmStepError)) throw e;
     const linked = checkProfile({ about: [] }, earlierResults, person);
-    return { ...linked, about: [], costUsd: 0 };
+    return { ...linked, about: [], costUsd: e.costUsd };
   }
 }

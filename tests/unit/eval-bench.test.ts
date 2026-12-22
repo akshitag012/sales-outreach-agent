@@ -206,7 +206,7 @@ describe("spending limits", () => {
     expect(dir).toBeNull();
     expect(loadLive).not.toHaveBeenCalled();
     expect(readdirSync(runs)).toEqual([]);
-    expect(lines.join("\n")).toMatch(/Expected total: \$3\.18/);
+    expect(lines.join("\n")).toMatch(/Expected total: \$3\.37/);
     expect(lines.join("\n")).toContain("--live needs --max-usd");
   });
 

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { setUpIcp, signIn } from "./helpers";
 
-test("Leads show the contact's LinkedIn (or that none was found) and an About with sources, on the row, the draft card and the CSV", async ({ page }) => {
+test("Leads show the contact's LinkedIn and an About with sources, on the row, the draft card and the CSV", async ({ page }) => {
   await signIn(page, "profile@acme.test");
   await setUpIcp(page);
   await page.goto("/leads");
@@ -17,8 +17,9 @@ test("Leads show the contact's LinkedIn (or that none was found) and an About wi
   await expect(lines.nth(1).getByRole("link", { name: /Source, \d{4}-\d{2}-\d{2}/ })).toHaveAttribute("href", /news\.example\.test\/helio-health\.test\/talk/);
   await expect(lines.nth(2)).toContainText("Guess");
 
-  // No matching LinkedIn result and no Apollo key: said plainly, nothing guessed.
-  await expect(page.getByTestId("lead-row").filter({ hasText: "KiteKart" }).getByTestId("linkedin-not-found")).toHaveText("LinkedIn not found");
+  // Every lead has a profile: one with no matching LinkedIn result and no Apollo key is not kept.
+  await expect(page.getByTestId("lead-row").getByTestId("linkedin-profile")).toHaveCount(10);
+  await expect(page.getByTestId("lead-row").filter({ hasText: "KiteKart" })).toHaveCount(0);
 
   // The draft card shows the same profile.
   await expect(async () => {
@@ -31,6 +32,6 @@ test("Leads show the contact's LinkedIn (or that none was found) and an About wi
 
   const csv = await (await page.request.get("/api/leads/export")).text();
   expect(csv.split("\r\n")[0]).toContain("linkedin_url,linkedin_source,about");
-  expect(csv).toContain("LinkedIn not found");
+  expect(csv).not.toContain("LinkedIn not found");
   expect(csv).toContain("Guess: Probably owns the budget");
 });

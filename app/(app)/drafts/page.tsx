@@ -3,6 +3,8 @@ import { requireUser } from "@/auth";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { Badge, Button, Card, PageHeader } from "@/components/ui";
 import { listQueue } from "@/lib/services/drafts";
+import { getVoiceProfile } from "@/lib/services/voice";
+import { timingProblems } from "@/lib/timing";
 import { draftLeadsAction, markSentAction } from "./actions";
 import { CopyAndOpen } from "./copy-and-open";
 import { LeadDrafts } from "./draft-card";
@@ -11,7 +13,8 @@ const gmailDraftLink = (messageId: string) => `https://mail.google.com/mail/u/0/
 
 export default async function DraftsPage() {
   const { db, user } = await requireUser();
-  const q = await listQueue(db, user.id);
+  const [q, voice] = await Promise.all([listQueue(db, user.id), getVoiceProfile(db, user.id)]);
+  const today = new Date().toISOString().slice(0, 10);
   const linkedinToSend = q.approved.filter((r) => r.message.channel === "linkedin");
   // One card per lead and step, holding its email and LinkedIn drafts.
   const byKey = new Map<string, { lead: (typeof q.toReview)[number]["lead"]; drafts: (typeof q.toReview)[number]["message"][] }>();
@@ -37,6 +40,13 @@ export default async function DraftsPage() {
           ) : undefined
         }
       />
+
+      {!!voice?.notes?.unconfirmed?.length && (
+        <p className="mb-6 rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="offer-unconfirmed">
+          Your {voice.notes.unconfirmed.join(" and ")} on the Voice page {voice.notes.unconfirmed.length > 1 ? "are guesses" : "is a guess"}, so new drafts leave the details out.{" "}
+          <Link href="/voice" className="underline">Confirm or correct it</Link>
+        </p>
+      )}
 
       {q.drafting.length > 0 && (
         <Card className="mb-6" title={`Writing ${q.drafting.length} draft${q.drafting.length === 1 ? "" : "s"}...`} description={q.drafting.map((l) => l.company).join(", ")}>
@@ -92,6 +102,8 @@ export default async function DraftsPage() {
                 subject: m.subject,
                 body: m.generatedText,
                 flaggedReasons: m.status === "flagged" ? (m.quality?.reasons ?? []) : null,
+                // Checked again on every view: a date can pass while the draft waits.
+                timing: timingProblems(`${m.subject ?? ""}\n${m.generatedText}`, today, [g.lead.reason ?? ""]).filter((p) => !m.quality?.reasons.includes(p)),
               }))}
             done={q.approved
               .filter((r) => r.lead.id === g.lead.id)

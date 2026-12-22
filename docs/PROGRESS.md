@@ -80,7 +80,7 @@ Built:
 - LinkedIn (R5): only URLs that appear in search results.
 - No recent signal (R6): evidence older than 90 days is flagged.
 - Reject with reason (R7): the last 20 reasons go to the next run's prompt.
-- Cost cap: default USD 2 per run. The run checks the cap before and after each lead and ends as `stopped_cost_cap` with the leads it has. Every model call is logged in `llm_calls` with tokens, web searches and cost.
+- Cost cap: default USD 2 per run. The run sets money aside for the next lead and ends as `stopped_cost_cap`, with the leads it has, when that lead could pass the cap (`lib/services/run-budget.ts`). Every model call is logged in `llm_calls` with tokens, web searches and cost.
 - Leads table with status, fit score, signal flag and links, and CSV export (E1) with every R2 column plus status and dates.
 - `scripts/acceptance-m4.ts` runs the live acceptance checks against a real account.
 
@@ -304,3 +304,26 @@ The open model's leads matched the ICP more closely: a hospital launching home c
 - App changes: model requests accept an optional abort signal and responses carry an optional finish reason (`lib/llm`). Nothing in the app uses them yet.
 - Tests: 123 Vitest tests (21 new) and 18 Playwright flows (1 new), all on mocks.
 - Not done: no live run, so no model has been compared yet.
+
+## LinkedIn on every lead, starting voice, sample personas (local branch `voice-linkedin-personas`, stacked on `model-test-bench`)
+
+Covers R5 (changed) and V5 (new). Requested by Atishay on 17 Dec 2026.
+
+- New step `linkedin_lookup` (`prompts/linkedin-lookup.ts`, `lib/services/linkedin-lookup.ts`). It runs before the About profile, so a lead that will be dropped costs less. `OPENROUTER_PEOPLE_ENGINE` overrides its search engine (default `exa`).
+- OpenRouter calls retry once when the connection drops.
+- Starting voice and shared message rules: `prompts/voice-foundation.ts`. Voice notes gain `offer` and `proof`. No migration is needed.
+- `evals/personas/`: sample personas. Personas about real people go in `evals/personas/private/`, which git ignores, as it does `evals/persona-runs/`.
+- Cost cap: `lib/services/run-budget.ts` estimates the next lead and the run stops before it when it could pass the cap. `LlmStepError` carries the cost of failed calls, so they count. Retries and the About step are skipped when they do not fit.
+- Past events: `lib/timing.ts`, with the Northbridge Online wording as the regression test (`tests/unit/timing.test.ts`). It reads dates with a day in them; "in November" is left to the model check.
+- Guessed offers: `unconfirmed` in the voice notes. Sample personas use it; no migration is needed.
+
+### Open feedback from the local preview (Atishay, 17 Dec 2026)
+
+Nothing below is fixed yet.
+
+1. Redraft hides a channel. After "Redraft with feedback" on an email, the card shows only LinkedIn, with no tabs, until a reload. Found by reading the code, not yet reproduced: `addFeedback` marks the old draft `superseded` at once, so the Drafts page has nothing to show for that channel until the new draft is stored. The redraft itself is saved. Suggested fix: keep the channel's tab with a "Writing a new draft" state. Needs a regression test.
+2. Simulated Gmail is not labelled. With `USE_FIXTURES=1`, Connect says "Gmail and Calendar are connected" and Drafts says "Email in Gmail drafts", as they would with a real account. Suggested fix: a visible "Simulated Gmail" label whenever fixtures are on.
+3. Follow up timing is unclear. Each delay runs from the previous message, so the defaults fall on days 3, 10 and 24 after the first one is sent, provided each follow up is sent the day it is due. This matches V4 and the full sequence test in `tests/unit/m6-tracking.test.ts`. The summary "after 3 days, after 7, after 14" can be read as days 3, 7 and 14, and so can the original workshop prompt. Atishay to confirm the intended schedule.
+4. Warnings do not block approval. A draft with a passed date or a guessed offer can still be approved unchanged, so a person must read the warnings.
+
+Working as expected: approving an email left the lead's LinkedIn draft in the queue, and the "Email in Gmail drafts" status survived a reload.

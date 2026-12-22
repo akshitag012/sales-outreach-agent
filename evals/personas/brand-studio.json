@@ -1,0 +1,100 @@
+{
+  "id": "brand-studio",
+  "label": "Meera, two person packaging design studio (no voice set up)",
+  "sender": {
+    "name": "Meera Nair",
+    "signature": "Meera Nair"
+  },
+  "icp": {
+    "whoWeSellTo": [
+      {
+        "text": "Indian food, beverage and personal care brands that sell online and are moving into shops.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "Our work is packaging design: a new pack system for one product line takes about six weeks.",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "moreLikeThis": [],
+    "whyNowSignals": [
+      {
+        "text": "The brand raised funding or announced it is entering modern trade, quick commerce or general stores.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "The brand launched a new product line.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "A new marketing or brand head joined.",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "whoToContact": [
+      {
+        "text": "Founder or co-founder",
+        "title": "Founder or co-founder",
+        "subPersona": "Founder",
+        "caresAbout": "A pack that stands out on a crowded shelf without slowing the launch",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "Head of Marketing or Brand",
+        "title": "Head of Marketing or Brand",
+        "subPersona": "Brand head",
+        "caresAbout": "One look across every product and channel",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "exclusions": [
+      {
+        "text": "Design and branding agencies.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "Multinationals with an in-house design team.",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ],
+    "fitScoreRule": [
+      {
+        "text": "5: A consumer brand with 10 to 300 people, a public signal in the last 90 days, and the right contact by name.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "3: Right type of organisation but no recent signal.",
+        "evidence": {
+          "type": "guess"
+        }
+      },
+      {
+        "text": "1: Matches an exclusion.",
+        "evidence": {
+          "type": "guess"
+        }
+      }
+    ]
+  },
+  "voice": null
+}

@@ -49,3 +49,7 @@ next-env.d.ts
 
 # model test bench results (real people and companies from live runs)
 /evals/runs/
+
+# Personas describing real people, and live persona runs (real contact details)
+evals/personas/private/
+evals/persona-runs/

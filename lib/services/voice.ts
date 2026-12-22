@@ -78,6 +78,13 @@ export function getVoiceProfile(db: Db, userId: string) {
   return db.query.voiceProfiles.findFirst({ where: eq(voiceProfiles.userId, userId) });
 }
 
+/** Notes for a writing prompt, without the fields that are still a guess. */
+export function confirmedNotes({ unconfirmed = [], ...notes }: VoiceNotes): VoiceNotes {
+  const out = { ...notes };
+  for (const field of unconfirmed) delete out[field];
+  return out;
+}
+
 async function upsertProfile(db: Db, userId: string, values: Omit<typeof voiceProfiles.$inferInsert, "userId">) {
   const existing = await getVoiceProfile(db, userId);
   if (existing) {
@@ -126,18 +133,23 @@ export async function learnVoice(
   return profile;
 }
 
-/** V3: the user corrects the learned notes. */
+/** V3, V5: the user corrects the notes, or saves their edit of the starter voice. */
 export async function saveVoiceNotes(db: Db, userId: string, notes: VoiceNotes) {
   const parsed = VoiceNotesSchema.parse(notes);
   const existing = await getVoiceProfile(db, userId);
-  if (!existing) throw new Error("No voice profile yet");
-  await db.update(voiceProfiles).set({ notes: parsed }).where(eq(voiceProfiles.id, existing.id));
+  if (!existing) {
+    await upsertProfile(db, userId, { mode: "starter", notes: parsed });
+    await track(db, userId, "voice_saved", { mode: "starter" });
+    return;
+  }
+  await db.update(voiceProfiles).set({ notes: parsed }).where(and(eq(voiceProfiles.userId, userId), eq(voiceProfiles.id, existing.id)));
 }
 
 /** V2: a free text hook idea instead of a learned voice. */
 export async function saveHook(db: Db, userId: string, hookText: string) {
   const text = hookText.trim();
   if (text.length < 10) throw new Error("Describe the hook in a sentence or two");
+  // Notes the user already saved are kept, so the hook is written in their voice.
   const profile = await upsertProfile(db, userId, { mode: "hook", hookText: text.slice(0, 2000) });
   await track(db, userId, "voice_saved", { mode: "hook" });
   return profile;

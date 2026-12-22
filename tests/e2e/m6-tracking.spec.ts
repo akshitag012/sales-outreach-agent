@@ -12,7 +12,7 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
   await page.getByRole("link", { name: "Review drafts" }).click();
   const cards = page.getByTestId("draft-card");
-  await expect(cards).toHaveCount(8, { timeout: 30_000 });
+  await expect(cards).toHaveCount(10, { timeout: 30_000 });
 
   // Approve Copperleaf's email; the user then sends it from Gmail (simulated in the fixture mailbox).
   await cards.filter({ hasText: "Copperleaf Bank" }).getByTestId("draft-email").getByRole("button", { name: "Approve and create Gmail draft" }).click();
@@ -35,7 +35,7 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   const day3 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 3.1 } })).json();
   expect(day3.followUpsDrafted).toBe(1);
   // The home page digest: drafts awaiting approval, follow ups due, replies.
-  expect(day3.digest.awaitingApproval).toHaveLength(11);
+  expect(day3.digest.awaitingApproval).toHaveLength(15);
   expect(day3.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
   expect(day3.digest.replies).toEqual([]);
   // Opted in: the digest went from the user's Gmail to the user, and only to them.
@@ -53,8 +53,8 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Check Gmail now" }).click();
   await expect(page.getByTestId("count-replies")).toHaveText("1");
-  // 7 other leads' drafts (email and LinkedIn); Copperleaf's follow up and LinkedIn draft left the queue.
-  await expect(page.getByTestId("count-awaiting")).toHaveText("9");
+  // 9 other leads' drafts (email and LinkedIn); Copperleaf's follow up and LinkedIn draft left the queue.
+  await expect(page.getByTestId("count-awaiting")).toHaveText("13");
   await expect(page.getByTestId("count-follow-ups")).toHaveText("0");
   await page.goto("/drafts");
   await expect(cards.filter({ hasText: "Copperleaf Bank" })).toHaveCount(0);
