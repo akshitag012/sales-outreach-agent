@@ -85,6 +85,8 @@ export async function discoverClients(db: Db, userId: string, google: GoogleApi)
         vars: { userDomain, focus: user.discoveryFocus, candidates },
         schema: DiscoverySchema,
         tier: "sonnet",
+        // Up to 80 candidates, each with a line of evidence, plus the model's thinking.
+        maxTokens: 16_000,
       });
       // Guardrail: evidence must point at a message or event we actually read.
       found = data.clients.filter((c) => links.has(c.evidenceRef));
