@@ -431,3 +431,31 @@ One lead per business per model (3 per model) and 9 drafts per model. Judge GLM 
 - Before the baseline voice, about 2 in 9 drafts per model broke a baseline rule (banned word, dash, exclamation mark and so on). With baseline v1, 0 of 42.
 - The first baseline made models drop QShala's quiz (one question rule). v1.1 lets a hook win; QShala drafts accepted rose to 2 of 3 for four of five models.
 - DeepSeek models can spend the whole drafting budget thinking and return nothing. 4,000 tokens helped (V4 Pro 0 to 4 of 9) but did not fix it.
+
+## User version and admin roles (branch `user-version`, stacked on `baseline-voice`)
+
+Requested by Atishay on 24 Dec 2026: an admin version that sets up each user, and a polished user version for daily leads.
+
+Roles (`lib/roles.ts`)
+- Admins (`ADMIN_EMAILS`) get the setup pages, the Users page at `/admin` and a link to the user view. From `/admin` an admin can open any user's workspace to set up their ICP, voice, follow ups and daily runs, or see their user view. A banner shows whose workspace it is.
+- Everyone else lands on `/today` and cannot open the setup pages. `SELF_SETUP=1` lets every user set up their own workspace, as before (the Playwright server uses it).
+- While an admin works in someone else's workspace, `requireUser()` returns that user as `user` and the admin as `realUser`, so every query still filters by the workspace's user_id. Disconnect Google, Delete all my data and the Gmail search are refused; Gmail connect always uses the signed in person's own session.
+- The production check needs `ADMIN_EMAILS` unless `SELF_SETUP=1`.
+
+User view (`app/(user)`, GrowthStory AI design system, website variant, styles in `gs.css`)
+- `/today`: the day's leads, each with why now (source and Guess marks), about the person, and the drafts in tabs by channel. Edit and approve (emails go to Gmail drafts), skip a channel, or pick tone chips and a note to rewrite. Counts strip at the top. The page refreshes while drafts are written.
+- Lead feedback beside each lead: good fit or not a fit, reason chips and a note. Liked leads and notes go into the next research run (`likedLeads`) next to rejection reasons.
+- Warm paths beside each lead: the user's LinkedIn connections at that company (from their own `Connections.csv` export, uploaded on `/warm`), people they have emailed there (Gmail headers, on request), and a box for someone they both know. Saving a name rewrites the waiting drafts to mention that person in one line, never as a referral.
+- Edits teach the voice: a draft changed by 15 characters or more before approval is saved as a voice example (source "edited", newest first, at most 10) and used by later drafts in every voice mode.
+- Guided LinkedIn send: copy, open profile in a new tab, steps for Connect and Add a note or Message, then "Did you send it?" to mark it sent. "Copy for Claude in Chrome" copies an instruction that stops before Send.
+- `/help/linkedin`: sending by hand, and how to use Claude in Chrome in your own browser at your own risk, with LinkedIn's rules and limits. The app itself never requests or automates LinkedIn.
+- `/account`: sign off, time zone, Gmail, Delete all my data.
+
+Tests
+- 287 Vitest tests (new: `lead-feedback.test.ts`, `roles.test.ts`, production check for admins; delete all covers the connections table).
+- 22 Playwright flows pass, including the new `user-view.spec.ts` and the admin opening a user's workspace in `m6-tracking.spec.ts`.
+
+Open
+- Before deploying: add `ADMIN_EMAILS` in Vercel (the production check now requires it).
+- Out of office leads are hidden from `/today` until they are back; they still show in the setup Drafts page.
+- `priorContact` in `lib/services/drafts.ts` calls `domainOf(lead.website)`, which expects an email address. Not changed here.

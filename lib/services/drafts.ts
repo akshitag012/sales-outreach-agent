@@ -585,7 +585,12 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
   await db.insert(feedbackNotes).values({ userId, messageId: msg.id, text: note.slice(0, 1000) });
   await track(db, userId, "feedback_added", { messageId: msg.id });
   if (!ACTIVE.includes(msg.status)) return [];
-  // The old draft leaves the queue now; the new one replaces it when the job finishes.
+  await supersede(db, userId, msg, lead);
+  return requestDrafts(db, userId, [lead.id], now);
+}
+
+/** Takes a draft out of the queue; the new one replaces it when the draft job finishes. */
+async function supersede(db: Db, userId: string, msg: Message, lead: Lead) {
   await db.update(messages).set({ status: "superseded" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
   if (msg.stepNumber > 0 && lead.outreachStatus === "drafted") {
     // With no other message left at this follow up step, the lead still needs it written.
@@ -604,7 +609,17 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
       await db.update(leads).set({ outreachStatus: "follow_up_needed" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
     }
   }
-  return requestDrafts(db, userId, [lead.id], now);
+}
+
+/** Rewrites every draft still waiting for this lead, for example after the user adds a person they both know. */
+export async function redraftLead(db: Db, userId: string, leadId: string, now = new Date()) {
+  const lead = await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) });
+  if (!lead) throw new DraftError("Lead not found");
+  const waiting = await db.query.messages.findMany({ where: and(eq(messages.userId, userId), eq(messages.leadId, leadId), inArray(messages.status, ACTIVE)) });
+  if (!waiting.length) return [];
+  for (const m of waiting) await supersede(db, userId, m, { ...lead, outreachStatus: (await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) }))!.outreachStatus });
+  await track(db, userId, "lead_redrafted", { leadId, drafts: waiting.length });
+  return requestDrafts(db, userId, [leadId], now);
 }
 
 /** Either or both: the user skips one channel's draft for this lead without rejecting the lead. */

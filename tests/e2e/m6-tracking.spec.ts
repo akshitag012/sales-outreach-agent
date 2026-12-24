@@ -73,9 +73,20 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
 test("M6: the admin page shows pilot metrics to an admin", async ({ page }) => {
   await signIn(page, "admin@example.com");
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Pilot metrics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   const row = page.getByTestId("admin-row").filter({ hasText: "tracking@acme.test" });
   await expect(row).toContainText("100% (1 of 1)"); // approved without edits
   await expect(row).toContainText("0 of 10"); // leads rejected
   await expect(row).toContainText("(1 of 1)"); // replies per contacted lead
+
+  // The admin opens that user's workspace to set it up, sees whose it is, and goes back.
+  await row.getByTestId("act-as-setup").click();
+  await expect(page.getByTestId("acting-as")).toContainText("tracking@acme.test");
+  await expect(page.getByTestId("user-email")).toHaveText("admin@example.com");
+  await page.goto("/today");
+  await expect(page.getByTestId("acting-as")).toBeVisible();
+  await expect(page.getByTestId("connect-gmail")).toHaveCount(0); // their Gmail is theirs to connect
+  await page.getByRole("button", { name: "Back to my workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+  await expect(page.getByTestId("acting-as")).toHaveCount(0);
 });
