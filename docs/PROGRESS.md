@@ -397,3 +397,37 @@ Covers V4, as decided on 22 Dec 2026.
 - Follow ups fall on days 3, 7 and 14 after the first outreach by default. They used to fall on days 3, 10 and 24.
 - The Follow ups page says "Days after your first message" and refuses days that do not go up.
 - A lead closes 7 days after the last follow up if there is no reply. It used to be 14.
+
+## Model bench: Opus, Kimi, real businesses, automatic judge (branch `eval-opus-fable`)
+
+- `evals/models.json` adds Opus 5.5, Opus 5.6 and Fable 5.2. `lib/llm/pricing.ts` prices Opus 5.6 and Fable 5.2, so the spend cap counts them at their real rate.
+- `scripts/eval/build-real-set.py` builds `evals/sets/private/real-businesses.v1.json` (git-ignored, the repo is public): Akshita's AI workshops, Portea corporate from the internal ICP doc without revenue figures, and QShala. Drafting leads are made up on `.test` domains.
+- `scripts/eval/judge.ts` scores every lead and draft against a written rubric, blind to the model. Default judge GLM 5.4, which is not in the comparison.
+
+## Baseline voice (branch `baseline-voice`, stacked on `eval-opus-fable`)
+
+Requested by Atishay on 24 Dec 2026: one baseline tone of voice for every outreach type until it is changed.
+
+- `prompts/baseline-voice.ts` (was `voice-foundation.ts`): `BASELINE_VOICE` notes (was `STARTER_VOICE`), the writing rules, a playbook for each outreach type (first email, first LinkedIn message, earlier contact, follow ups 1 to 3, LinkedIn follow up) and the banned words and patterns from the tone-of-voice rules. `BASELINE_VOICE_VERSION` is `baseline-v1` and is part of the draft and follow up writer prompt versions.
+- `lib/voice-lint.ts` checks each draft in code before the model's quality check: banned words and the user's own avoid list, dash punctuation, exclamation marks, emojis, bullets or bold, clear "not X but Y" contrasts, more than one question, a question as the subject. Problems go back to the writer for its one rewrite; a draft still failing is flagged.
+- What a user saves on the Voice page or gives as feedback still wins over the baseline, field by field.
+- Tests: 277 Vitest tests (8 new in `tests/unit/voice-lint.test.ts`); the voice, drafts and redraft Playwright flows pass.
+- Open: the baseline lives in code, so changing it for everyone is a code change. The admin version should make it editable there.
+
+### First live comparison on the real-business set (24 Dec 2026)
+
+One lead per business per model (3 per model) and 9 drafts per model. Judge GLM 5.4, rubric judge-v1. Total spend USD 11.72. A first read only: 3 leads per model cannot separate models.
+
+| Model | Leads found | Judge accepted | USD per accepted lead | Drafts accepted | USD per accepted draft |
+| --- | --- | --- | --- | --- | --- |
+| Opus 5.5 | 2 of 3 | 2 of 2 | 1.54 | 8 of 9 | 0.050 |
+| Opus 5.6 | 3 of 3 | 3 of 3 | 1.12 | 7 of 8 | 0.034 |
+| Sonnet 5.5 | 1 of 3 | 1 of 1 | 1.45 | 7 of 7 | 0.015 |
+| Haiku 5.5 | 3 of 3 | 2 of 3 | 0.34 | 5 of 9 | 0.002 |
+| DeepSeek V4.1 Flash | 3 of 3 | 3 of 3 | 0.08 | 6 of 7 | 0.001 |
+| DeepSeek V4 Pro | 3 of 3 | 3 of 3 | 0.14 | 0 of 9 written | - |
+| Kimi K3.1 Pro | 3 of 3 | 3 of 3 | 0.20 | 7 of 8 | 0.014 |
+
+- Before the baseline voice, about 2 in 9 drafts per model broke a baseline rule (banned word, dash, exclamation mark and so on). With baseline v1, 0 of 42.
+- The first baseline made models drop QShala's quiz (one question rule). v1.1 lets a hook win; QShala drafts accepted rose to 2 of 3 for four of five models.
+- DeepSeek models can spend the whole drafting budget thinking and return nothing. 4,000 tokens helped (V4 Pro 0 to 4 of 9) but did not fix it.

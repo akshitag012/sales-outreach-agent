@@ -113,7 +113,7 @@ describe("Past events in research and drafting", () => {
     const { msg, prompts } = await draftWith([DRAFT, FIXED]);
     expect(prompts[0]!.today).toBe(TODAY);
     expect(prompts[0]!.lead.reason).not.toContain("starting now");
-    expect(prompts[1]!.fixFromLastAttempt[0]).toContain("6 days ago");
+    expect(prompts[1]!.fixFromLastAttempt.join(" ")).toContain("6 days ago");
     expect(msg.status).toBe("drafted");
     expect(msg.generatedText).toContain("had its inauguration");
   });
@@ -121,6 +121,6 @@ describe("Past events in research and drafting", () => {
   it("flags the draft for the user when the rewrite still has it wrong", async () => {
     const { msg } = await draftWith([DRAFT]);
     expect(msg.status).toBe("flagged");
-    expect(msg.quality!.reasons[0]).toContain("11 December 2026 as still to come");
+    expect(msg.quality!.reasons.join(" ")).toContain("11 December 2026 as still to come");
   });
 });

@@ -8,7 +8,7 @@ import { fixtureGoogle, resetFixtureMailboxes } from "@/lib/google/fixture";
 import { draftLeadMessages } from "@/lib/services/drafts";
 import { getVoiceProfile, saveHook, saveVoiceNotes } from "@/lib/services/voice";
 import type { DraftWriterVars } from "@/prompts/draft-writer";
-import { STARTER_VOICE, VOICE_FOUNDATION } from "@/prompts/voice-foundation";
+import { BASELINE_VOICE, VOICE_FOUNDATION } from "@/prompts/baseline-voice";
 import { testDb, userWithIcp } from "../helpers";
 
 let db: Db;
@@ -29,16 +29,16 @@ async function voiceUsed(userId: string) {
   return readInput<DraftWriterVars>(req.user).voice;
 }
 
-describe("Starting voice (V5)", () => {
-  it("drafts use the starter voice before the user sets one up", async () => {
+describe("Baseline voice (V5)", () => {
+  it("drafts use the baseline voice before the user sets one up", async () => {
     const { user } = await userWithIcp(db);
     expect(await getVoiceProfile(db, user.id)).toBeUndefined();
-    expect(await voiceUsed(user.id)).toEqual({ notes: STARTER_VOICE, examples: [], hookText: null });
+    expect(await voiceUsed(user.id)).toEqual({ notes: BASELINE_VOICE, examples: [], hookText: null });
   });
 
-  it("the user's edit of the starter voice is saved, used, and kept when they add a hook", async () => {
+  it("the user's edit of the baseline voice is saved, used, and kept when they add a hook", async () => {
     const { user } = await userWithIcp(db);
-    const mine = { ...STARTER_VOICE, tone: "Dry and brief", offer: "I run two hour AI workshops." };
+    const mine = { ...BASELINE_VOICE, tone: "Dry and brief", offer: "I run two hour AI workshops." };
     await saveVoiceNotes(db, user.id, mine);
     expect(await getVoiceProfile(db, user.id)).toMatchObject({ mode: "starter", notes: mine });
     expect((await voiceUsed(user.id)).notes).toEqual(mine);
@@ -49,10 +49,10 @@ describe("Starting voice (V5)", () => {
 
   it("leaves a guessed offer out of drafts until the user confirms it", async () => {
     const { user } = await userWithIcp(db);
-    const guess = { ...STARTER_VOICE, offer: "I run two hour AI workshops.", proof: "Guest lecturer.", unconfirmed: ["offer" as const] };
+    const guess = { ...BASELINE_VOICE, offer: "I run two hour AI workshops.", proof: "Guest lecturer.", unconfirmed: ["offer" as const] };
     await saveVoiceNotes(db, user.id, guess);
     const before = (await voiceUsed(user.id)).notes;
-    expect(before).toEqual({ ...STARTER_VOICE, proof: "Guest lecturer." });
+    expect(before).toEqual({ ...BASELINE_VOICE, proof: "Guest lecturer." });
     expect(JSON.stringify(before)).not.toContain("two hour");
     await db.delete(s.leads).where(eq(s.leads.userId, user.id));
     await saveVoiceNotes(db, user.id, { ...guess, unconfirmed: [] });
