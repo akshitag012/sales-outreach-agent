@@ -94,6 +94,23 @@ Without `--unblind` it prints only cost, speed and errors. Both save `summary.cs
 
 Everything is in `evals/runs/<run-id>/`, which git ignores because live runs contain real people's details: `manifest.json` (settings, models, seed), `calls.jsonl` (model, tokens, cost, latency, errors per call), `outputs.jsonl`, `failures.jsonl`, `traces.jsonl`, `reviews.jsonl`.
 
+## 7. Automatic judge (optional, cheap)
+
+For a first read before anyone reviews by hand:
+
+```bash
+pnpm tsx --env-file=.env.local scripts/eval/judge.ts latest --max-usd 2
+```
+
+One model that is not in the run (default `z-ai/glm-5.4`, change it with `--judge`) scores every lead for fit, exclusions, whether the evidence backs the reason, and the right contact, and every draft for accuracy, relevance, voice and whether it does its follow up step. It also says accept or reject. It never sees which model wrote what. It costs about USD 0.005 per output. Results go to `judgments.jsonl` and `judge-summary.csv` in the run folder. Running it again skips outputs it has already judged.
+
+The judge is one model with its own taste and cannot open the sources, so treat it as a first read. Make a default switch only after the blind human review agrees.
+
+## Eval sets
+
+- `evals/sets/sample-accounts.v1.json`: two made-up accounts (portea and coaching), committed.
+- `evals/sets/private/real-businesses.v1.json`: three real sellers, Akshita's AI workshops, Portea Medical's corporate business and QShala. Git ignores it because the Portea ICP lists real clients (revenue figures are left out). Rebuild it with `python3 scripts/eval/build-real-set.py`. Its drafting leads are made up, on `.test` domains.
+
 ## Limits
 
 - One run is a small sample. Repeat it before switching a default, with at least 20 reviewed leads per model if the choice matters.
