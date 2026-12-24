@@ -6,6 +6,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-sonnet-5-5": { input: 2, output: 10 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
   "claude-opus-5-5": { input: 4, output: 20 },
+  "claude-opus-5-6": { input: 4, output: 20 },
+  "claude-fable-5-2": { input: 8, output: 40 },
   "deepseek/deepseek-v4.1-flash": { input: 0.05, output: 0.48 },
   "qwen/qwen4-35b-a3b": { input: 0.02, output: 0.14 },
 };
