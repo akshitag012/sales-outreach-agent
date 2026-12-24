@@ -15,6 +15,7 @@ export function productionProblems(env: Env): string[] {
   need("AUTH_GOOGLE_ID", "Google sign in and Gmail");
   need("AUTH_GOOGLE_SECRET", "Google sign in and Gmail");
   if (bytes(env.ENCRYPTION_KEY ?? "") !== 32) out.push("ENCRYPTION_KEY must be 32 random bytes in base64: it protects the stored Google tokens");
+  if (env.SELF_SETUP !== "1") need("ADMIN_EMAILS", "who sets up each user's workspace. Without it no one can, unless SELF_SETUP=1 lets every user set up their own");
   need("ALLOWED_EMAILS", 'who may sign in, because every user spends your model credit. Use "*" to open it to everyone');
   need("INNGEST_EVENT_KEY", "research runs last longer than one request may");
   need("INNGEST_SIGNING_KEY", "it stops strangers from starting jobs");

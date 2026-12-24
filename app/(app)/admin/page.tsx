@@ -1,18 +1,22 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/auth";
 import { Card, PageHeader } from "@/components/ui";
-import { allUserMetrics, isAdmin } from "@/lib/services/admin";
+import { allUserMetrics } from "@/lib/services/admin";
+import { actAsAction } from "./actions";
 
 const pct = (n: number | null) => (n === null ? "-" : `${Math.round(n * 100)}%`);
 const usd = (n: number | null) => (n === null ? "-" : `$${n.toFixed(3)}`);
 
 export default async function AdminPage() {
-  const { db, user } = await requireUser();
-  if (!isAdmin(user.email)) notFound();
+  const { db, realUser, role } = await requireUser();
+  if (role !== "admin") notFound();
   const rows = await allUserMetrics(db);
   return (
     <>
-      <PageHeader title="Pilot metrics" description="Per user, from the app's own tables. Visible only to emails in ADMIN_EMAILS." />
+      <PageHeader
+        title="Users"
+        description="Set up a user's workspace (ICP, voice, follow ups, daily leads) or see what they see. Their Gmail is connected by them, from the user view. Metrics are per user, from the app's own tables. Visible only to emails in ADMIN_EMAILS."
+      />
       <Card>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1000px] text-sm" data-testid="admin-table">
@@ -25,7 +29,8 @@ export default async function AdminPage() {
                 <th className="pr-3">Replies per contacted lead</th>
                 <th className="pr-3">Cost per lead</th>
                 <th className="pr-3">Cost per approved draft</th>
-                <th>Total cost</th>
+                <th className="pr-3">Total cost</th>
+                <th>Workspace</th>
               </tr>
             </thead>
             <tbody>
@@ -50,7 +55,18 @@ export default async function AdminPage() {
                   </td>
                   <td className="pr-3">{usd(r.costPerLead)}</td>
                   <td className="pr-3">{usd(r.costPerApprovedDraft)}</td>
-                  <td>{usd(r.costUsd)}</td>
+                  <td className="pr-3">{usd(r.costUsd)}</td>
+                  <td>
+                    <form action={actAsAction} className="flex flex-col items-start gap-1">
+                      <input type="hidden" name="userId" value={r.userId} />
+                      <button name="to" value="setup" className="text-xs underline" data-testid="act-as-setup">
+                        {r.userId === realUser.id ? "My setup" : "Set up"}
+                      </button>
+                      <button name="to" value="today" className="text-xs underline" data-testid="act-as-today">
+                        User view
+                      </button>
+                    </form>
+                  </td>
                 </tr>
               ))}
             </tbody>
