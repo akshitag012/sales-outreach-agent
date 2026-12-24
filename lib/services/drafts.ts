@@ -14,7 +14,7 @@ import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
 import { getAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
-import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
+import { confirmedNotes, EDIT_TO_LEARN, getVoiceProfile, learnFromEdit } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
 import { editDistance, wordCount } from "@/lib/text";
 import type { ContactLine, QualityResult } from "@/lib/types";
@@ -28,7 +28,7 @@ import { isAway } from "@/lib/ooo";
 import { todayFor } from "@/lib/today";
 import { correctReason, timingProblems } from "@/lib/timing";
 import { rejectLead } from "./research";
-import { withSignOff, type Sender } from "@/lib/signature";
+import { stripSignOff, withSignOff, type Sender } from "@/lib/signature";
 
 const senderOf = (u: { name: string | null; signature: string | null } | undefined): Sender => ({
   name: u?.name ?? null,
@@ -192,7 +192,8 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   // V5: with nothing saved, or only a hook, the baseline voice supplies the style.
   const voiceVars: DraftWriterVars["voice"] = {
     notes: confirmedNotes(voice?.notes ?? BASELINE_VOICE),
-    examples: voice?.mode === "learned" ? voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) : [],
+    // Learned examples, and drafts the user rewrote before approving (newest first), whatever the mode.
+    examples: (voice?.examples ?? []).slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })),
     hookText: voice?.mode === "hook" ? voice.hookText : null,
   };
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
@@ -219,6 +220,7 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
     voice: voiceVars,
     priorContact: prior,
     feedbackNotes: notes,
+    warmIntro: lead.warmIntro ?? null,
   };
 }
 
@@ -567,6 +569,10 @@ export async function approveMessage(
     await db.update(leads).set({ outreachStatus: "approved" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
   }
   await track(db, userId, "draft_approved", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, edited: distance > 0, editDistance: distance });
+  if (distance >= EDIT_TO_LEARN) {
+    const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+    await learnFromEdit(db, userId, { subject, body: stripSignOff(body, senderOf(user), lead.company) });
+  }
   if (gmail) await track(db, userId, "gmail_draft_created", { messageId: msg.id, gmailDraftId: gmail.draftId });
   return updated!;
 }

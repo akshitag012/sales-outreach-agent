@@ -145,6 +145,31 @@ export async function saveVoiceNotes(db: Db, userId: string, notes: VoiceNotes) 
   await db.update(voiceProfiles).set({ notes: parsed }).where(and(eq(voiceProfiles.userId, userId), eq(voiceProfiles.id, existing.id)));
 }
 
+/** An approved draft counts as the user's own writing when they changed at least this many characters. */
+export const EDIT_TO_LEARN = 15;
+
+/**
+ * D4: a draft the user rewrote before approving is their own writing. It is kept as a voice example, newest first,
+ * so later drafts follow it. At most VOICE_SHOW examples are kept; the oldest edited example goes first.
+ */
+export async function learnFromEdit(db: Db, userId: string, ex: { subject: string | null; body: string }) {
+  const body = ex.body.trim();
+  if (!body) return;
+  const existing = await getVoiceProfile(db, userId);
+  const example: VoiceExample = { subject: ex.subject ?? undefined, body: body.slice(0, 4000), sentAt: new Date().toISOString(), source: "edited" };
+  const examples = [example, ...(existing?.examples ?? [])];
+  while (examples.length > VOICE_SHOW) {
+    const oldestEdited = examples.map((e) => e.source).lastIndexOf("edited");
+    examples.splice(oldestEdited > 0 ? oldestEdited : examples.length - 1, 1);
+  }
+  if (existing) {
+    await db.update(voiceProfiles).set({ examples }).where(and(eq(voiceProfiles.userId, userId), eq(voiceProfiles.id, existing.id)));
+  } else {
+    await db.insert(voiceProfiles).values({ userId, mode: "starter", notes: null, examples });
+  }
+  await track(db, userId, "voice_learned_from_edit", { examples: examples.length });
+}
+
 /** V2: a free text hook idea instead of a learned voice. */
 export async function saveHook(db: Db, userId: string, hookText: string) {
   const text = hookText.trim();
