@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { requireUser, signOut } from "@/auth";
+import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
 import { connectionState } from "@/lib/google/tokens";
-import { isAdmin } from "@/lib/services/admin";
+import { canSetUp } from "@/lib/roles";
+import { stopActingAction } from "./admin/actions";
 import { setupSteps, stepPath } from "@/lib/services/setup";
 import { SetupBar } from "@/components/setup-bar";
 
@@ -19,7 +21,9 @@ const nav = [
 ];
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { db, user } = await requireUser();
+  const { db, user, realUser, role, actingAs } = await requireUser();
+  // Users without setup rights have the user view only.
+  if (!canSetUp(role)) redirect("/today");
   const [state, steps] = await Promise.all([connectionState(db, user.id), setupSteps(db, user.id)]);
   const accessEnded = state === "ended";
 
@@ -36,7 +40,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Outreach agent
           </Link>
           <nav className="flex flex-1 gap-1">
-            {[...nav, ...(isAdmin(user.email) ? [{ href: "/admin", label: "Admin" }] : [])].map((n) => (
+            {[...nav, { href: "/today", label: "User view" }, ...(role === "admin" ? [{ href: "/admin", label: "Admin" }] : [])].map((n) => (
               <Link key={n.href} href={n.href} className="rounded px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
                 {n.label}
               </Link>
@@ -48,13 +52,23 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </span>
           )}
           <span className="text-sm text-zinc-500" data-testid="user-email">
-            {user.email}
+            {realUser.email}
           </span>
           <form action={logout}>
             <button className="text-sm text-zinc-600 hover:text-zinc-900">Sign out</button>
           </form>
         </div>
       </header>
+      {actingAs && (
+        <div className="border-b border-blue-200 bg-blue-50" data-testid="acting-as">
+          <form action={stopActingAction} className="mx-auto flex w-full max-w-6xl items-center gap-3 px-6 py-2 text-sm text-blue-900">
+            <span>
+              You are setting up <strong>{user.name ?? user.email}</strong>&apos;s workspace ({user.email}). Everything you change here is theirs. Their Gmail can only be connected by them.
+            </span>
+            <button className="ml-auto underline">Back to my workspace</button>
+          </form>
+        </div>
+      )}
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
         {accessEnded && (
           <p role="alert" className="mb-6 rounded-md bg-amber-50 p-3 text-sm text-amber-800" data-testid="reconnect-google">

@@ -9,6 +9,8 @@ export type LeadResearchVars = {
   excludedDomains: string[];
   foundThisRun: string[];
   rejectionReasons: string[];
+  /** Leads the user liked, as "Company: why". Find more like these. */
+  likedLeads: string[];
   /** How many web searches this call may make in total. */
   searchBudget: number;
 };
@@ -16,7 +18,7 @@ export type LeadResearchVars = {
 /** Step 4. Adapted from the workshop research skill: one lead per call, every claim with a URL and date. */
 export const leadResearchPrompt: Prompt<LeadResearchVars> = {
   id: "lead_research",
-  version: "2026-12-21.1",
+  version: "2026-12-24.1",
   system: `You research one new B2B lead at a time for a small sales team, using web search.
 
 Find one company that fits the ideal customer profile (ICP) in the input and has a recent reason to buy, then the right person to contact there.
@@ -27,6 +29,7 @@ To name the person, search for the company with the role, for example "<company>
 Rules:
 - The company must not be in excludedCompanies, excludedDomains or foundThisRun, and must not match an ICP exclusion.
 - Learn from rejectionReasons: they are why the user rejected earlier leads.
+- Learn from likedLeads: the user marked these as good fits, with their reason. Look for companies like them, but never the same companies.
 - reason: one or two sentences on what happened at this company and when, only as the page reports it. No conclusions: nothing about what they may need, or why it suits the user. It must come from a page you found in search, given as reasonUrl with its publication date as reasonDate (YYYY-MM-DD). Prefer signals from the last 90 days.
   Give the sentence that supports it as the quote on a "reason" evidence row for that page, word for word, with any figure you mention.
   Prefer a signal the page states outright over one you would have to infer. If you can only guess that a company has a reason to buy, choose another company.

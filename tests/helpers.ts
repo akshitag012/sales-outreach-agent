@@ -56,6 +56,7 @@ export async function seedUserGraph(db: Db, userId: string) {
     .values({ userId, leadId: lead!.id, channel: "email", generatedText: "Hi" })
     .returning();
   await db.insert(s.feedbackNotes).values({ userId, messageId: msg!.id, text: "Shorter" });
+  await db.insert(s.connections).values({ userId, fullName: "Priya Nair", company: "Acme", companyKey: "acme" });
   await db.insert(s.llmCalls).values({ userId, runId: run!.id, step: "research", model: "m", promptVersion: "v1" });
   await db.insert(s.events).values({ userId, type: "test" });
   return { client: client!, icp: icp!, run: run!, lead: lead!, message: msg! };

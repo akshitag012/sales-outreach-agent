@@ -1,10 +1,12 @@
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getDb } from "@/db";
 import { mayUseApp } from "@/lib/access";
 import { getUser, upsertUserOnSignIn } from "@/db/queries/users";
+import { ACT_AS_COOKIE, roleOf } from "@/lib/roles";
 
 declare module "next-auth" {
   interface Session {
@@ -62,14 +64,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
 });
 
-/** Returns the signed in user's row, or redirects to the landing page. */
+/**
+ * Returns the workspace to act on, or redirects to the landing page.
+ * `user` is the workspace: the signed in user's own, or, for an admin who opened another workspace to set it up,
+ * that user's. Every query filters by `user.id`. `realUser` is always the person signed in.
+ */
 export async function requireUser() {
   const session = await auth();
   const uid = session?.user?.id;
   if (!uid) redirect("/");
   const db = await getDb();
-  const user = await getUser(db, uid);
+  const realUser = await getUser(db, uid);
   // The JWT can outlive the row after Delete all my data.
-  if (!user) redirect("/");
-  return { db, user };
+  if (!realUser) redirect("/");
+  const role = roleOf(realUser.email);
+  if (role === "admin") {
+    const target = (await cookies()).get(ACT_AS_COOKIE)?.value;
+    if (target && /^[0-9a-f-]{36}$/i.test(target) && target !== realUser.id) {
+      const other = await getUser(db, target);
+      if (other) return { db, user: other, realUser, role, actingAs: true as const };
+    }
+  }
+  return { db, user: realUser, realUser, role, actingAs: false as const };
 }

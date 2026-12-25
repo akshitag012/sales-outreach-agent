@@ -41,6 +41,8 @@ export type DraftWriterVars = {
   feedbackNotes: string[];
   /** Reasons the quality check failed the previous attempt, if this is a retry. */
   fixFromLastAttempt: string[];
+  /** Someone the sender and the lead both know, as the sender typed it. */
+  warmIntro?: string | null;
 };
 
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
@@ -56,6 +58,7 @@ Rules:
 - Shape the message to the sub persona and what they care about.
 - lead.about describes the person. You may refer to one sourced line (guess false), such as a recent talk or article, if it fits naturally. Never state a guess line as fact, and never mention LinkedIn.
 - If priorContact is not empty, mention the earlier contact briefly and accurately (for example "since we spoke in March").
+- If warmIntro is given, say in one clause near the start that you both know that person (for example "We both know Priya Nair"). Never say they suggested you write, introduced you, or vouched for you.
 - Compare every date with today: an event that has passed is in the past tense. Leave out a date that adds nothing.
 - Make exactly one ask, at the end, and keep it small (a short call or a yes or no question).
 - Only state facts about the lead that appear in the lead's reason or evidence. Do not invent numbers, names, clients or results.

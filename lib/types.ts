@@ -102,7 +102,8 @@ export const VoiceExampleSchema = z.object({
   to: z.string().optional(),
   sentAt: z.string().optional(),
   gmailMessageId: z.string().optional(),
-  source: z.enum(["gmail", "pasted"]),
+  /** "edited": a draft the user rewrote before approving it (their own words). */
+  source: z.enum(["gmail", "pasted", "edited"]),
 });
 export type VoiceExample = z.infer<typeof VoiceExampleSchema>;
 
@@ -119,6 +120,8 @@ export type RunContext = {
   excludedDomains: string[];
   excludedCompanies: string[];
   rejectionReasons: string[];
+  /** Leads the user marked a good fit, as "Company: their note". Missing in runs made before lead feedback. */
+  likedLeads?: string[];
 };
 
 /** R2: one line of "About {name}". Sourced lines carry a search result URL; inferred lines are marked guess. */
