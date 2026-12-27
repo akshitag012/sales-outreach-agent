@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { createPgliteDb, type Db } from "@/db";
 import * as s from "@/db/schema";
 import { encrypt } from "@/lib/crypto";
@@ -56,6 +57,7 @@ export async function seedUserGraph(db: Db, userId: string) {
     .values({ userId, leadId: lead!.id, channel: "email", generatedText: "Hi" })
     .returning();
   await db.insert(s.feedbackNotes).values({ userId, messageId: msg!.id, text: "Shorter" });
+  await db.insert(s.connections).values({ userId, fullName: "Priya Nair", company: "Acme", companyKey: "acme" });
   await db.insert(s.llmCalls).values({ userId, runId: run!.id, step: "research", model: "m", promptVersion: "v1" });
   await db.insert(s.events).values({ userId, type: "test" });
   return { client: client!, icp: icp!, run: run!, lead: lead!, message: msg! };
@@ -82,5 +84,7 @@ export async function userWithIcp(db: Db, email = "founder@acme.test") {
   await discoverClients(db, user.id, google);
   const draft = await draftIcp(db, user.id);
   const icp = await saveIcp(db, user.id, { sections: draft.sections, gapQuestions: [], source: "discovery" });
-  return { user, google, icp };
+  // The acceptance tests were written for 10 leads a run; the app default is 5 since the Dec 2026 cost review.
+  const [withTarget] = await db.update(s.users).set({ leadTarget: 10 }).where(eq(s.users.id, user.id)).returning();
+  return { user: withTarget!, google, icp };
 }

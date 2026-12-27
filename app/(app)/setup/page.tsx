@@ -4,7 +4,8 @@ import { setupSteps } from "@/lib/services/setup";
 
 /** Sends the user to the one setup task left to do, or Home once setup is finished. */
 export default async function SetupPage() {
-  const { db, user } = await requireUser();
+  const { db, user, role } = await requireUser();
+  if (role === "user") redirect("/today");
   const next = (await setupSteps(db, user.id)).find((s) => !s.done);
   redirect(next ? next.href : "/dashboard");
 }

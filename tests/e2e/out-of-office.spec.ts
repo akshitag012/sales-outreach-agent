@@ -9,7 +9,7 @@ test("T6b: an out of office reply pauses the lead, shows the return date, and th
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
   await page.getByRole("link", { name: "Review drafts" }).click();
   const cards = page.getByTestId("draft-card");
-  await expect(cards).toHaveCount(10, { timeout: 30_000 });
+  await expect(cards).toHaveCount(5, { timeout: 30_000 });
   const copperCard = cards.filter({ hasText: "Copperleaf Bank" });
   await copperCard.getByTestId("draft-email").getByRole("button", { name: "Approve and create Gmail draft" }).click();
   await expect(page.getByTestId("gmail-draft").filter({ hasText: "Copperleaf Bank" })).toBeVisible();

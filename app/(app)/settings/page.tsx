@@ -65,12 +65,12 @@ export default async function SettingsPage() {
 
         <Card
           title="Every morning"
-          description="At 9:00 AM the app checks Gmail for sent emails and replies, drafts the follow ups that are due and updates the summary on your home page. Turn this on to also find new leads every morning."
+          description="At 9:00 AM the app checks Gmail for sent emails and replies, drafts the follow ups that are due and updates the summary on your home page. Turn this on to also find new leads every weekday morning, Monday to Friday."
         >
           <form action={saveDailyRunAction} className="flex items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="dailyRun" defaultChecked={user.dailyRunEnabled} />
-              Find {user.leadTarget} new leads every morning
+              Find {user.leadTarget} new leads every weekday morning
             </label>
             <Button type="submit" variant="secondary">Save</Button>
           </form>

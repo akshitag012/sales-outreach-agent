@@ -51,7 +51,7 @@ export const users = pgTable("users", {
   }),
   enrichmentKeyEnc: text("enrichment_key_enc"),
   /** R1: leads per run, 5 to 25. */
-  leadTarget: integer("lead_target").notNull().default(10),
+  leadTarget: integer("lead_target").notNull().default(5),
   dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
   /** T5: email the daily digest from the user's own Gmail to themselves. Off until the user opts in. */
   digestEmailEnabled: boolean("digest_email_enabled").notNull().default(false),
@@ -184,7 +184,7 @@ export const researchRuns = pgTable(
       .notNull()
       .default("queued"),
     trigger: text("trigger", { enum: ["manual", "daily"] }).notNull().default("manual"),
-    leadTarget: integer("lead_target").notNull().default(10),
+    leadTarget: integer("lead_target").notNull().default(5),
     leadsCompleted: integer("leads_completed").notNull().default(0),
     /** Lead attempts, including ones discarded by validation. */
     attempts: integer("attempts").notNull().default(0),
@@ -265,6 +265,12 @@ export const leads = pgTable(
     draftRequestedAt: timestamp("draft_requested_at", { withTimezone: true }),
     /** Why the last drafting attempt failed, shown to the user. */
     draftError: text("draft_error"),
+    /** The user's verdict on the lead itself: "good" feeds the next run as an example to find more of. */
+    fitFeedback: text("fit_feedback", { enum: ["good", "bad"] }),
+    /** Why the user liked or disliked the lead, in their words or a picked reason. */
+    fitNote: text("fit_note"),
+    /** A person the user and the lead both know, typed in by the user. Drafts may mention them. */
+    warmIntro: text("warm_intro"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -383,7 +389,28 @@ export const events = pgTable(
 );
 
 /** Every table that holds per-user rows. Delete all my data walks this list. */
+/** The user's own LinkedIn connections, uploaded from LinkedIn's data export. Used to show warm paths to a lead. */
+export const connections = pgTable(
+  "connections",
+  {
+    id: id(),
+    userId: userId(),
+    fullName: text("full_name").notNull(),
+    company: text("company"),
+    /** Lower case company name without suffixes such as Pvt Ltd, for matching against leads. */
+    companyKey: text("company_key"),
+    position: text("position"),
+    email: text("email"),
+    profileUrl: text("profile_url"),
+    connectedOn: date("connected_on"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("connections_user_company_idx").on(t.userId, t.companyKey)],
+);
+
 export const userOwnedTables = [
+  connections,
   events,
   llmCalls,
   feedbackNotes,

@@ -12,7 +12,7 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
   await page.getByRole("link", { name: "Review drafts" }).click();
   const cards = page.getByTestId("draft-card");
-  await expect(cards).toHaveCount(10, { timeout: 30_000 });
+  await expect(cards).toHaveCount(5, { timeout: 30_000 });
 
   // Approve Copperleaf's email; the user then sends it from Gmail (simulated in the fixture mailbox).
   await cards.filter({ hasText: "Copperleaf Bank" }).getByTestId("draft-email").getByRole("button", { name: "Approve and create Gmail draft" }).click();
@@ -35,7 +35,7 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   const day3 = await (await page.request.post("/api/test/fixtures", { data: { action: "daily", days: 3.1 } })).json();
   expect(day3.followUpsDrafted).toBe(1);
   // The home page digest: drafts awaiting approval, follow ups due, replies.
-  expect(day3.digest.awaitingApproval).toHaveLength(15);
+  expect(day3.digest.awaitingApproval).toHaveLength(7);
   expect(day3.digest.followUpsDue).toEqual([{ company: "Copperleaf Bank", stepNumber: 1 }]);
   expect(day3.digest.replies).toEqual([]);
   // Opted in: the digest went from the user's Gmail to the user, and only to them.
@@ -53,8 +53,8 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Check Gmail now" }).click();
   await expect(page.getByTestId("count-replies")).toHaveText("1");
-  // 9 other leads' drafts (email and LinkedIn); Copperleaf's follow up and LinkedIn draft left the queue.
-  await expect(page.getByTestId("count-awaiting")).toHaveText("13");
+  // 4 other leads' drafts (email and LinkedIn); Copperleaf's follow up and LinkedIn draft left the queue.
+  await expect(page.getByTestId("count-awaiting")).toHaveText("5");
   await expect(page.getByTestId("count-follow-ups")).toHaveText("0");
   await page.goto("/drafts");
   await expect(cards.filter({ hasText: "Copperleaf Bank" })).toHaveCount(0);
@@ -73,9 +73,20 @@ test("M6: sent detection, follow up after 3 days, reply stops the sequence, home
 test("M6: the admin page shows pilot metrics to an admin", async ({ page }) => {
   await signIn(page, "admin@example.com");
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Pilot metrics" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   const row = page.getByTestId("admin-row").filter({ hasText: "tracking@acme.test" });
   await expect(row).toContainText("100% (1 of 1)"); // approved without edits
-  await expect(row).toContainText("0 of 10"); // leads rejected
+  await expect(row).toContainText("0 of 5"); // leads rejected
   await expect(row).toContainText("(1 of 1)"); // replies per contacted lead
+
+  // The admin opens that user's workspace to set it up, sees whose it is, and goes back.
+  await row.getByTestId("act-as-setup").click();
+  await expect(page.getByTestId("acting-as")).toContainText("tracking@acme.test");
+  await expect(page.getByTestId("user-email")).toHaveText("admin@example.com");
+  await page.goto("/today");
+  await expect(page.getByTestId("acting-as")).toBeVisible();
+  await expect(page.getByTestId("connect-gmail")).toHaveCount(0); // their Gmail is theirs to connect
+  await page.getByRole("button", { name: "Back to my workspace" }).click();
+  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+  await expect(page.getByTestId("acting-as")).toHaveCount(0);
 });

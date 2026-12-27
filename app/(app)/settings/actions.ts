@@ -8,15 +8,20 @@ import { deleteAllUserData, disconnectGoogle } from "@/db/queries/users";
 import { encrypt } from "@/lib/crypto";
 import { getGoogle } from "@/lib/google";
 
+/** Only the owner of a workspace may disconnect its Gmail or delete it, never an admin setting it up. */
+const OWNER_ONLY = "Only the owner of this workspace can do this. Stop setting it up first.";
+
 export async function disconnectGoogleAction() {
-  const { db, user } = await requireUser();
+  const { db, user, actingAs } = await requireUser();
+  if (actingAs) throw new Error(OWNER_ONLY);
   await disconnectGoogle(db, user.id, await getGoogle());
   revalidatePath("/", "layout");
 }
 
 export async function deleteAllDataAction(formData: FormData) {
   if (formData.get("confirm") !== "DELETE") return;
-  const { db, user } = await requireUser();
+  const { db, user, actingAs } = await requireUser();
+  if (actingAs) throw new Error(OWNER_ONLY);
   await deleteAllUserData(db, user.id, await getGoogle());
   await signOut({ redirectTo: "/?deleted=1" });
 }

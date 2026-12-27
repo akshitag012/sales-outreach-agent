@@ -139,10 +139,18 @@ export async function buildRunContext(db: Db, userId: string, deps: ResearchDeps
     .orderBy(desc(leads.updatedAt))
     .limit(20);
 
+  const liked = await db
+    .select({ company: leads.company, note: leads.fitNote })
+    .from(leads)
+    .where(and(eq(leads.userId, userId), eq(leads.fitFeedback, "good")))
+    .orderBy(desc(leads.updatedAt))
+    .limit(20);
+
   return {
     excludedDomains: [...domains],
     excludedCompanies: [...companies],
     rejectionReasons: rejected.map((r) => r.reason!).filter(Boolean),
+    likedLeads: liked.map((l) => (l.note ? `${l.company}: ${l.note}` : l.company)),
   };
 }
 
@@ -226,6 +234,7 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
         excludedDomains: ctx.excludedDomains.slice(0, 500),
         foundThisRun: found.map((f) => f.company),
         rejectionReasons: ctx.rejectionReasons,
+        likedLeads: ctx.likedLeads ?? [],
         searchBudget: SEARCHES_PER_LEAD,
       },
       schema: LeadSchema,
@@ -460,11 +469,24 @@ export async function rejectLead(db: Db, userId: string, leadId: string, reason:
   if (!text) throw new Error("Give a reason so the next run can learn from it");
   const [row] = await db
     .update(leads)
-    .set({ outreachStatus: "rejected", rejectedReason: text.slice(0, 500), nextTouchAt: null })
+    .set({ outreachStatus: "rejected", rejectedReason: text.slice(0, 500), nextTouchAt: null, fitFeedback: "bad", fitNote: text.slice(0, 500) })
     .where(and(eq(leads.userId, userId), eq(leads.id, leadId)))
     .returning();
   if (!row) throw new Error("Lead not found");
   await track(db, userId, "lead_rejected", { leadId, reason: text.slice(0, 200) });
+  return row;
+}
+
+/** The user liked this lead. Its company and note go into later runs as an example to find more of. */
+export async function likeLead(db: Db, userId: string, leadId: string, note: string) {
+  const text = note.trim().slice(0, 500) || null;
+  const [row] = await db
+    .update(leads)
+    .set({ fitFeedback: "good", fitNote: text })
+    .where(and(eq(leads.userId, userId), eq(leads.id, leadId)))
+    .returning();
+  if (!row) throw new Error("Lead not found");
+  await track(db, userId, "lead_liked", { leadId, note: text?.slice(0, 200) ?? null });
   return row;
 }
 

@@ -9,8 +9,8 @@ test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) 
   await page.getByRole("button", { name: "Find leads" }).click();
   await expect(page).toHaveURL(/\/runs\//);
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
-  await expect(page.getByTestId("run-progress")).toHaveText("10 of 10 leads");
-  await expect(page.getByTestId("lead-row")).toHaveCount(10);
+  await expect(page.getByTestId("run-progress")).toHaveText("5 of 5 leads");
+  await expect(page.getByTestId("lead-row")).toHaveCount(5);
   await expect(page.getByText("No recent signal")).toBeVisible();
 
   await page.getByRole("link", { name: "All leads" }).click();
@@ -30,7 +30,7 @@ test("M4: find leads, watch progress, reject one, export CSV", async ({ page }) 
   const csv = await res.text();
   const lines = csv.trim().split("\r\n");
   expect(lines[0]).toContain("company,website,stakeholder_name");
-  expect(lines).toHaveLength(11);
+  expect(lines).toHaveLength(6);
   expect(csv).toContain("Already works with a competitor");
 
   // E2: the first export goes through Google's permission screen, later ones update the same sheet.

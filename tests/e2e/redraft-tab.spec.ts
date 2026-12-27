@@ -12,7 +12,7 @@ test("The Email tab stays while its draft is rewritten, and sample Gmail is labe
   await page.getByRole("button", { name: "Find leads" }).click();
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
   await page.getByRole("link", { name: "Review drafts" }).click();
-  await expect(page.getByTestId("draft-card")).toHaveCount(10, { timeout: 30_000 });
+  await expect(page.getByTestId("draft-card")).toHaveCount(5, { timeout: 30_000 });
 
   const copper = page.getByTestId("draft-card").filter({ hasText: "Copperleaf Bank" });
   const slow = (ms: number) => page.request.post("/api/test/fixtures", { data: { action: "slow-step", step: "draft_writer", ms } });

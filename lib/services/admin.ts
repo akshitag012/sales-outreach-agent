@@ -16,6 +16,7 @@ export function isAdmin(email: string | null | undefined) {
 }
 
 export type UserMetrics = {
+  userId: string;
   email: string;
   signedUpAt: Date;
   minutesToFirstApproval: number | null;
@@ -51,6 +52,7 @@ export async function userMetrics(db: Db, userId: string): Promise<UserMetrics |
   const replies = leadRows.filter((l) => l.outreachStatus === "replied").length;
   const sum = (steps?: string[]) => calls.filter((c) => !steps || steps.includes(c.step)).reduce((a, c) => a + c.costUsd, 0);
   return {
+    userId: user.id,
     email: user.email,
     signedUpAt: user.createdAt,
     minutesToFirstApproval: firstApproval ? Math.round((firstApproval.getTime() - user.createdAt.getTime()) / 60_000) : null,

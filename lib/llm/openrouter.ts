@@ -47,7 +47,8 @@ export const openRouterTransport: LlmTransport = {
     const key = process.env.OPENROUTER_API_KEY;
     if (!key) throw new Error("OPENROUTER_API_KEY is not set");
     const body: Json = {
-      model: req.model,
+      // With fallbacks, OpenRouter tries each model in order and bills only the one that answers.
+      ...(req.fallbackModels?.length ? { models: [req.model, ...req.fallbackModels] } : { model: req.model }),
       max_tokens: req.maxTokens,
       messages: [
         { role: "system", content: req.system },

@@ -41,17 +41,18 @@ const envKey = (step: string) => step.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
  * Provider and model for one pipeline step. LLM_PROVIDER picks the provider for every step;
  * LLM_PROVIDER_<STEP> and LLM_MODEL_<STEP> (for example LLM_MODEL_LEAD_RESEARCH) override one step.
  */
-export function modelFor(tier: ModelTier, step = ""): { provider: Provider; model: string } {
+export function modelFor(tier: ModelTier, step = ""): { provider: Provider; model: string; fallbacks?: string[] } {
   const env = process.env;
   const p = (step && env[`LLM_PROVIDER_${envKey(step)}`]) || env.LLM_PROVIDER || "anthropic";
   const provider: Provider = p === "openrouter" ? "openrouter" : "anthropic";
   const override = step ? env[`LLM_MODEL_${envKey(step)}`] : undefined;
   if (override) return { provider, model: override };
   if (provider === "openrouter") {
-    return {
-      provider,
-      model: tier === "haiku" ? (env.OPENROUTER_MODEL_FAST ?? OPENROUTER_DEFAULTS.fast) : (env.OPENROUTER_MODEL_STRONG ?? OPENROUTER_DEFAULTS.strong),
-    };
+    const model = tier === "haiku" ? (env.OPENROUTER_MODEL_FAST ?? OPENROUTER_DEFAULTS.fast) : (env.OPENROUTER_MODEL_STRONG ?? OPENROUTER_DEFAULTS.strong);
+    // OPENROUTER_MODEL_FALLBACK answers when the strong model errors or is down. A per-step LLM_MODEL_<STEP> has none,
+    // so eval arms always measure the model they name.
+    const fallback = tier === "sonnet" ? env.OPENROUTER_MODEL_FALLBACK?.trim() : undefined;
+    return fallback && fallback !== model ? { provider, model, fallbacks: [fallback] } : { provider, model };
   }
   return {
     provider,
@@ -109,7 +110,7 @@ export async function runStep<V, S extends z.ZodType>(
     budgetUsd?: number;
   },
 ): Promise<StepResult<z.infer<S>>> {
-  const { provider, model } = modelFor(opts.tier, opts.prompt.id);
+  const { provider, model, fallbacks } = modelFor(opts.tier, opts.prompt.id);
   const t = await transport(provider);
   let total = 0;
   let lastError = "";
@@ -119,12 +120,17 @@ export async function runStep<V, S extends z.ZodType>(
     const left = opts.budgetUsd === undefined ? undefined : opts.budgetUsd - total;
     let webSearch = opts.webSearch;
     const render = () => opts.prompt.user(webSearch && hasSearchBudget(opts.vars) ? { ...opts.vars, searchBudget: webSearch.maxUses } : opts.vars) + fix;
+    // Reserve for the dearest model that may answer, primary or fallback.
     const highest = () =>
-      ceilingUsd(provider, model, {
-        promptChars: opts.prompt.system.length + render().length,
-        maxTokens: opts.maxTokens ?? 8000,
-        searches: webSearch?.maxUses ?? 0,
-      });
+      Math.max(
+        ...[model, ...(fallbacks ?? [])].map((m) =>
+          ceilingUsd(provider, m, {
+            promptChars: opts.prompt.system.length + render().length,
+            maxTokens: opts.maxTokens ?? 8000,
+            searches: webSearch?.maxUses ?? 0,
+          }),
+        ),
+      );
     while (left !== undefined && webSearch && highest() > left && webSearch.maxUses > (webSearch.minUses ?? 1)) {
       webSearch = { ...webSearch, maxUses: webSearch.maxUses - 1 };
     }
@@ -154,6 +160,7 @@ export async function runStep<V, S extends z.ZodType>(
       response = await t.complete({
         step: opts.prompt.id,
         model,
+        ...(fallbacks ? { fallbackModels: fallbacks } : {}),
         system: opts.prompt.system,
         user: render(),
         maxTokens: opts.maxTokens ?? 8000,

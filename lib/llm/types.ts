@@ -5,6 +5,8 @@ export type Provider = "anthropic" | "openrouter";
 export type LlmRequest = {
   step: string;
   model: string;
+  /** OpenRouter only: models to try in order when the first errors or is unavailable. */
+  fallbackModels?: string[];
   system: string;
   user: string;
   maxTokens: number;

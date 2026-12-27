@@ -3,13 +3,14 @@ import { auth, signIn, testLoginEnabled } from "@/auth";
 import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { Button, Card, inputClass } from "@/components/ui";
+import { homeFor, roleOf } from "@/lib/roles";
 
 export default async function Landing(props: PageProps<"/">) {
   const params = await props.searchParams;
   const session = await auth();
   if (session?.user?.id) {
     const user = await getUser(await getDb(), session.user.id);
-    if (user) redirect("/setup");
+    if (user) redirect(homeFor(roleOf(user.email)));
   }
 
   async function google() {

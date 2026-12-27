@@ -431,3 +431,47 @@ One lead per business per model (3 per model) and 9 drafts per model. Judge GLM 
 - Before the baseline voice, about 2 in 9 drafts per model broke a baseline rule (banned word, dash, exclamation mark and so on). With baseline v1, 0 of 42.
 - The first baseline made models drop QShala's quiz (one question rule). v1.1 lets a hook win; QShala drafts accepted rose to 2 of 3 for four of five models.
 - DeepSeek models can spend the whole drafting budget thinking and return nothing. 4,000 tokens helped (V4 Pro 0 to 4 of 9) but did not fix it.
+
+## User version and admin roles (branch `user-version`, stacked on `baseline-voice`)
+
+Requested by Atishay on 24 Dec 2026: an admin version that sets up each user, and a polished user version for daily leads.
+
+Roles (`lib/roles.ts`)
+- Admins (`ADMIN_EMAILS`) get the setup pages, the Users page at `/admin` and a link to the user view. From `/admin` an admin can open any user's workspace to set up their ICP, voice, follow ups and daily runs, or see their user view. A banner shows whose workspace it is.
+- Everyone else lands on `/today` and cannot open the setup pages. `SELF_SETUP=1` lets every user set up their own workspace, as before (the Playwright server uses it).
+- While an admin works in someone else's workspace, `requireUser()` returns that user as `user` and the admin as `realUser`, so every query still filters by the workspace's user_id. Disconnect Google, Delete all my data and the Gmail search are refused; Gmail connect always uses the signed in person's own session.
+- The production check needs `ADMIN_EMAILS` unless `SELF_SETUP=1`.
+
+User view (`app/(user)`, GrowthStory AI design system, website variant, styles in `gs.css`)
+- `/today`: the day's leads, each with why now (source and Guess marks), about the person, and the drafts in tabs by channel. Edit and approve (emails go to Gmail drafts), skip a channel, or pick tone chips and a note to rewrite. Counts strip at the top. The page refreshes while drafts are written.
+- Lead feedback beside each lead: good fit or not a fit, reason chips and a note. Liked leads and notes go into the next research run (`likedLeads`) next to rejection reasons.
+- Warm paths beside each lead: the user's LinkedIn connections at that company (from their own `Connections.csv` export, uploaded on `/warm`), people they have emailed there (Gmail headers, on request), and a box for someone they both know. Saving a name rewrites the waiting drafts to mention that person in one line, never as a referral.
+- Edits teach the voice: a draft changed by 15 characters or more before approval is saved as a voice example (source "edited", newest first, at most 10) and used by later drafts in every voice mode.
+- Guided LinkedIn send: copy, open profile in a new tab, steps for Connect and Add a note or Message, then "Did you send it?" to mark it sent. "Copy for Claude in Chrome" copies an instruction that stops before Send.
+- `/help/linkedin`: sending by hand, and how to use Claude in Chrome in your own browser at your own risk, with LinkedIn's rules and limits. The app itself never requests or automates LinkedIn.
+- `/account`: sign off, time zone, Gmail, Delete all my data.
+
+Tests
+- 287 Vitest tests (new: `lead-feedback.test.ts`, `roles.test.ts`, production check for admins; delete all covers the connections table).
+- 22 Playwright flows pass, including the new `user-view.spec.ts` and the admin opening a user's workspace in `m6-tracking.spec.ts`.
+
+Open
+- Before deploying: add `ADMIN_EMAILS` in Vercel (the production check now requires it).
+- Out of office leads are hidden from `/today` until they are back; they still show in the setup Drafts page.
+- `priorContact` in `lib/services/drafts.ts` calls `domainOf(lead.website)`, which expects an email address. Not changed here.
+
+### Kimi fallback for research steps
+
+- `OPENROUTER_MODEL_FALLBACK` (set to `moonshotai/kimi-k3.1-pro`) answers lead research, LinkedIn lookup, person profile and other strong tier OpenRouter steps when DeepSeek V4.1 Flash errors or is down. OpenRouter tries the models in order and bills only the one that answers; the call log records which model answered.
+- The run budget reserves for the dearer of the two models, so a fallback can never push a run over its cap.
+- The fast tier (Qwen quality check) has no fallback, and a per-step `LLM_MODEL_<STEP>` turns it off for that step, so eval arms still measure the model they name.
+- Choice from the pooled evals: DeepSeek Flash 3 of 3 leads accepted at $0.08 each, Kimi 3 of 3 at $0.20, both fit 4.7 of 5.
+- Tests: 288 of 288 pass.
+
+### Cost review: 5 leads a day, weekdays only, no Kimi fallback
+
+- New users default to 5 leads a run (was 10). Migration 0014 moves users still on 10 to 5. The settings range stays 5 to 25.
+- The daily research run skips Saturday and Sunday in the user's time zone. Gmail sync, follow ups and the digest still run every day.
+- Kimi is no longer the default fallback: `OPENROUTER_MODEL_FALLBACK` is empty in `.env.example` and removed from Vercel. The fallback code stays, so setting the variable turns it back on.
+- Expected cost: about $11 a user a month (22 weekdays x 5 leads x $0.08 research + $0.019 a draft), down from about $30.
+- Tests: 291 of 291 pass, including `tests/unit/daily-weekdays.test.ts`.

@@ -17,6 +17,7 @@ const good = {
   AUTH_GOOGLE_SECRET: "x",
   ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
   ALLOWED_EMAILS: "a@example.com",
+  ADMIN_EMAILS: "a@example.com",
   INNGEST_EVENT_KEY: "x",
   INNGEST_SIGNING_KEY: "x",
   ANTHROPIC_API_KEY: "x",
@@ -25,6 +26,12 @@ const good = {
 describe("Production settings check", () => {
   it("passes a complete setup", () => {
     expect(productionProblems(good)).toEqual([]);
+  });
+
+  it("needs admins unless every user sets up their own workspace", () => {
+    const noAdmins: Record<string, string | undefined> = { ...good, ADMIN_EMAILS: undefined };
+    expect(productionProblems(noAdmins).join(" ")).toContain("ADMIN_EMAILS");
+    expect(productionProblems({ ...noAdmins, SELF_SETUP: "1" })).toEqual([]);
   });
 
   it.each([

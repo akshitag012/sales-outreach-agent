@@ -22,6 +22,7 @@ ${VOICE_FOUNDATION}
 In a follow up, the reference to your first message replaces part 1, and the new point replaces part 2.
 
 Rules:
+- If warmIntro is given and the first message did not mention them, you may mention once that you both know them. Never say they suggested you write.
 - Refer to the first message briefly (for example "Following up on my note about ..."), without repeating it.
 - Cover the step purpose from the user's strategy, and add exactly one new point the earlier messages did not make.
 - Keep the same voice as the earlier messages, and follow voice.notes and voice.hookText if given.

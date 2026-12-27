@@ -14,7 +14,7 @@ import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
 import { getAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
-import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
+import { confirmedNotes, EDIT_TO_LEARN, getVoiceProfile, learnFromEdit } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
 import { editDistance, wordCount } from "@/lib/text";
 import type { ContactLine, QualityResult } from "@/lib/types";
@@ -28,7 +28,7 @@ import { isAway } from "@/lib/ooo";
 import { todayFor } from "@/lib/today";
 import { correctReason, timingProblems } from "@/lib/timing";
 import { rejectLead } from "./research";
-import { withSignOff, type Sender } from "@/lib/signature";
+import { stripSignOff, withSignOff, type Sender } from "@/lib/signature";
 
 const senderOf = (u: { name: string | null; signature: string | null } | undefined): Sender => ({
   name: u?.name ?? null,
@@ -192,7 +192,8 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   // V5: with nothing saved, or only a hook, the baseline voice supplies the style.
   const voiceVars: DraftWriterVars["voice"] = {
     notes: confirmedNotes(voice?.notes ?? BASELINE_VOICE),
-    examples: voice?.mode === "learned" ? voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) : [],
+    // Learned examples, and drafts the user rewrote before approving (newest first), whatever the mode.
+    examples: (voice?.examples ?? []).slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })),
     hookText: voice?.mode === "hook" ? voice.hookText : null,
   };
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
@@ -219,6 +220,7 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
     voice: voiceVars,
     priorContact: prior,
     feedbackNotes: notes,
+    warmIntro: lead.warmIntro ?? null,
   };
 }
 
@@ -567,6 +569,10 @@ export async function approveMessage(
     await db.update(leads).set({ outreachStatus: "approved" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
   }
   await track(db, userId, "draft_approved", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, edited: distance > 0, editDistance: distance });
+  if (distance >= EDIT_TO_LEARN) {
+    const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
+    await learnFromEdit(db, userId, { subject, body: stripSignOff(body, senderOf(user), lead.company) });
+  }
   if (gmail) await track(db, userId, "gmail_draft_created", { messageId: msg.id, gmailDraftId: gmail.draftId });
   return updated!;
 }
@@ -579,7 +585,12 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
   await db.insert(feedbackNotes).values({ userId, messageId: msg.id, text: note.slice(0, 1000) });
   await track(db, userId, "feedback_added", { messageId: msg.id });
   if (!ACTIVE.includes(msg.status)) return [];
-  // The old draft leaves the queue now; the new one replaces it when the job finishes.
+  await supersede(db, userId, msg, lead);
+  return requestDrafts(db, userId, [lead.id], now);
+}
+
+/** Takes a draft out of the queue; the new one replaces it when the draft job finishes. */
+async function supersede(db: Db, userId: string, msg: Message, lead: Lead) {
   await db.update(messages).set({ status: "superseded" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
   if (msg.stepNumber > 0 && lead.outreachStatus === "drafted") {
     // With no other message left at this follow up step, the lead still needs it written.
@@ -598,7 +609,17 @@ export async function addFeedback(db: Db, userId: string, messageId: string, tex
       await db.update(leads).set({ outreachStatus: "follow_up_needed" }).where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
     }
   }
-  return requestDrafts(db, userId, [lead.id], now);
+}
+
+/** Rewrites every draft still waiting for this lead, for example after the user adds a person they both know. */
+export async function redraftLead(db: Db, userId: string, leadId: string, now = new Date()) {
+  const lead = await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) });
+  if (!lead) throw new DraftError("Lead not found");
+  const waiting = await db.query.messages.findMany({ where: and(eq(messages.userId, userId), eq(messages.leadId, leadId), inArray(messages.status, ACTIVE)) });
+  if (!waiting.length) return [];
+  for (const m of waiting) await supersede(db, userId, m, { ...lead, outreachStatus: (await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) }))!.outreachStatus });
+  await track(db, userId, "lead_redrafted", { leadId, drafts: waiting.length });
+  return requestDrafts(db, userId, [leadId], now);
 }
 
 /** Either or both: the user skips one channel's draft for this lead without rejecting the lead. */
