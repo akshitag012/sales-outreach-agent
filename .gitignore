@@ -53,3 +53,6 @@ next-env.d.ts
 # Personas describing real people, and live persona runs (real contact details)
 evals/personas/private/
 evals/persona-runs/
+
+# Eval sets built from real companies' internal data
+evals/sets/private/

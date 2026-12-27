@@ -103,7 +103,7 @@ describe("runner", () => {
     );
     const c = run.calls.find((x) => x.armId === "kimi-k3.1-pro" && x.step === "lead_research")!;
     expect(c).toMatchObject({ provider: "openrouter", model: KIMI, servedModel: KIMI, status: "ok", costSource: "mock", webSearches: 3, isRetry: false });
-    expect(c.costUsd).toBeCloseTo((c.inputTokens * 0.21 + c.outputTokens * 8.1) / 1e6 + 3 * 0.005, 8);
+    expect(c.costUsd).toBeCloseTo((c.inputTokens * 0.3 + c.outputTokens * 8) / 1e6 + 3 * 0.005, 8);
     expect(c.promptVersion).toBeTruthy();
   });
 
@@ -206,7 +206,7 @@ describe("spending limits", () => {
     expect(dir).toBeNull();
     expect(loadLive).not.toHaveBeenCalled();
     expect(readdirSync(runs)).toEqual([]);
-    expect(lines.join("\n")).toMatch(/Expected total: \$3\.37/);
+    expect(lines.join("\n")).toMatch(/Expected total: \$3\.45/);
     expect(lines.join("\n")).toContain("--live needs --max-usd");
   });
 
