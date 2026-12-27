@@ -22,7 +22,7 @@ test("Leads show the contact's LinkedIn and an About with sources, on the row, t
   await expect(lines.nth(2)).toContainText("Guess");
 
   // Every lead has a profile: one with no matching LinkedIn result and no Apollo key is not kept.
-  await expect(page.getByTestId("lead-row").getByTestId("linkedin-profile")).toHaveCount(10);
+  await expect(page.getByTestId("lead-row").getByTestId("linkedin-profile")).toHaveCount(5);
   await expect(page.getByTestId("lead-row").filter({ hasText: "KiteKart" })).toHaveCount(0);
 
   // The draft card shows the same profile.

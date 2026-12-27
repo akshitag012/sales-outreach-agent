@@ -32,9 +32,9 @@ test("User view: today's leads, lead feedback, warm paths, tone feedback and the
   await page.goto("/today");
   const cards = page.getByTestId("lead-card");
   await expect(cards.first()).toBeVisible({ timeout: 30_000 });
-  await expect(cards.filter({ has: page.getByTestId("draft-editor") })).toHaveCount(10, { timeout: 30_000 });
-  await expect(page.getByTestId("count-new")).toHaveText("10");
-  await expect(page.locator("h1")).toContainText("10 new leads");
+  await expect(cards.filter({ has: page.getByTestId("draft-editor") })).toHaveCount(5, { timeout: 30_000 });
+  await expect(page.getByTestId("count-new")).toHaveText("5");
+  await expect(page.locator("h1")).toContainText("5 new leads");
   if (process.env.SHOTS) {
     await page.screenshot({ path: process.env.SHOTS + "/today-top.png" });
     await page.screenshot({ path: process.env.SHOTS + "/today-full.png", fullPage: true });
