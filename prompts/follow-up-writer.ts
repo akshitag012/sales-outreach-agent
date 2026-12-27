@@ -1,7 +1,7 @@
 import { inputBlock } from "@/lib/llm";
 import type { Prompt } from "@/lib/llm/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
-import { VOICE_FOUNDATION } from "@/prompts/voice-foundation";
+import { BASELINE_VOICE_VERSION, VOICE_FOUNDATION } from "@/prompts/baseline-voice";
 import type { DraftWriterVars } from "./draft-writer";
 
 export type FollowUpWriterVars = Omit<DraftWriterVars, "stepNumber" | "priorContact"> & {
@@ -15,7 +15,7 @@ export type FollowUpWriterVars = Omit<DraftWriterVars, "stepNumber" | "priorCont
 /** Step 7 (T2). Adapted from the workshop follow up cadence. */
 export const followUpWriterPrompt: Prompt<FollowUpWriterVars> = {
   id: "follow_up_writer",
-  version: "2026-12-21.1",
+  version: `2026-12-24.1+${BASELINE_VOICE_VERSION}`,
   system: `You write a follow up to a B2B outreach message that got no reply. The user approves it before anything is sent; you only draft.
 
 ${VOICE_FOUNDATION}

@@ -21,7 +21,8 @@ import type { ContactLine, QualityResult } from "@/lib/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
-import { STARTER_VOICE } from "@/prompts/voice-foundation";
+import { BASELINE_VOICE } from "@/prompts/baseline-voice";
+import { voiceProblems } from "@/lib/voice-lint";
 import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
 import { todayFor } from "@/lib/today";
@@ -130,6 +131,10 @@ export async function writeChecked(
     /** The app adds the sign off; limits and the quality check see the final text. */
     sender?: Sender;
     company?: string | null;
+    /** The voice notes' "avoid" list, checked in code with the baseline's banned words. */
+    avoid?: string[];
+    /** The user's hook. It wins over the baseline, so a quiz may ask several questions. */
+    hook?: boolean;
     checkVars: Omit<QualityCheckVars, "channel" | "subject" | "body">;
   },
 ): Promise<{ written: Written; quality: QualityResult }> {
@@ -138,9 +143,12 @@ export async function writeChecked(
   let reasons: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
+    // Baseline voice checks run on the model's own text, before the app adds the sign off.
+    const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook });
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
     const { today, lead, evidence } = o.checkVars;
     reasons = [
+      ...voice,
       ...limitProblems(o.channel, written),
       ...timingProblems(`${written.subject ?? ""}\n${written.body}`, today, [lead.reason ?? "", ...evidence.map((e) => e.quote ?? "")]),
     ];
@@ -151,7 +159,7 @@ export async function writeChecked(
         vars: { channel: o.channel, subject: written.subject, body: written.body, ...o.checkVars },
         schema: QualitySchema,
         tier: "haiku",
-        maxTokens: 1000,
+        maxTokens: 2000,
       });
       reasons = data.pass ? [] : data.reasons.length ? data.reasons : ["The quality check failed without a reason."];
     }
@@ -181,9 +189,9 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   const persona = icp?.sections.whoToContact.find(
     (c: ContactLine) => c.subPersona.toLowerCase() === (lead.subPersona ?? "").toLowerCase(),
   );
-  // V5: with nothing saved, or only a hook, the starter voice supplies the style.
+  // V5: with nothing saved, or only a hook, the baseline voice supplies the style.
   const voiceVars: DraftWriterVars["voice"] = {
-    notes: confirmedNotes(voice?.notes ?? STARTER_VOICE),
+    notes: confirmedNotes(voice?.notes ?? BASELINE_VOICE),
     examples: voice?.mode === "learned" ? voice.examples.slice(0, 3).map((e) => ({ subject: e.subject, body: e.body })) : [],
     hookText: voice?.mode === "hook" ? voice.hookText : null,
   };
@@ -284,7 +292,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
             vars: { channel, stepNumber: 0, ...ctx, fixFromLastAttempt: fix },
             schema: WrittenSchema,
             tier: "sonnet",
-            maxTokens: 2000,
+            maxTokens: 4000,
           });
           return { subject: channel === "email" ? (data.subject ?? null) : null, body: data.body.trim() };
         };
@@ -308,7 +316,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
             vars: { ...rest, channel, stepNumber: step as 1 | 2 | 3, stepPurpose: purpose, thread, fixFromLastAttempt: fix },
             schema: WrittenSchema,
             tier: "sonnet",
-            maxTokens: 2000,
+            maxTokens: 4000,
           });
           return { subject, body: data.body.trim() };
         };
@@ -318,6 +326,8 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
         write,
         sender: senderOf(user),
         company: lead.company,
+        avoid: ctx.voice.notes.avoid,
+        hook: !!ctx.voice.hookText,
         checkVars: {
           today: ctx.today,
           lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: ctx.lead.reason },

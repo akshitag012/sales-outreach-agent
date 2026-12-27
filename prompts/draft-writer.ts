@@ -2,7 +2,7 @@ import { inputBlock } from "@/lib/llm";
 import type { Prompt } from "@/lib/llm/types";
 import type { VoiceExample, VoiceNotes } from "@/lib/types";
 
-import { VOICE_FOUNDATION } from "@/prompts/voice-foundation";
+import { BASELINE_VOICE_VERSION, VOICE_FOUNDATION } from "@/prompts/baseline-voice";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 
 export { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS };
@@ -46,7 +46,7 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: "2026-12-21.1",
+  version: `2026-12-24.1+${BASELINE_VOICE_VERSION}`,
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
 ${VOICE_FOUNDATION}
