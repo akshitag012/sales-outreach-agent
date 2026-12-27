@@ -51,7 +51,7 @@ export const users = pgTable("users", {
   }),
   enrichmentKeyEnc: text("enrichment_key_enc"),
   /** R1: leads per run, 5 to 25. */
-  leadTarget: integer("lead_target").notNull().default(10),
+  leadTarget: integer("lead_target").notNull().default(5),
   dailyRunEnabled: boolean("daily_run_enabled").notNull().default(false),
   /** T5: email the daily digest from the user's own Gmail to themselves. Off until the user opts in. */
   digestEmailEnabled: boolean("digest_email_enabled").notNull().default(false),
@@ -184,7 +184,7 @@ export const researchRuns = pgTable(
       .notNull()
       .default("queued"),
     trigger: text("trigger", { enum: ["manual", "daily"] }).notNull().default("manual"),
-    leadTarget: integer("lead_target").notNull().default(10),
+    leadTarget: integer("lead_target").notNull().default(5),
     leadsCompleted: integer("leads_completed").notNull().default(0),
     /** Lead attempts, including ones discarded by validation. */
     attempts: integer("attempts").notNull().default(0),

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { createPgliteDb, type Db } from "@/db";
 import * as s from "@/db/schema";
 import { encrypt } from "@/lib/crypto";
@@ -83,5 +84,7 @@ export async function userWithIcp(db: Db, email = "founder@acme.test") {
   await discoverClients(db, user.id, google);
   const draft = await draftIcp(db, user.id);
   const icp = await saveIcp(db, user.id, { sections: draft.sections, gapQuestions: [], source: "discovery" });
-  return { user, google, icp };
+  // The acceptance tests were written for 10 leads a run; the app default is 5 since the Dec 2026 cost review.
+  const [withTarget] = await db.update(s.users).set({ leadTarget: 10 }).where(eq(s.users.id, user.id)).returning();
+  return { user: withTarget!, google, icp };
 }

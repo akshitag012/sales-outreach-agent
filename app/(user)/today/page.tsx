@@ -77,7 +77,7 @@ export default async function TodayPage() {
       {v.cards.length === 0 ? (
         <div className="empty" data-testid="today-empty">
           <h2>No leads waiting</h2>
-          <p className="body">New leads arrive every morning at 9. You can add your LinkedIn connections in the meantime, so each lead shows who you know there.</p>
+          <p className="body">New leads arrive at 9 every weekday morning. You can add your LinkedIn connections in the meantime, so each lead shows who you know there.</p>
           <Link className="btn btn-soft" style={{ marginTop: 24 }} href="/warm">
             Add LinkedIn connections
           </Link>
@@ -128,7 +128,7 @@ export default async function TodayPage() {
         </>
       )}
       <footer className="foot pad mono-sm">
-        <span>Leads arrive every morning at 9 in your time zone</span>
+        <span>Leads arrive at 9 every weekday morning in your time zone</span>
         <Link href="/help/linkedin">How LinkedIn sending works</Link>
       </footer>
     </>

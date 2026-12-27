@@ -467,3 +467,11 @@ Open
 - The fast tier (Qwen quality check) has no fallback, and a per-step `LLM_MODEL_<STEP>` turns it off for that step, so eval arms still measure the model they name.
 - Choice from the pooled evals: DeepSeek Flash 3 of 3 leads accepted at $0.08 each, Kimi 3 of 3 at $0.20, both fit 4.7 of 5.
 - Tests: 288 of 288 pass.
+
+### Cost review: 5 leads a day, weekdays only, no Kimi fallback
+
+- New users default to 5 leads a run (was 10). Migration 0014 moves users still on 10 to 5. The settings range stays 5 to 25.
+- The daily research run skips Saturday and Sunday in the user's time zone. Gmail sync, follow ups and the digest still run every day.
+- Kimi is no longer the default fallback: `OPENROUTER_MODEL_FALLBACK` is empty in `.env.example` and removed from Vercel. The fallback code stays, so setting the variable turns it back on.
+- Expected cost: about $11 a user a month (22 weekdays x 5 leads x $0.08 research + $0.019 a draft), down from about $30.
+- Tests: 291 of 291 pass, including `tests/unit/daily-weekdays.test.ts`.

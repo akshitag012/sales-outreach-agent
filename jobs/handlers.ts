@@ -7,6 +7,7 @@ import { discoverClients } from "@/lib/services/discovery";
 import { draftLeads, requestDrafts } from "@/lib/services/drafts";
 import { createRun, executeRun } from "@/lib/services/research";
 import { runDaily } from "@/lib/services/tracking";
+import { isWeekend } from "@/lib/today";
 
 export type JobEvents = {
   "discovery/requested": { userId: string };
@@ -15,10 +16,14 @@ export type JobEvents = {
   "daily/user.requested": { userId: string };
 };
 
-/** The research part of the daily job, when the user turned it on. Returns the run ID or null. */
-export async function startDailyResearch(db: Db, userId: string) {
+/**
+ * The research part of the daily job, when the user turned it on. Weekdays only in the user's time zone: Gmail sync,
+ * follow ups and the digest still run every day. Returns the run ID or null.
+ */
+export async function startDailyResearch(db: Db, userId: string, now = new Date()) {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user?.dailyRunEnabled) return null;
+  if (isWeekend(now, user.timeZone)) return null;
   try {
     const run = await createRun(db, userId, { trigger: "daily" });
     return run.id;
