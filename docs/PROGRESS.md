@@ -459,3 +459,11 @@ Open
 - Before deploying: add `ADMIN_EMAILS` in Vercel (the production check now requires it).
 - Out of office leads are hidden from `/today` until they are back; they still show in the setup Drafts page.
 - `priorContact` in `lib/services/drafts.ts` calls `domainOf(lead.website)`, which expects an email address. Not changed here.
+
+### Kimi fallback for research steps
+
+- `OPENROUTER_MODEL_FALLBACK` (set to `moonshotai/kimi-k3.1-pro`) answers lead research, LinkedIn lookup, person profile and other strong tier OpenRouter steps when DeepSeek V4.1 Flash errors or is down. OpenRouter tries the models in order and bills only the one that answers; the call log records which model answered.
+- The run budget reserves for the dearer of the two models, so a fallback can never push a run over its cap.
+- The fast tier (Qwen quality check) has no fallback, and a per-step `LLM_MODEL_<STEP>` turns it off for that step, so eval arms still measure the model they name.
+- Choice from the pooled evals: DeepSeek Flash 3 of 3 leads accepted at $0.08 each, Kimi 3 of 3 at $0.20, both fit 4.7 of 5.
+- Tests: 288 of 288 pass.

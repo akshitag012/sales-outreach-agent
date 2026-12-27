@@ -100,6 +100,43 @@ describe("LLM providers", () => {
       [OPENROUTER_DEFAULTS.fast, true, 0.001],
     ]);
   });
+
+  it("falls back to OPENROUTER_MODEL_FALLBACK on the strong tier only, and logs the model that answered", async () => {
+    process.env.LLM_PROVIDER = "openrouter";
+    process.env.OPENROUTER_MODEL_FALLBACK = "moonshotai/kimi-k3.1-pro";
+    expect(modelFor("sonnet", "lead_research")).toEqual({ provider: "openrouter", model: OPENROUTER_DEFAULTS.strong, fallbacks: ["moonshotai/kimi-k3.1-pro"] });
+    expect(modelFor("haiku", "quality_check")).toEqual({ provider: "openrouter", model: OPENROUTER_DEFAULTS.fast });
+    process.env.LLM_MODEL_PERSON_PROFILE = "z-ai/glm-5.4";
+    expect(modelFor("sonnet", "person_profile")).toEqual({ provider: "openrouter", model: "z-ai/glm-5.4" });
+
+    // The request lists both models; OpenRouter tries them in order.
+    process.env.OPENROUTER_API_KEY = "k";
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ...RECORDED, model: "moonshotai/kimi-k3.1-pro" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await openRouterTransport.complete({ step: "x", model: "a/primary", fallbackModels: ["moonshotai/kimi-k3.1-pro"], system: "s", user: "u", maxTokens: 10 });
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(body.models).toEqual(["a/primary", "moonshotai/kimi-k3.1-pro"]);
+    expect(body.model).toBeUndefined();
+    expect(res.model).toBe("moonshotai/kimi-k3.1-pro");
+
+    // runStep passes the fallback on, reserves for the dearer model, and logs the one that answered.
+    const db = await testDb();
+    const u = await createUser(db, "fallback@acme.test");
+    let sent: unknown;
+    setTransport({
+      complete: async (req) => {
+        sent = req.fallbackModels;
+        return { text: '{"a": 1}', model: "moonshotai/kimi-k3.1-pro", inputTokens: 10, outputTokens: 5, webSearches: 0, searchResults: [], costUsd: 0.004 };
+      },
+    });
+    const step = { userId: u.id, prompt: { id: "lead_research", version: "1", system: "s", user: () => "u" }, vars: {}, schema: z.object({ a: z.number() }), tier: "sonnet" as const, maxTokens: 1000 };
+    // 1,000 output tokens cost $0.00048 on DeepSeek and $0.008 on Kimi: a $0.005 budget fits only the first.
+    await expect(runStep(db, { ...step, budgetUsd: 0.005 })).rejects.toThrow("not run");
+    await runStep(db, { ...step, budgetUsd: 0.05 });
+    expect(sent).toEqual(["moonshotai/kimi-k3.1-pro"]);
+    const calls = await db.select().from(s.llmCalls).where(eq(s.llmCalls.userId, u.id));
+    expect(calls.map((c) => [c.model, c.ok, c.costUsd])).toEqual([["moonshotai/kimi-k3.1-pro", true, 0.004]]);
+  });
 });
 
 import { normalizeUrl } from "@/lib/links";

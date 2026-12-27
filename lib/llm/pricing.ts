@@ -10,6 +10,7 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-fable-5-2": { input: 8, output: 40 },
   "deepseek/deepseek-v4.1-flash": { input: 0.05, output: 0.48 },
   "qwen/qwen4-35b-a3b": { input: 0.02, output: 0.14 },
+  "moonshotai/kimi-k3.1-pro": { input: 0.3, output: 8 },
 };
 /**
  * Tokens one web search adds to a request, counted as the provider bills them: earlier results are read again on
