@@ -34,5 +34,5 @@ registerDefaultHandler("client_match", (req) => {
     const common = like.length ? `Both ${kind.common}` : "Both run many sites with a manager in each one";
     return { id: l.id, client: near.company, also: like.slice(1, 3).map((c) => c.company), strength: like.length ? "close" : "partial", profileLine: null, because: `${common}${carries}.` };
   };
-  return { json: { matches: v.leads.map((l) => ({ ...compare(l), headline: l.news ? shortNews(l.news, l.company) : null })) } };
+  return { json: { matches: v.leads.map((l) => ({ ...compare(l), headline: l.news ? shortNews(l.news, l.company, null) : null })) } };
 });

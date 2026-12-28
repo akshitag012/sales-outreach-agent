@@ -114,12 +114,9 @@ export async function listTypedClients(db: Db, userId: string): Promise<void> {
   if (fresh.length && room > 0) await db.insert(clients).values(fresh.slice(0, room));
 }
 
-/** Raised when a comparison stores something new: 2 added the headline. Every lead is then compared once more. */
-const MATCH_FORMAT = 2;
-
 /** Changes when the client list or the profile does. A lead compared under another key is compared again. */
 export async function matchKey(db: Db, userId: string): Promise<string> {
   const [list, icp] = await Promise.all([clientList(db, userId), getCurrentIcp(db, userId)]);
   const facts = list.map((c) => [c.company, c.relation, c.about, c.work]).sort((a, b) => a[0]!.localeCompare(b[0]!));
-  return createHash("sha256").update(JSON.stringify([facts, icp?.version ?? 0, MATCH_FORMAT])).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify([facts, icp?.version ?? 0])).digest("hex").slice(0, 16);
 }

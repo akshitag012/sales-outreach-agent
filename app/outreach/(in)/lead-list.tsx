@@ -316,7 +316,11 @@ function Under({ lead: { match, looking, reasonOn }, hasClients }: { lead: LeadP
   if (!reasonOn && !like && !comparing) return null;
   return (
     <span className="sub under">
-      {reasonOn && <span className="on">{reasonOn.short}</span>}
+      {reasonOn && (
+        <>
+          <span className="on">{reasonOn.short}</span>{" "}
+        </>
+      )}
       {like && (
         <span className="like" title={like.relation ? `${like.client}: ${RELATION_LABELS[like.relation]}` : like.client!} data-strength={like.strength} data-testid="like">
           {like.strength === "partial" ? "Partly like" : "Like"} <span className="like-name">{like.client}</span>
