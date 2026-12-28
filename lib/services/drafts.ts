@@ -26,7 +26,8 @@ import { NOT_KNOWN, type ClientMatch, type ContactLine, type QualityResult } fro
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
-import { BASELINE_VOICE, DISCOVERY_ASK, DISCOVERY_ASK_SHORT } from "@/prompts/baseline-voice";
+import { BASELINE_VOICE } from "@/prompts/baseline-voice";
+import { freshAsk, wholeAsk } from "@/lib/closing-line";
 import { voiceProblems } from "@/lib/voice-lint";
 import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
@@ -162,17 +163,12 @@ const namedIn = (text: string, o: Unnamed) => o.clients.filter((c) => (c.example
  * D3: writes, checks, and rewrites once with the problems found. Returns the last attempt and
  * its quality result; a draft that fails twice comes back with pass false and is flagged.
  */
-/** LinkedIn notes end with the short form of the ask, so they fit. Where the whole sentence fits too, it is used. */
-export function wholeAsk(body: string): string {
-  const whole = body.replace(DISCOVERY_ASK_SHORT, DISCOVERY_ASK);
-  return whole.length < LINKEDIN_MAX_CHARS ? whole : body;
-}
-
 export async function writeChecked(
   db: Db,
   userId: string,
   o: {
     channel: Channel;
+    followUp?: boolean;
     write: (fix: string[]) => Promise<Written>;
     /** The app adds the sign off; limits and the quality check see the final text. */
     sender?: Sender;
@@ -191,6 +187,7 @@ export async function writeChecked(
   let reasons: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
+    written = { ...written, body: freshAsk(written.body, o.channel, !o.followUp) };
     // Baseline voice checks run on the model's own text, before the app adds the sign off.
     const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook, company: o.checkVars.lead.company });
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
@@ -386,6 +383,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
       }
       const { written, quality } = await writeChecked(db, userId, {
         channel,
+        followUp: step > 0,
         write,
         sender: senderOf(user),
         company: lead.company,

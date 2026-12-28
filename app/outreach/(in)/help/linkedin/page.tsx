@@ -8,7 +8,7 @@ const SAMPLE = chromePrompt({
   name: "Nisha Varghese",
   company: "Halden Software",
   firstTouch: true,
-  message: "Hi Nisha, saw Halden is giving 1,400 people an AI assistant. I run two hour sessions where teams build something real with it. Would love to do a 20 minute discovery call to understand where you are.",
+  message: "Hi Nisha, saw Halden is giving 1,400 people an AI assistant. I run two hour sessions where teams build something real with it. I'd love to spend 20 mins with you learning about your journey and seeing how we can help.",
 });
 
 /** How to send LinkedIn messages by hand, and how to use Claude in Chrome in your own browser if you choose to. */

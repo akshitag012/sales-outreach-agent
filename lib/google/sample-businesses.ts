@@ -185,7 +185,7 @@ const HOME_HEALTH: SampleBusiness = {
     {
       name: "Ritika", title: "CHRO", company: "Halcyon Software", domain: "halcyon-software.test",
       subject: "Parents of Halcyon's new joiners in Noida",
-      body: "Hi Ritika,\n\nSaw Halcyon added about 600 people in Noida this year. Many of them have parents in other cities, and a parent's illness is one of the biggest reasons people take long leave.\n\nWe run a parent care benefit: nurses, physiotherapists and doctor visits at home for employees' parents, with a care manager for each family. Veridian rolled it out to 4,200 people last year.\n\nWould love to do a 20 minute discovery call to understand where you are with the benefits plan and find ways to work together.\n\nAtishay",
+      body: "Hi Ritika,\n\nSaw Halcyon added about 600 people in Noida this year. Many of them have parents in other cities, and a parent's illness is one of the biggest reasons people take long leave.\n\nWe run a parent care benefit: nurses, physiotherapists and doctor visits at home for employees' parents, with a care manager for each family. Veridian rolled it out to 4,200 people last year.\n\nI'd love to spend 20 mins with you learning about your journey and seeing how we can help.\n\nAtishay",
       reply: "Hi Atishay, this is timely, we are redoing our benefits for April. Can you do Thursday 4pm?", daysAgo: 30,
     },
     {
@@ -357,7 +357,7 @@ const AI_COACHING: SampleBusiness = {
     {
       name: "Smita", title: "Head of L&D", company: "Northgate Insurance", domain: "northgate-insurance.test",
       subject: "Gen AI for Northgate's branch heads",
-      body: "Hi Smita,\n\nSaw Northgate announced an AI first claims process. The branch heads who have to make it work usually get the least time to learn it.\n\nI run a one day workshop for leaders: what changes in their team's work, use cases built from your own reports, and a 30 day plan. Ashoka Ridge ran it for 35 leaders last quarter.\n\nWould love to do a 20 minute discovery call to understand where you are with the branch heads and find ways to work together.\n\nAtishay",
+      body: "Hi Smita,\n\nSaw Northgate announced an AI first claims process. The branch heads who have to make it work usually get the least time to learn it.\n\nI run a one day workshop for leaders: what changes in their team's work, use cases built from your own reports, and a 30 day plan. Ashoka Ridge ran it for 35 leaders last quarter.\n\nI'd love to spend 20 mins with you learning about your journey and seeing how we can help.\n\nAtishay",
       reply: "Hi Atishay, yes, this is on our list for Q1. Does Friday 11am work?", daysAgo: 28,
     },
     {
@@ -381,7 +381,7 @@ const AI_COACHING: SampleBusiness = {
     {
       name: "Harish", title: "VP, Operations", company: "Kingfisher Freight", domain: "kingfisher-freight.test",
       subject: "AI for Kingfisher's hub managers",
-      body: "Hi Harish,\n\nHub managers spend hours on shift plans and exception reports. A half day workshop on AI in operations helped Lakeshore's 40 hub managers in Chennai cut that time.\n\nWould love to do a 20 minute discovery call to understand where you are with the hubs and find ways to work together.\n\nAtishay",
+      body: "Hi Harish,\n\nHub managers spend hours on shift plans and exception reports. A half day workshop on AI in operations helped Lakeshore's 40 hub managers in Chennai cut that time.\n\nI'd love to spend 20 mins with you learning about your journey and seeing how we can help.\n\nAtishay",
       reply: "Sure, send me a couple of slots next week.", daysAgo: 81,
     },
   ],

@@ -163,13 +163,14 @@ describe("Drafts that break the baseline are rewritten", () => {
     expect(calls[0]!.voice.notes).toEqual(BASELINE_VOICE);
     expect(calls[1]!.fixFromLastAttempt.join(" ")).toMatch(/unlock.*seamless|seamless.*unlock/);
     expect(calls[1]!.fixFromLastAttempt.join(" ")).toContain("exclamation");
-    expect(calls[1]!.fixFromLastAttempt.join(" ")).toContain('stock line "would 20 minutes next week be useful"');
+    // The app changes the closing line itself, so the writer is not asked to.
+    expect(calls[1]!.fixFromLastAttempt.join(" ")).not.toContain("stock line");
     const msgs = await db.select().from(s.messages);
     expect(msgs[0]!.generatedText).toContain("We place trained nurses within 10 days.");
     expect(msgs[0]!.status).toBe("drafted");
   });
 
-  it("a learned note about the stock question does not bring it back: a draft that keeps using it is flagged", async () => {
+  it("a learned note about the stock question does not bring it back: a draft that uses it gets the baseline line", async () => {
     const { user } = await userWithIcp(db);
     await db.insert(s.voiceProfiles).values({ userId: user.id, mode: "learned", notes: { ...BASELINE_VOICE, ask: "Asks whether 20 minutes next week would be useful." } });
     setFixtureHandler("draft_writer", () => ({ json: { subject: "Helio's new clinics", body: "Hi Anika,\n\nI read that Helio Health is opening 12 clinics. Would 20 minutes next week be useful?" } }));
@@ -181,7 +182,8 @@ describe("Drafts that break the baseline are rewritten", () => {
     const calls = fixtureLog().filter((r) => r.step === "draft_writer").map((r) => readInput<DraftWriterVars>(r.user));
     // The note itself is the user's own and stays as it is.
     expect(calls[0]!.voice.notes.ask).toBe("Asks whether 20 minutes next week would be useful.");
-    expect(msg!.status).toBe("flagged");
-    expect(msg!.quality!.reasons[0]).toContain("stock line");
+    expect(calls).toHaveLength(1);
+    expect(msg!.status).toBe("drafted");
+    expect(msg!.generatedText).toContain(`Helio Health is opening 12 clinics. ${DISCOVERY_ASK}`);
   });
 });

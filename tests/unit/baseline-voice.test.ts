@@ -5,7 +5,8 @@ import * as s from "@/db/schema";
 import { extractJson, readInput } from "@/lib/llm";
 import { fixtureLog, fixtureTransport } from "@/lib/llm/fixture";
 import { fixtureGoogle, resetFixtureMailboxes } from "@/lib/google/fixture";
-import { draftLeadMessages, wholeAsk } from "@/lib/services/drafts";
+import { wholeAsk } from "@/lib/closing-line";
+import { draftLeadMessages } from "@/lib/services/drafts";
 import { LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { confirmedNotes, currentNotes, getVoiceProfile, saveHook, saveVoiceNotes } from "@/lib/services/voice";
 import { voiceProblems } from "@/lib/voice-lint";
@@ -64,7 +65,7 @@ describe("Baseline voice (V5)", () => {
   });
 });
 
-/** Both earlier baselines, as they were copied into users' rows. */
+/** The earlier baselines, as they were copied into users' rows. */
 const V0 = {
   opening: "Hi and their first name, then straight to what happened at their company. No introduction and no compliment first.",
   length: "Email: 50 to 90 words in 2 or 3 short paragraphs. LinkedIn: 2 or 3 sentences.",
@@ -80,9 +81,11 @@ const V1 = {
   avoid: ["I hope this finds you well", "I came across your profile", "I wanted to reach out", "Just checking in", "Congratulations on your impressive growth", "Leverage, unlock, streamline, seamless, transform, empower"],
 };
 
+const V2 = { ...V1, ask: 'One invitation at the end, written as a statement: "Would love to do a 20 minute discovery call to understand where you are and find ways to work together."' };
+
 describe("The baseline ask", () => {
   it("is the owner's sentence, in the notes, the rules and the quality check, and passes the baseline checks", () => {
-    expect(DISCOVERY_ASK).toBe("Would love to do a 20 minute discovery call to understand where you are and find ways to work together.");
+    expect(DISCOVERY_ASK).toBe("I'd love to spend 20 mins with you learning about your journey and seeing how we can help.");
     expect(BASELINE_VOICE.ask).toContain(DISCOVERY_ASK);
     expect(VOICE_FOUNDATION).toContain(DISCOVERY_ASK);
     expect(VOICE_FOUNDATION).toContain(DISCOVERY_ASK_SHORT);
@@ -92,7 +95,7 @@ describe("The baseline ask", () => {
   });
 
   it("the prompt versions record which baseline wrote a draft", () => {
-    expect(BASELINE_VOICE_VERSION).toBe("baseline-v2");
+    expect(BASELINE_VOICE_VERSION).toBe("baseline-v3");
     expect(draftWriterPrompt.version).toContain(BASELINE_VOICE_VERSION);
     expect(followUpWriterPrompt.version).toContain(BASELINE_VOICE_VERSION);
   });
@@ -102,6 +105,7 @@ describe("Stored copies of an earlier baseline", () => {
   it("every past default becomes today's", () => {
     expect(confirmedNotes(V0)).toEqual(BASELINE_VOICE);
     expect(confirmedNotes(V1)).toEqual(BASELINE_VOICE);
+    expect(confirmedNotes(V2)).toEqual(BASELINE_VOICE);
     expect(confirmedNotes(BASELINE_VOICE)).toEqual(BASELINE_VOICE);
     // Today's own text is never listed as a past default.
     for (const [field, old] of Object.entries(PAST_DEFAULTS)) expect(old).not.toContainEqual(BASELINE_VOICE[field as keyof typeof PAST_DEFAULTS]);
@@ -121,7 +125,7 @@ describe("Stored copies of an earlier baseline", () => {
     const used = (await voiceUsed(user.id)).notes;
     expect(used).toEqual({ ...BASELINE_VOICE, offer: "I run two hour AI workshops." });
     const [msg] = await db.select().from(s.messages).where(eq(s.messages.userId, user.id));
-    expect(msg!.generatedText).toContain(DISCOVERY_ASK_SHORT.slice(0, -1));
+    expect(msg!.generatedText).toContain(DISCOVERY_ASK);
   });
 
   it("a LinkedIn note gets the whole closing line when it fits, and the short form when it does not", () => {
