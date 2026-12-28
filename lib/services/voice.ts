@@ -7,6 +7,7 @@ import { domainOf, emailAddress, FREEMAIL, isExternal } from "@/lib/domains";
 import type { GoogleApi } from "@/lib/google";
 import { getAccessToken } from "@/lib/google/tokens";
 import { VoiceNotesSchema, type VoiceExample, type VoiceNotes } from "@/lib/types";
+import { BASELINE_VOICE, PAST_DEFAULTS } from "@/prompts/baseline-voice";
 import { voiceProfilePrompt } from "@/prompts/voice-profile";
 
 export const VOICE_SHOW = 10;
@@ -78,9 +79,25 @@ export function getVoiceProfile(db: Db, userId: string) {
   return db.query.voiceProfiles.findFirst({ where: eq(voiceProfiles.userId, userId) });
 }
 
-/** Notes for a writing prompt, without the fields that are still a guess. */
+const sameText = (a: string | string[], b: string | string[]) =>
+  JSON.stringify([a].flat().map((x) => x.trim())) === JSON.stringify([b].flat().map((x) => x.trim()));
+
+/**
+ * The user's notes, with today's baseline in every field that still holds an earlier baseline word for word. Saving the
+ * quick setup or the Voice page copies the whole baseline, so those fields were never the user's own words.
+ */
+export function currentNotes(notes: VoiceNotes): VoiceNotes {
+  const now = { ...notes };
+  const refresh = <K extends keyof typeof PAST_DEFAULTS>(field: K) => {
+    if (PAST_DEFAULTS[field]?.some((old) => sameText(old, notes[field]))) now[field] = BASELINE_VOICE[field];
+  };
+  (Object.keys(PAST_DEFAULTS) as (keyof typeof PAST_DEFAULTS)[]).forEach(refresh);
+  return now;
+}
+
+/** Notes for a writing prompt: old defaults replaced by today's, and without the fields that are still a guess. */
 export function confirmedNotes({ unconfirmed = [], ...notes }: VoiceNotes): VoiceNotes {
-  const out = { ...notes };
+  const out = currentNotes(notes);
   for (const field of unconfirmed) delete out[field];
   return out;
 }

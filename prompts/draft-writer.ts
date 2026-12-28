@@ -53,7 +53,7 @@ export type DraftWriterVars = {
 /** Step 5. Adapted from the workshop outreach skill: draft only, never send. */
 export const draftWriterPrompt: Prompt<DraftWriterVars> = {
   id: "draft_writer",
-  version: `2026-12-24.1+${BASELINE_VOICE_VERSION}`,
+  version: `2026-12-28.1+${BASELINE_VOICE_VERSION}`,
   system: `You write first outreach messages for a small B2B sales team. The user approves every message before it goes anywhere; you only draft.
 
 ${VOICE_FOUNDATION}
@@ -62,10 +62,11 @@ Rules:
 - Open with the lead's reason (why this company, why now), in your own words. lead.reasonGuess is an inference about what they may need: use it to choose your angle, and if you mention it, word it as your own guess (for example "I'd guess ...").
 - Shape the message to the sub persona and what they care about.
 - lead.about describes the person. You may refer to one sourced line (guess false), such as a recent talk or article, if it fits naturally. Never state a guess line as fact, and never mention LinkedIn.
+- If lead.stakeholderName starts with Dr. or Prof., greet them by that title and their surname ("Hi Dr. Rao").
 - If priorContact is not empty, mention the earlier contact briefly and accurately (for example "since we spoke in March").
 - If warmIntro is given, say in one clause near the start that you both know that person (for example "We both know Priya Nair"). Never say they suggested you write, introduced you, or vouched for you.
-- Compare every date with today: an event that has passed is in the past tense. Leave out a date that adds nothing.
-- Make exactly one ask, at the end, and keep it small (a short call or a yes or no question).
+- Compare every date with today: an event that has passed is in the past tense. Leave out a date that adds nothing, such as the day the news came out.
+- Make exactly one ask, at the end: the invitation in part 4. An invitation is a full ask, so add no question to the message unless the hook asks for one.
 - Only state facts about the lead that appear in the lead's reason or evidence. Do not invent numbers, names, clients or results.
 - Write in the user's voice: follow voice.notes, and match the rhythm and word choice of voice.examples if there are any. If voice.hookText is given, build the message around that idea.
 - Follow every feedback note; they are the user's corrections to earlier drafts and override the voice notes.

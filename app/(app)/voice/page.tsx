@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/auth";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { isConnected } from "@/lib/google/tokens";
-import { getVoiceProfile } from "@/lib/services/voice";
+import { currentNotes, getVoiceProfile } from "@/lib/services/voice";
 import { BASELINE_VOICE } from "@/prompts/baseline-voice";
 import { NotesEditor } from "./notes-editor";
 import { VoiceSetup } from "./voice-setup";
@@ -46,7 +46,7 @@ export default async function VoicePage(props: PageProps<"/voice">) {
               <p className="whitespace-pre-line text-sm">{profile.hookText}</p>
             </Card>
           )}
-          <NotesEditor notes={profile.notes ?? BASELINE_VOICE} />
+          <NotesEditor notes={profile.notes ? currentNotes(profile.notes) : BASELINE_VOICE} />
           {profile.examples.length > 0 && (
             <Card title="Kept examples">
               <ul className="flex flex-col gap-3 text-sm">

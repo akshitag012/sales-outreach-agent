@@ -123,7 +123,7 @@ function outreach(me: string, count: number) {
       to: [to],
       subject: `${company} and new joiner engagement`,
       snippet: `Hi ${name}, saw ${company} is hiring fast.`,
-      body: `Hi ${name},\n\nSaw ${company} is hiring fast this quarter. We run a 45 minute quiz for new joiners that gets teams talking in week one.\n\nWorth a 15 minute call next week?\n\nThanks,\nSam`,
+      body: `Hi ${name},\n\nSaw ${company} is hiring fast this quarter. We run a 45 minute quiz for new joiners that gets teams talking in week one.\n\nI'd love to do a 20 minute call to understand where you are and find ways to work together.\n\nThanks,\nSam`,
       date: ago(20 + i * 9),
     });
     messages.push(first);
