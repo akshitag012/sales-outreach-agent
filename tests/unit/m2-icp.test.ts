@@ -56,6 +56,16 @@ describe("M2 acceptance: client discovery (I1)", () => {
     expect(await discoverClients(db, user.id, google)).toBe(0);
   });
 
+  it("a client the user removed does not come back with the next scan", async () => {
+    const { user, google } = await connectedUser(db, "founder@acme.test");
+    await discoverClients(db, user.id, google);
+    const [removed] = await listClients(db, user.id);
+    await setClientKept(db, user.id, removed!.id, false);
+    await discoverClients(db, user.id, google);
+    const same = (await listClients(db, user.id)).filter((c) => c.company === removed!.company);
+    expect(same.map((c) => c.kept)).toEqual([false]);
+  });
+
   it("with an empty inbox finds no clients, so the questionnaire path applies (I5)", async () => {
     const { user, google } = await connectedUser(db, "empty@acme.test");
     const n = await discoverClients(db, user.id, google);

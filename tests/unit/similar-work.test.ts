@@ -14,6 +14,7 @@ import { approveMessage, draftLead, draftLeads, markMessageSent, requestDrafts, 
 import { syncGmail } from "@/lib/services/tracking";
 import type { ClientMatch } from "@/lib/types";
 import type { DraftWriterVars } from "@/prompts/draft-writer";
+import type { QualityCheckVars } from "@/prompts/quality-check";
 import { createUser, testDb, userWithIcp } from "../helpers";
 
 let db: Db;
@@ -102,7 +103,18 @@ describe("Drafts for a user without Google", () => {
     const v = readInput<DraftWriterVars>(fixtureLog().find((r) => r.step === "draft_writer")!.user);
     expect(v.priorContact).toEqual([]);
     expect(v.similarWork).toEqual({ what: "Quick service restaurant chain", relation: "current", work: "Training for store managers", name: null });
+    // The quality check gets the same, so it can fail a draft that says more about the client than this.
+    const check = readInput<QualityCheckVars>(fixtureLog().find((r) => r.step === "quality_check")!.user);
+    expect(check.similarWork).toEqual(v.similarWork);
+    expect(check).toHaveProperty("senderProof");
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it("never shows the made up address of a client workspace to the model", async () => {
+    const { user, lead, deps } = await noGoogle();
+    await db.update(s.users).set({ email: "0b0e@client.invalid" }).where(eq(s.users.id, user.id));
+    await write(user.id, lead.id, deps);
+    expect(JSON.stringify(fixtureLog())).not.toContain("client.invalid");
   });
 
   it("sends back a draft that names a client the user has not allowed, and accepts one they have", async () => {

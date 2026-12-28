@@ -7,6 +7,7 @@ import { fixtureLog, setFixtureHandler } from "@/lib/llm/fixture";
 import { readInput } from "@/lib/llm";
 import { checkMatch, compareLeads, figuresBacked, leadsToMatch, matchLeads, matchWaiting, standing, WHY_MAX_WORDS, type MatchReply } from "@/lib/services/client-match";
 import { addClient, clientList, matchKey, removeClient, type Client } from "@/lib/services/clients";
+import { userView } from "@/lib/services/user-view";
 import { wordCount } from "@/lib/text";
 import type { ClientMatchVars } from "@/prompts/client-match";
 import { createUser, testDb } from "../helpers";
@@ -145,8 +146,10 @@ describe("Comparing leads with the client list", () => {
     expect(await stored(id)).toMatchObject({ client: "Acme Burgers", relation: "current", strength: "close", key: await matchKey(db, u.id) });
     expect(await leadsToMatch(db, u.id)).toEqual([]);
 
+    expect((await userView(db, u.id)).undescribed).toBe(0);
     const [first] = await clientList(db, u.id);
     await removeClient(db, u.id, first!.id);
+    expect((await userView(db, u.id)).undescribed).toBe(1); // the page asks for the comparison again
     expect(await leadsToMatch(db, u.id)).toEqual([id]);
     await matchWaiting(db, u.id);
     expect(await stored(id)).toMatchObject({ client: "Zesty Foods", relation: "talking" });
