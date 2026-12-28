@@ -187,9 +187,12 @@ registerDefaultHandler("lead_research", (req) => {
     excludedCompanies: string[];
     excludedDomains: string[];
     foundThisRun: string[];
+    sideBySide?: { search: number } | null;
   }>(req.user);
   const taken = new Set([...v.excludedCompanies, ...v.foundThisRun].map((c) => c.toLowerCase()));
-  const pick = RESEARCH_POOL.find((p) => !taken.has(p.company.toLowerCase()) && !v.excludedDomains.includes(p.domain));
+  // Searches that run side by side each take the next one in line, as they would each find another company.
+  const free = RESEARCH_POOL.filter((p) => !taken.has(p.company.toLowerCase()) && !v.excludedDomains.includes(p.domain));
+  const pick = free[(v.sideBySide?.search ?? 1) - 1];
   if (!pick) return { json: { none: true, why: "no more companies in the fixture pool" } };
   return { json: fixtureLeadJson(pick, v.today), searchResults: fixtureSearchResults(pick), webSearches: 3 };
 });

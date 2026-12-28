@@ -1,15 +1,16 @@
 /** Plain job handlers. Inngest functions and the in-process runner both call these. */
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
-import { leads, researchRuns, users } from "@/db/schema";
+import { leads, users } from "@/db/schema";
+import { gate } from "@/lib/gate";
 import { getDeps } from "@/lib/deps";
 import { getPageReader } from "@/lib/links";
 import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
-import { leadsToMatch, matchLeads } from "@/lib/services/client-match";
+import { compareLeads, matchWaiting } from "@/lib/services/client-match";
 import { buildSetup, readDocument } from "@/lib/services/quick-setup-build";
 import { discoverClients } from "@/lib/services/discovery";
-import { draftLeads, requestDrafts } from "@/lib/services/drafts";
-import { createRun, executeRun } from "@/lib/services/research";
+import { DRAFTS_AT_ONCE, draftLead, draftLeads, requestDrafts } from "@/lib/services/drafts";
+import { createRun, executeRun, type ResearchDeps } from "@/lib/services/research";
 import { runDaily } from "@/lib/services/tracking";
 import { isWeekend } from "@/lib/today";
 
@@ -40,16 +41,43 @@ export async function startDailyResearch(db: Db, userId: string, now = new Date(
   }
 }
 
-/** After a run, every new lead gets a draft (user flow step 5). */
-export async function queueDraftsForRun(db: Db, runId: string) {
-  const run = await db.query.researchRuns.findFirst({ where: eq(researchRuns.id, runId) });
-  if (!run) return { userId: "", leadIds: [] as string[] };
+/** Leads of a run that have no draft yet and none on the way (user flow step 5). Asked after every wave of the search. */
+export async function newLeadsOf(db: Db, userId: string, runId: string): Promise<string[]> {
   const rows = await db
     .select({ id: leads.id })
     .from(leads)
-    .where(and(eq(leads.userId, run.userId), eq(leads.runId, runId), eq(leads.outreachStatus, "not_contacted")));
-  const leadIds = await requestDrafts(db, run.userId, rows.map((r) => r.id));
-  return { userId: run.userId, leadIds };
+    .where(and(eq(leads.userId, userId), eq(leads.runId, runId), eq(leads.outreachStatus, "not_contacted"), isNull(leads.draftRequestedAt), isNull(leads.draftError)));
+  return rows.map((r) => r.id);
+}
+
+/** Says what the lead's company does and which client it is like, then writes the drafts, which use both. */
+export async function compareAndDraft(db: Db, userId: string, leadId: string, deps: ResearchDeps) {
+  await compareLeads(db, userId, [leadId], { readPage: getPageReader() });
+  return draftLead(db, userId, leadId, deps);
+}
+
+/** Batches one job goes through. What is left waits for the next. */
+export const MAX_BATCHES = 12;
+
+/** Runs the search in this process. Each lead is described, compared and drafted as it lands, while the search goes on. */
+async function searchAndDraft(db: Db, userId: string, runId: string, deps: ResearchDeps) {
+  const drafting = gate(DRAFTS_AT_ONCE);
+  let drafted = 0;
+  const follow = async (leadIds: string[]) => {
+    const ids = await requestDrafts(db, userId, leadIds);
+    await compareLeads(db, userId, ids, { readPage: getPageReader() });
+    drafted += (await draftLeads(db, userId, ids, deps, { gate: drafting })).drafted;
+  };
+  const going: Promise<void>[] = [];
+  const add = (leadIds: string[]) => going.push(follow(leadIds).catch((e) => console.error("Drafting new leads failed", (e as Error).message)));
+  try {
+    await executeRun(db, runId, deps, (leadId) => add([leadId]));
+  } finally {
+    // The leads found before a search failed are kept, and get their drafts.
+    await Promise.all(going);
+    await follow(await newLeadsOf(db, userId, runId));
+  }
+  return { drafted };
 }
 
 export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise<unknown> } = {
@@ -58,18 +86,15 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
     const { google } = await getDeps();
     return discoverClients(db, userId, google);
   },
-  "research/run.requested": async ({ runId }) => {
-    const db = await getDb();
-    const deps = await getDeps();
-    await executeRun(db, runId, deps);
-    const { userId, leadIds } = await queueDraftsForRun(db, runId);
-    const drafted = await draftLeads(db, userId, leadIds, deps);
-    if (userId) await handlers["companies/requested"]({ userId });
+  "research/run.requested": async ({ userId, runId }) => {
+    const drafted = await searchAndDraft(await getDb(), userId, runId, await getDeps());
+    // Older leads that were never described, or were compared with an older client list.
+    await handlers["companies/requested"]({ userId });
     return drafted;
   },
   "drafts/requested": async ({ userId, leadIds }) => {
     const db = await getDb();
-    return draftLeads(db, userId, leadIds, await getDeps());
+    return draftLeads(db, userId, leadIds, await getDeps(), { before: (id) => compareLeads(db, userId, [id], { readPage: getPageReader() }) });
   },
   "daily/user.requested": async ({ userId }) => {
     const db = await getDb();
@@ -81,11 +106,16 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
   },
   "companies/requested": async ({ userId }) => {
     const db = await getDb();
-    const ids = await claimCompanies(db, userId);
-    await describeCompanies(db, userId, ids, { readPage: getPageReader() });
-    const toMatch = await leadsToMatch(db, userId);
-    await matchLeads(db, userId, toMatch);
-    return { looked: ids.length, matched: toMatch.length };
+    const out = { looked: 0, matched: 0 };
+    for (let i = 0; i < MAX_BATCHES; i++) {
+      const ids = await claimCompanies(db, userId);
+      await describeCompanies(db, userId, ids, { readPage: getPageReader() });
+      const matched = await matchWaiting(db, userId);
+      if (!ids.length && !matched) break;
+      out.looked += ids.length;
+      out.matched += matched;
+    }
+    return out;
   },
   "setup/requested": async ({ userId }) => {
     const { google } = await getDeps();
