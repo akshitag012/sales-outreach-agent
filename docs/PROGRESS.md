@@ -568,3 +568,9 @@ The closed line of a lead
 
 Checks
 - A review of the branch found 21 points, of which 20 were real. They are fixed, most with a test.
+
+## The Leads link before the first search (branch `leads-next-step`)
+
+- With a client list and no search yet, the Leads link sent people back to the first setup screen without a word. It now opens the leads page, which says how many companies are on the list and that "Find leads" starts the search. Only a user with nothing at all goes to the first screen (`needsSetup`).
+- The first screen shows "The list is ready" with a button to the second screen until a search has run. The build button there says "Build the list again".
+- Checks: 559 unit tests and 24 browser tests. The quick setup browser test follows the Leads link between the build and the search.

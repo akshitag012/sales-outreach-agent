@@ -163,7 +163,7 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
           <p className="muted">{dateOf(v.today, { weekday: "long", day: "numeric", month: "long" })}. Nothing is sent without you.</p>
         </div>
         <div className="head-row small">
-          <MatchedOn clients={v.clients} />
+          {(v.counts.all > 0 || searching) && <MatchedOn clients={v.clients} />}
           {!v.gmailConnected && !actingAs && (
             <p data-testid="connect-gmail">
               <a href="/api/google/connect?for=outreach">Connect Gmail</a> to save approved emails as drafts and see replies here.
@@ -185,16 +185,16 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
         />
       ) : (
         <div className="empty" data-testid="leads-empty">
-          <h2>{v.search?.broke ? "Start the search again" : v.search ? "Try a wider search" : "Your leads show up here"}</h2>
+          <h2>{v.search?.broke ? "Start the search again" : v.search ? "Try a wider search" : "The search has not started yet"}</h2>
           <p>
             {v.search?.broke
               ? "The search stopped because of a fault on our side. What you set up is still there."
               : v.search
               ? "Add another kind of company, or a second job title to write to, then search again."
-              : `Check who to look for, then start a search.${user.dailyRunEnabled ? " New leads also arrive at 9 every weekday morning." : ""}`}
+              : `${v.clients.length ? `The client list has ${v.clients.length} ${v.clients.length === 1 ? "company" : "companies"} on it. Check it` : "Check who to look for"}, then press Find leads. The first lead arrives in about a minute.`}
           </p>
           <Link className="btn btn-primary" href={OUTREACH_PROFILE}>
-            {v.search && !v.search.broke ? "Change who to look for" : "Check who to look for"}
+            {v.search && !v.search.broke ? "Change who to look for" : v.clients.length ? "Check the list" : "Check who to look for"}
           </Link>
         </div>
       )}
