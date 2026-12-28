@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
 import { connectionState } from "@/lib/google/tokens";
-import { ACT_AS_COOKIE, canSetUp, OUTREACH_HOME } from "@/lib/roles";
+import { ACT_AS_COOKIE, canSetUp, OUTREACH_HOME, OUTREACH_START } from "@/lib/roles";
 import { stopActingAction } from "./admin/actions";
 import { setupSteps, stepPath } from "@/lib/services/setup";
 import { SetupBar } from "@/components/setup-bar";
@@ -56,6 +56,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <span className="text-sm text-zinc-500" data-testid="user-email">
             {realUser.email}
           </span>
+          <Link href={OUTREACH_START} className="whitespace-nowrap rounded border border-zinc-300 px-2 py-1 text-sm text-zinc-700 hover:border-zinc-900 hover:text-zinc-900" data-testid="quick-setup">
+            Quick setup
+          </Link>
           <form action={logout}>
             <button className="text-sm text-zinc-600 hover:text-zinc-900">Sign out</button>
           </form>

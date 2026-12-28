@@ -87,6 +87,6 @@ test("M6: the admin page shows pilot metrics to an admin", async ({ page }) => {
   await expect(page.getByTestId("acting-as")).toBeVisible();
   await expect(page.getByTestId("connect-gmail")).toHaveCount(0); // their Gmail is theirs to connect
   await page.getByRole("button", { name: "Back to my workspace" }).click();
-  await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   await expect(page.getByTestId("acting-as")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/outreach/); // their own workspace, still in Outreach AI
 });

@@ -34,10 +34,23 @@ const refresh = () => {
   revalidatePath(OUTREACH_HOME);
 };
 
+/** The workspace a page shows, sent back with what was typed on it. */
+type OnPage = { workspace?: string };
+
+/**
+ * The workspace to write to. An admin can open another client in a second tab; what was typed for the first client must
+ * then not land in the second one's workspace.
+ */
+async function workspaceFor({ workspace }: OnPage) {
+  const who = await requireUser(OUTREACH_SIGN_IN);
+  if (workspace && workspace !== who.user.id) throw new Error("Another client was opened in a different tab, so this was not saved. Copy it, then reload this page.");
+  return who;
+}
+
 /** Saves the company, website, notes and email choice as they stand. Called while the user types, too. */
-export async function saveInputsAction(input: z.input<typeof InputsSchema>): Promise<Result> {
+export async function saveInputsAction(input: z.input<typeof InputsSchema> & OnPage): Promise<Result> {
   return attempt(async () => {
-    const { db, user, actingAs } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user, actingAs } = await workspaceFor(input);
     // Only the owner of a mailbox may have it searched.
     await saveInputs(db, user.id, { ...input, useEmail: input.useEmail && !actingAs });
     return {};
@@ -64,9 +77,9 @@ export async function removeDocumentAction(input: { id: string }): Promise<Resul
 }
 
 /** Saves the inputs and builds the client list and profile from everything added. */
-export async function buildAction(input: z.input<typeof InputsSchema>): Promise<Result> {
+export async function buildAction(input: z.input<typeof InputsSchema> & OnPage): Promise<Result> {
   return attempt(async () => {
-    const { db, user, actingAs } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user, actingAs } = await workspaceFor(input);
     await saveInputs(db, user.id, { ...input, useEmail: input.useEmail && !actingAs });
     if (await requestBuild(db, user.id)) await enqueue("setup/requested", { userId: user.id });
     refresh();
@@ -79,9 +92,9 @@ async function rematch(userId: string) {
   await enqueue("companies/requested", { userId });
 }
 
-export async function addClientAction(input: z.input<typeof ClientInput>): Promise<Result<{ client: ClientView }>> {
+export async function addClientAction(input: z.input<typeof ClientInput> & OnPage): Promise<Result<{ client: ClientView }>> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     const client = clientView(await addClient(db, user.id, input));
     refresh();
     return { client };
@@ -107,9 +120,9 @@ export async function removeClientAction(input: { id: string }): Promise<Result>
 }
 
 /** Saves the checked profile. Leads already found are compared with the new list. */
-export async function saveProfileAction(input: z.input<typeof ProfileInput>): Promise<Result> {
+export async function saveProfileAction(input: z.input<typeof ProfileInput> & OnPage): Promise<Result> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     await saveProfile(db, user.id, input);
     await rematch(user.id);
     refresh();
@@ -118,9 +131,9 @@ export async function saveProfileAction(input: z.input<typeof ProfileInput>): Pr
 }
 
 /** Saves the checked profile and starts looking for leads, then shows the leads page as they come in. */
-export async function findLeadsAction(input: z.input<typeof ProfileInput>): Promise<{ error: string }> {
+export async function findLeadsAction(input: z.input<typeof ProfileInput> & OnPage): Promise<{ error: string }> {
   try {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     await saveProfile(db, user.id, input);
     const runId = await startSearch(db, user.id);
     await enqueue("research/run.requested", { userId: user.id, runId });

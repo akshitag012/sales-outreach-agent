@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { OUTREACH_HOME, OUTREACH_PROFILE, OUTREACH_START } from "@/lib/roles";
 
 /** "Sending on LinkedIn" (/outreach/help/linkedin) was taken out of the menu on 28 Dec 2026. The page still works. */
 const NAV = [
-  { href: "/outreach", label: "Leads" },
+  { href: OUTREACH_HOME, label: "Leads" },
+  { href: OUTREACH_PROFILE, label: "Who we look for", also: OUTREACH_START },
   { href: "/outreach/warm", label: "Warm paths" },
   { href: "/outreach/account", label: "Account" },
 ];
@@ -13,9 +15,9 @@ const NAV = [
 export function UserNav() {
   const path = usePathname();
   return (
-    <nav className="nav" aria-label="Main">
+    <nav className="hd-nav" aria-label="Main">
       {NAV.map((n) => (
-        <Link key={n.href} href={n.href} className="mono" aria-current={path === n.href ? "page" : undefined}>
+        <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : path === n.also ? "true" : undefined}>
           {n.label}
         </Link>
       ))}

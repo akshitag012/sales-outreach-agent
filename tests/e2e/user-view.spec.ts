@@ -38,7 +38,7 @@ test("Outreach AI: every lead on one page, verdicts, emails, warm paths, tone fe
   await expect(page).toHaveURL(/\/outreach$/);
   await expect(page).toHaveTitle("Leads | Outreach AI");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Leads", "Warm paths", "Account"]);
+  await expect(nav.getByRole("link")).toHaveText(["Leads", "Who we look for", "Warm paths", "Account"]);
 
   // All leads, collapsed.
   // Leads and drafts opened before stay on the page, hidden, so only the visible ones count.

@@ -44,7 +44,7 @@ const ORDER: ClientRelation[] = ["current", "talking", "past", "example"];
 
 /** The list as the user sees it: without the ones they removed, current clients first. */
 export async function clientList(db: Db, userId: string): Promise<Client[]> {
-  const rows = await db.query.clients.findMany({ where: and(eq(clients.userId, userId), eq(clients.kept, true)), orderBy: asc(clients.createdAt) });
+  const rows = await db.query.clients.findMany({ where: and(eq(clients.userId, userId), eq(clients.kept, true)), orderBy: [asc(clients.createdAt), asc(clients.company)] });
   return rows.sort((a, b) => ORDER.indexOf(a.relation) - ORDER.indexOf(b.relation));
 }
 
