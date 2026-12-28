@@ -215,7 +215,8 @@
 .gs .qs-track i[data-state="failed"] { background: var(--edge); }
 .gs .qs-track i[data-state="working"]::after, .gs .qs-live::after { content: ""; position: absolute; inset: 0; width: 40%; background: var(--ok); animation: qs-run 1.8s ease-in-out infinite; }
 @keyframes qs-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-.gs .qs-build { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); }
+.gs .qs-build { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line); }
+.gs .qs-build[data-two="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .gs .qs-trail { padding: 24px; }
 .gs .qs-trail ol > li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 14px; position: relative; padding-bottom: 22px; }
 .gs .qs-trail ol > li:not(:last-child)::before { content: ""; position: absolute; left: 10.5px; top: 22px; bottom: 0; border-left: 1px solid var(--edge); }
@@ -229,19 +230,13 @@
 .gs .qs-trail li[data-state="working"] .qs-pin::after { content: ""; width: 10px; height: 10px; background: var(--ok); animation: qs-beat 1.2s ease-in-out infinite alternate; }
 @keyframes qs-beat { from { transform: scale(0.4); opacity: 0.5; } to { transform: scale(1); opacity: 1; } }
 .gs .qs-from { padding: 20px 24px 24px; border-left: 1px solid var(--line); background: var(--band); }
-.gs .qs-page .qs-from h2, .gs .qs-page .qs-sofar h2 { font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ink); }
-.gs .qs-from li { padding: 10px 0; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; align-items: center; }
-.gs .qs-from > ul > li + li { border-top: 1px solid var(--line); }
-.gs .qs-from .qs-tile { width: 34px; height: 40px; min-height: 0; }
-.gs .qs-from strong, .gs .qs-from li div > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gs .qs-from strong { font-weight: 500; }
-.gs .qs-from li div > span { font-size: 13px; color: var(--label); }
-.gs .qs-sofar { padding-top: 16px; border-top: 1px solid var(--line); }
-.gs .qs-sofar .qs-tags li { padding: 2px 9px; display: block; font-size: 13px; }
+.gs .qs-page .qs-from h2 { font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.gs .qs-from .qs-tags { margin-top: 12px; }
+.gs .qs-from .qs-tags li { padding: 3px 9px; display: block; font-size: 13px; }
 
 /* ---------- Screen 2: who we will look for ---------- */
 .gs .qs-mix { display: flex; gap: 2px; padding: 0 24px 10px; }
-.gs .qs-mix a { flex: 1 1 0; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 8px 0 2px; display: flex; align-items: center; gap: 7px; border-top: 6px solid var(--k); color: var(--k); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.gs .qs-mix a { flex: 1 1 auto; min-width: max-content; height: 34px; box-sizing: border-box; padding: 0 8px 0 2px; display: flex; align-items: center; gap: 7px; border-top: 6px solid var(--k); color: var(--k); font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap; }
 .gs .qs-mix a:hover { background: var(--kt); color: var(--k); }
 .gs .qs-mix-t { overflow: hidden; text-overflow: ellipsis; }
 .gs .qs-halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line); }
@@ -429,7 +424,7 @@
   .gs .qs-cell + .qs-cell { border-left: 0; border-top: 1px solid var(--line); }
   .gs .qs-ask { padding: 14px 16px; }
   .gs .qs-already { padding: 9px 16px; }
-  .gs .qs-ways, .gs .qs-build { grid-template-columns: minmax(0, 1fr); }
+  .gs .qs-ways, .gs .qs-build[data-two="true"] { grid-template-columns: minmax(0, 1fr); }
   .gs .qs-way + .qs-way { border-left: 0; border-top: 1px solid var(--line); }
   .gs .qs-way-in { padding: 14px 16px 18px; }
   .gs .qs-way-notes { padding: 0; }

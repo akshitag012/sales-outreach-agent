@@ -13,6 +13,7 @@ import { DRAFTS_AT_ONCE, draftLead, draftLeads, requestDrafts } from "@/lib/serv
 import { createRun, executeRun, type ResearchDeps } from "@/lib/services/research";
 import { runDaily } from "@/lib/services/tracking";
 import { isWeekend } from "@/lib/today";
+import { reasonForLog } from "@/lib/log";
 
 export type JobEvents = {
   "discovery/requested": { userId: string };
@@ -36,7 +37,7 @@ export async function startDailyResearch(db: Db, userId: string, now = new Date(
     const run = await createRun(db, userId, { trigger: "daily" });
     return run.id;
   } catch (e) {
-    console.error(`Daily research for ${userId} not started`, (e as Error).message);
+    console.error(`Daily research for ${userId} not started`, reasonForLog(e));
     return null;
   }
 }
@@ -71,7 +72,7 @@ async function searchAndDraft(db: Db, userId: string, runId: string, deps: Resea
     drafted += (await draftLeads(db, userId, ids, deps, { gate: drafting, before: compareNew(db, userId) })).drafted;
   };
   const going: Promise<void>[] = [];
-  const add = (leadIds: string[]) => going.push(follow(leadIds).catch((e) => console.error("Drafting new leads failed", (e as Error).message)));
+  const add = (leadIds: string[]) => going.push(follow(leadIds).catch((e) => console.error("Drafting new leads failed", reasonForLog(e))));
   try {
     await executeRun(db, runId, deps, { onStored: compareNew(db, userId), onReady: (leadId) => add([leadId]) });
   } finally {

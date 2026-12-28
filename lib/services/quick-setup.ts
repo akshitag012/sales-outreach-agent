@@ -10,7 +10,7 @@ import { getCurrentIcp } from "@/db/queries/scoped";
 import { events, leads, quickSetups, researchRuns, setupDocuments, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { connectionState } from "@/lib/google/tokens";
-import { clientList, clientView, type ClientView } from "@/lib/services/clients";
+import { clientList, clientView, listTypedClients, type ClientView } from "@/lib/services/clients";
 import { getDraft, saveIcp } from "@/lib/services/icp";
 import { createRun } from "@/lib/services/research";
 import { getVoiceProfile, saveVoiceNotes } from "@/lib/services/voice";
@@ -27,7 +27,7 @@ export const BUILDS_PER_DAY = 20;
 
 export type SetupRow = typeof quickSetups.$inferSelect;
 export type SetupDocument = typeof setupDocuments.$inferSelect;
-export type DocumentView = { id: string; name: string; kind: DocumentKind; sizeBytes: number; status: SetupDocument["status"]; error: string | null; found: DocumentFindings | null };
+export type DocumentView = { id: string; name: string; kind: DocumentKind; sizeBytes: number; status: SetupDocument["status"]; error: string | null; found: DocumentFindings | null; /** It failed, and building again reads it once more. */ again: boolean };
 
 /** The parts of the profile the quick setup shows and lets the user change. */
 export type ProfileSections = Pick<IcpSections, "whoWeSellTo" | "whyNowSignals" | "whoToContact" | "exclusions">;
@@ -56,17 +56,19 @@ export async function setupRow(db: Db, userId: string): Promise<SetupRow> {
   const find = () => db.query.quickSetups.findFirst({ where: eq(quickSetups.userId, userId) });
   const row = await find();
   if (row) return row;
-  await db.insert(quickSetups).values({ userId }).onConflictDoNothing({ target: quickSetups.userId });
+  const [made] = await db.insert(quickSetups).values({ userId }).onConflictDoNothing({ target: quickSetups.userId }).returning({ id: quickSetups.id });
+  if (made) await listTypedClients(db, userId);
   return (await find())!;
 }
 
 const buildDied = (s: SetupRow, now: Date) => s.status === "building" && (!s.requestedAt || s.requestedAt.getTime() < now.getTime() - BUILD_MINUTES * 60_000);
 
 export async function setupView(db: Db, userId: string, now = new Date()): Promise<SetupView> {
-  const [s, user, docs, list, draft, current, gmail, [counted], run] = await Promise.all([
-    setupRow(db, userId),
+  // First: opening the setup for the first time can add to the client list.
+  const s = await setupRow(db, userId);
+  const [user, docs, list, draft, current, gmail, [counted], run] = await Promise.all([
     db.query.users.findFirst({ where: eq(users.id, userId) }),
-    db.query.setupDocuments.findMany({ where: eq(setupDocuments.userId, userId), orderBy: asc(setupDocuments.createdAt), columns: { data: false, text: false } }),
+    db.query.setupDocuments.findMany({ where: eq(setupDocuments.userId, userId), orderBy: asc(setupDocuments.createdAt), columns: { data: false, text: false }, extras: { contents: sql<boolean>`(text is not null or data is not null)`.as("contents") } }),
     clientList(db, userId),
     getDraft(db, userId),
     getCurrentIcp(db, userId),
@@ -87,7 +89,7 @@ export async function setupView(db: Db, userId: string, now = new Date()): Promi
     error: died ? "This took too long and was stopped. Try again." : s.error,
     offer: s.offer ?? voice?.notes?.offer ?? null,
     senderName: user?.name ?? null,
-    documents: docs.map((d) => ({ id: d.id, name: d.name, kind: d.kind, sizeBytes: d.sizeBytes, status: d.status, error: d.error, found: d.found })),
+    documents: docs.map((d) => ({ id: d.id, name: d.name, kind: d.kind, sizeBytes: d.sizeBytes, status: d.status, error: d.error, found: d.found, again: d.status === "failed" && d.contents })),
     clients: list.map(clientView),
     profile: icp
       ? {
@@ -176,24 +178,26 @@ export async function saveProfile(db: Db, userId: string, input: z.input<typeof 
   const { offer, senderName, ...sections } = ProfileInput.parse(input);
   if (!sections.whoWeSellTo.length) throw new Error("Say what kind of company to look for");
   if (!sections.whoToContact.length) throw new Error("Say which job title to contact");
+  await setupRow(db, userId);
+  await listTypedClients(db, userId);
   const [list, draft, current] = await Promise.all([clientList(db, userId), getDraft(db, userId), getCurrentIcp(db, userId)]);
   const base = draft ?? current;
   const moreLikeThis: IcpSections["moreLikeThis"] = list
     .filter((c) => c.relation !== "talking")
     .slice(0, 50)
-    .map((c) => ({ text: c.company, ...(c.domain ? { domain: c.domain } : {}), evidence: { type: "client", ref: c.id, label: c.company } }));
+    .map((c) => ({ text: c.company, ...(c.domain ? { domain: c.domain } : {}), evidence: c.relation === "example" ? { type: "guess" } : { type: "client", ref: c.id, label: c.company } }));
   const icp = await saveIcp(db, userId, {
     sections: { ...sections, moreLikeThis, fitScoreRule: base?.sections.fitScoreRule ?? [] },
     gapQuestions: [],
     source: "setup",
   });
-  await setupRow(db, userId);
   await db.update(quickSetups).set({ offer }).where(eq(quickSetups.userId, userId));
-  if (senderName) await db.update(users).set({ name: senderName }).where(eq(users.id, userId));
+  await db.update(users).set({ name: senderName }).where(eq(users.id, userId));
   const voice = await getVoiceProfile(db, userId);
-  if (offer && voice?.notes?.offer !== offer) {
+  if ((voice?.notes?.offer ?? null) !== offer) {
     const notes = voice?.notes ?? BASELINE_VOICE;
-    await saveVoiceNotes(db, userId, { ...notes, offer, unconfirmed: notes.unconfirmed?.filter((x) => x !== "offer") });
+    // An emptied offer goes from the voice notes too, or drafts would keep using it.
+    await saveVoiceNotes(db, userId, { ...notes, offer: offer ?? undefined, unconfirmed: notes.unconfirmed?.filter((x) => x !== "offer") });
   }
   return icp;
 }

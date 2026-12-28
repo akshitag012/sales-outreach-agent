@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
-import { quickSetups, users } from "@/db/schema";
+import { events, googleConnections, quickSetups, users } from "@/db/schema";
+import { mayUseApp } from "@/lib/access";
 import { track } from "@/lib/analytics";
 
 const NOBODY = "@client.invalid";
@@ -23,12 +24,13 @@ export const NewWorkspace = z.object({
     .toLowerCase()
     .nullish()
     .transform((v) => v || null)
-    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "That email address does not look right"),
+    .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "That email address does not look right. Write it like name@company.com."),
 });
 
 export async function createWorkspace(db: Db, adminId: string, input: z.input<typeof NewWorkspace>): Promise<string> {
   const v = NewWorkspace.parse(input);
-  if (v.email && (await db.query.users.findFirst({ where: eq(users.email, v.email) }))) throw new Error("Someone already uses the app with that email");
+  if (v.email && (await db.query.users.findFirst({ where: eq(users.email, v.email) }))) throw new Error("Someone already uses the app with that email. Use another one, or leave it empty.");
+  if (v.email && !mayUseApp(v.email)) throw new Error("This address may not sign in yet. Add it to ALLOWED_EMAILS in the app's settings, or leave the email empty.");
   const admin = await db.query.users.findFirst({ where: eq(users.id, adminId) });
   const id = await db.transaction(async (tx) => {
     const [row] = await tx
@@ -40,6 +42,17 @@ export async function createWorkspace(db: Db, adminId: string, input: z.input<ty
   });
   await track(db, adminId, "client_workspace_created", { userId: id });
   return id;
+}
+
+/** Whether the workspace's own user has signed in to it. From then on it is theirs, whoever made it. */
+export async function clientHasSignedIn(db: Db, userId: string): Promise<boolean> {
+  const signedUp = await db.query.events.findFirst({ where: and(eq(events.userId, userId), eq(events.type, "signed_up")), columns: { id: true } });
+  if (signedUp) return true;
+  return !!(await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId), columns: { id: true } }));
+}
+
+export async function mayDeleteWorkspace(db: Db, adminId: string, workspace: { id: string; createdBy: string | null }): Promise<boolean> {
+  return workspace.createdBy === adminId && !(await clientHasSignedIn(db, workspace.id));
 }
 
 /** The workspaces this admin made, newest first. */

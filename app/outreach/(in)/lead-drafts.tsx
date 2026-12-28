@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { firstName, wordCount } from "@/lib/text";
 import { approveAction, draftLeadsAction, feedbackAction, markSentAction, skipAction } from "../../(app)/drafts/actions";
-import { answeredAction, approveWithoutGmailAction, restoreDraftAction } from "./actions";
+import { answeredAction, approveWithoutGmailAction, repliedAction, restoreDraftAction } from "./actions";
 import { DownIcon, MailIcon, NoteIcon, YesIcon } from "./lead-icons";
 import { askInTab, CHANNEL, LeadEmail, Out, step, type CardLead, type CardMessage, type Channel, type DetailProps, type NextLead } from "./lead-parts";
 import { tried } from "./tried";
@@ -49,7 +49,7 @@ export function Outreach(p: DetailProps) {
   if (!p.messages.length) {
     const nothing = p.state === "idle" && !said;
     return (
-      <div className="msgs" ref={box} hidden={nothing && !p.skipped.length}>
+      <div className="msgs" ref={box} hidden={nothing && !p.skipped.length && !p.askReply}>
         {!nothing && (
           <div className="sheet">
             {p.state === "writing" && (
@@ -57,7 +57,7 @@ export function Outreach(p: DetailProps) {
                 <Plain busy title="Writing the drafts" text="This takes about a minute. The page updates on its own." />
               </div>
             )}
-            {p.state === "next" && <Plain busy title="The drafts come next" text="They are written once the search ends. You can already say if this lead fits." />}
+            {p.state === "next" && <Plain busy title="The drafts come next" text="They show up here on their own. You can already say if this lead fits." />}
             {(p.state === "not_drafted" || p.state === "failed") && <WriteDrafts lead={lead} />}
             {p.state === "idle" && (
               <>
@@ -67,6 +67,7 @@ export function Outreach(p: DetailProps) {
             )}
           </div>
         )}
+        {p.askReply && <AskReply lead={lead} />}
         <Skipped lead={lead} channels={p.skipped} />
       </div>
     );
@@ -86,6 +87,7 @@ export function Outreach(p: DetailProps) {
   };
   return (
     <div className="msgs" ref={box}>
+      {p.askReply && <AskReply lead={lead} />}
       <div className="tabs" role="tablist" aria-label={`Messages for ${lead.company}`}>
         {rewriting && (
           <button type="button" role="tab" className="tab" aria-selected data-testid={`tab-${rewriting}`}>
@@ -142,7 +144,7 @@ export function Outreach(p: DetailProps) {
             ) : m.channel === "linkedin" ? (
               <LinkedInSend lead={lead} message={m} onDone={onDone} />
             ) : m.inGmail ? (
-              <EmailSaved lead={lead} message={m} actingAs={p.actingAs} next={after(m)} />
+              <EmailSaved lead={lead} message={m} actingAs={p.actingAs} gmailConnected={p.gmailConnected} next={after(m)} onDone={onDone} />
             ) : (
               <EmailSend lead={lead} message={m} onDone={onDone} justCopied={said === COPIED} />
             )}
@@ -319,6 +321,34 @@ function Replied({ lead, reply, next, actingAs }: DetailProps & { reply: NonNull
   );
 }
 
+/** A reply on LinkedIn, or to an email the user sent themselves, never reaches the app. Without this, follow ups would go on. */
+function AskReply({ lead }: { lead: CardLead }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="ask-reply">
+      <p>Did {firstName(lead.stakeholderName) || lead.company} reply? The app cannot see replies to messages you sent yourself.</p>
+      <button
+        type="button"
+        className="btn btn-line"
+        disabled={pending}
+        data-testid="they-replied"
+        onClick={() =>
+          start(async () => {
+            const r = await tried(() => repliedAction({ leadId: lead.id }));
+            setError(r.error ?? null);
+            router.refresh();
+          })
+        }
+      >
+        They replied
+      </button>
+      {error && <Problem text={error} />}
+    </div>
+  );
+}
+
 const Problem = ({ text }: { text: string }) => (
   <p className="flag" role="alert" data-testid="editor-status">
     {text}
@@ -394,7 +424,12 @@ function DraftEditor({ lead, message, gmailConnected, actingAs, onDone }: Detail
     start(async () => {
       setError(null);
       const r = await tried(fn);
-      if (r.error) return setError(r.error);
+      if (r.error) {
+        setError(r.error);
+        // Gmail may have been disconnected since the page opened. What was typed stays.
+        router.refresh();
+        return;
+      }
       onDone(await ok);
       router.refresh();
     });
@@ -564,7 +599,8 @@ function Approved({ lead, message }: { lead: CardLead; message: CardMessage }) {
   );
 }
 
-function EmailSaved({ lead, message, actingAs, next }: { lead: CardLead; message: CardMessage; actingAs: boolean; next: Next }) {
+function EmailSaved({ lead, message, actingAs, gmailConnected, next, onDone }: { lead: CardLead; message: CardMessage; actingAs: boolean; gmailConnected: boolean; next: Next; onDone: (text: string) => void }) {
+  const sent = useSent(message, onDone);
   return (
     <div data-testid="email-saved">
       <Approved lead={lead} message={message} />
@@ -574,13 +610,18 @@ function EmailSaved({ lead, message, actingAs, next }: { lead: CardLead; message
             <YesIcon />
             {actingAs ? "In their Gmail drafts." : "In your Gmail drafts."}
           </p>
-          <p className="bar-text">{actingAs ? "They send it from there." : "Send it from Gmail."} It is marked sent here once Gmail shows it sent.</p>
+          <p className="bar-text">
+            {actingAs ? "They send it from there." : "Send it from Gmail."}{" "}
+            {gmailConnected ? "It is marked sent here once Gmail shows it sent." : "The app can no longer see that Gmail, so click I sent it afterwards."}
+          </p>
+          {!gmailConnected && sent.button}
           {!actingAs && (
             <span className="push">
               <Out href="https://mail.google.com/mail/u/0/#drafts">Open Gmail drafts</Out>
             </span>
           )}
         </div>
+        {sent.error && <Problem text={sent.error} />}
       </Bar>
     </div>
   );

@@ -11,6 +11,7 @@ import { getPageReader } from "@/lib/links";
 import { matchWaiting } from "@/lib/services/client-match";
 import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
 import { compareAndDraft, compareNew, handlers, MAX_BATCHES, newLeadsOf, startDailyResearch } from "./handlers";
+import { reasonForLog } from "@/lib/log";
 
 export const discoveryFn = inngest.createFunction(
   { id: "client-discovery", triggers: [{ event: "discovery/requested" }], retries: 1 },
@@ -84,7 +85,7 @@ export const draftsFn = inngest.createFunction(
             await compareAndDraft(await getDb(), userId, id, await getDeps());
           } catch (e) {
             // draftLead records the error on the lead for the user to see; do not retry the LLM calls.
-            console.error(`Draft for lead ${id} failed`, (e as Error).message);
+            console.error(`Draft for lead ${id} failed`, reasonForLog(e));
           }
         }),
       ),
@@ -167,7 +168,7 @@ export const dailyUserFn = inngest.createFunction(
         try {
           await draftLead(await getDb(), userId, id, await getDeps());
         } catch (e) {
-          console.error(`Follow up for lead ${id} failed`, (e as Error).message);
+          console.error(`Follow up for lead ${id} failed`, reasonForLog(e));
         }
       });
     }

@@ -8,21 +8,21 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { getCurrentIcp } from "@/db/queries/scoped";
-import { evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
+import { clients, evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
 import { hasNoSignIn } from "@/lib/services/workspaces";
-import { getAccessToken, GoogleNotConnectedError } from "@/lib/google/tokens";
+import { getAccessToken, GoogleNotConnectedError, withAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
 import { gate, type Gate } from "@/lib/gate";
-import { givesAway, namesCompany, withoutName } from "@/lib/client-names";
-import { clientList, type Client } from "@/lib/services/clients";
+import { givesAway, hintsAt, namesCompany, withoutName } from "@/lib/client-names";
+import type { Client } from "@/lib/services/clients";
 import { companyKey } from "@/lib/services/connections";
 import { confirmedNotes, EDIT_TO_LEARN, getVoiceProfile, learnFromEdit } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
 import { editDistance, wordCount } from "@/lib/text";
-import type { ClientMatch, ContactLine, QualityResult } from "@/lib/types";
+import { NOT_KNOWN, type ClientMatch, type ContactLine, type QualityResult } from "@/lib/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
@@ -143,11 +143,20 @@ export function similarWorkFor(match: ClientMatch | null, list: Client[]): Draft
   return { what: c.about, relation: c.relation, work: work || null, name: c.nameable ? c.company : null };
 }
 
-/** Clients the user has not allowed in messages, except where their own words for messages, or the lead's news, name them. */
-const unnamed = (list: Client[], allowed: unknown) => {
-  const words = JSON.stringify(allowed);
-  return list.filter((c) => !c.nameable && !namesCompany(words, c.company)).map((c) => c.company);
-};
+/** Client names to keep out of a message, and the words that may stand in it all the same. */
+export type Unnamed = { clients: { company: string; example: boolean }[]; known: string };
+
+/**
+ * Clients the user has not allowed in messages, except where their own words for messages, or the lead's news, name
+ * them. A client taken off the list counts too: the profile may still mention it.
+ */
+function unnamed(all: Client[], allowed: (string | null | undefined)[]): Unnamed {
+  const known = allowed.filter(Boolean).join("\n");
+  return { clients: all.filter((c) => !c.nameable && !namesCompany(known, c.company)).map((c) => ({ company: c.company, example: c.relation === "example" })), known };
+}
+
+/** The clients a text names, or gives away with a part of their name. Of an example only the whole name counts. */
+const namedIn = (text: string, o: Unnamed) => o.clients.filter((c) => (c.example ? namesCompany(text, c.company) : hintsAt(text, c.company, o.known))).map((c) => c.company);
 
 /**
  * D3: writes, checks, and rewrites once with the problems found. Returns the last attempt and
@@ -167,7 +176,7 @@ export async function writeChecked(
     /** The user's hook. It wins over the baseline, so a quiz may ask several questions. */
     hook?: boolean;
     /** Clients the message must not name. */
-    unnamed?: string[];
+    unnamed?: Unnamed;
     checkVars: Omit<QualityCheckVars, "channel" | "subject" | "body">;
   },
 ): Promise<{ written: Written; quality: QualityResult }> {
@@ -183,7 +192,7 @@ export async function writeChecked(
     reasons = [
       ...voice,
       ...limitProblems(o.channel, written),
-      ...(o.unnamed ?? []).filter((c) => namesCompany(`${written.subject ?? ""}\n${written.body}`, c)).map((c) => `It names ${c}, a client you have not allowed in messages. Describe them without the name.`),
+      ...(o.unnamed ? namedIn(`${written.subject ?? ""}\n${written.body}`, o.unnamed) : []).map((c) => `It names ${c}, a client you have not allowed in messages. Describe them without the name.`),
       ...timingProblems(`${written.subject ?? ""}\n${written.body}`, today, [lead.reason ?? "", ...evidence.map((e) => e.quote ?? "")]),
     ];
     if (reasons.length === 0) {
@@ -212,14 +221,14 @@ async function leadEvidence(db: Db, userId: string, leadId: string) {
 }
 
 async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps, withPrior: boolean) {
-  const [user, icp, voice, notes, ev, prior, list] = await Promise.all([
+  const [user, icp, voice, notes, ev, prior, all] = await Promise.all([
     db.query.users.findFirst({ where: eq(users.id, userId) }),
     getCurrentIcp(db, userId),
     getVoiceProfile(db, userId),
     recentFeedback(db, userId),
     leadEvidence(db, userId, lead.id),
     withPrior ? priorContact(db, userId, lead, deps) : Promise.resolve([] as PriorContact),
-    clientList(db, userId),
+    db.query.clients.findMany({ where: eq(clients.userId, userId) }),
   ]);
   const persona = icp?.sections.whoToContact.find(
     (c: ContactLine) => c.subPersona.toLowerCase() === (lead.subPersona ?? "").toLowerCase(),
@@ -234,6 +243,10 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
   const { fact, guess } = reasonOf(lead);
   const { offer, proof } = voiceVars.notes;
+  // What the user wrote for messages, and the news with a source, may name a client. Feedback ("never mention Acme"),
+  // example emails and the app's guesses are no permission.
+  const quiet = unnamed(all, [offer, proof, voiceVars.hookText, lead.warmIntro, lead.company, lead.stakeholderName, fact, ...ev.map((e) => e.quote)]);
+  const clean = (text: string | null) => !text || namedIn(text, quiet).length === 0;
   const vars = {
     today,
     sender: { name: user?.name ?? null, email: user && !hasNoSignIn(user.email) ? user.email : "" },
@@ -245,21 +258,21 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
       subPersona: lead.subPersona,
       // The date may have passed since the lead was researched.
       reason: fact && correctReason(fact, today, ev.map((e) => e.quote ?? "")),
-      reasonGuess: guess,
+      reasonGuess: clean(guess) ? guess : null,
       reasonUrl: lead.reasonUrl,
       reasonDate: lead.reasonDate,
-      about: lead.about ?? [],
+      about: (lead.about ?? []).filter((a) => !a.guess || clean(a.text)),
     },
-    personaCaresAbout: persona?.caresAbout ?? null,
+    personaCaresAbout: persona && persona.caresAbout !== NOT_KNOWN ? persona.caresAbout : null,
     whatWeSell: icp?.sections.whoWeSellTo.map((l) => l.text) ?? [],
     evidence: ev,
     voice: voiceVars,
     priorContact: prior,
     feedbackNotes: notes,
     warmIntro: lead.warmIntro ?? null,
-    similarWork: similarWorkFor(lead.clientMatch, list),
+    similarWork: similarWorkFor(lead.clientMatch, all.filter((c) => c.kept)),
   };
-  return { vars, unnamed: unnamed(list, [offer, proof, voiceVars.examples, voiceVars.hookText, notes, vars.lead, ev, prior, lead.warmIntro]) };
+  return { vars, unnamed: quiet };
 }
 
 const MAX_STEP = 3;
@@ -598,25 +611,20 @@ export async function approveMessage(
   const to = msg.channel === "email" ? (msg.toEmail ?? lead.email) : null;
   if (msg.channel === "email" && !to) throw new DraftError("This lead has no email address");
   if (to && opts.saveToGmail !== false) {
-    const token = await getAccessToken(db, userId, deps.google);
-    let replyTo: { threadId?: string; inReplyTo?: string } = {};
-    if (msg.stepNumber > 0) {
-      const first = await db.query.messages.findFirst({
-        where: and(
-          eq(messages.userId, userId),
-          eq(messages.leadId, lead.id),
-          eq(messages.stepNumber, 0),
-          eq(messages.channel, "email"),
-          eq(messages.status, "sent"),
-        ),
-      });
-      if (first?.gmailThreadId) {
-        // Reply in the same Gmail thread, after the latest message in it.
-        const thread = await deps.google.getThread(token, first.gmailThreadId);
-        replyTo = { threadId: first.gmailThreadId, inReplyTo: thread.at(-1)?.rfcMessageId };
-      }
-    }
-    gmail = await deps.google.createDraft(token, { to, subject: subject!, body, ...replyTo });
+    const first =
+      msg.stepNumber > 0
+        ? await db.query.messages.findFirst({
+            where: and(eq(messages.userId, userId), eq(messages.leadId, lead.id), eq(messages.stepNumber, 0), eq(messages.channel, "email"), eq(messages.status, "sent")),
+          })
+        : null;
+    gmail = await withAccessToken(db, userId, deps.google, async (token) => {
+      // A follow up replies in the same Gmail thread, after the latest message in it.
+      const threadId = first?.gmailThreadId;
+      const replyTo = threadId ? { threadId, inReplyTo: (await deps.google.getThread(token, threadId)).at(-1)?.rfcMessageId } : {};
+      return deps.google.createDraft(token, { to, subject: subject!, body, ...replyTo });
+    }).catch((e) => {
+      throw e instanceof GoogleNotConnectedError ? new DraftError("The app can no longer reach your Gmail, so the email was not saved there. Connect Gmail again, then approve it once more.") : e;
+    });
   }
 
   const [updated] = await db

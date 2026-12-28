@@ -98,8 +98,8 @@ export function EmailScan({
 
 const Reads = () => (
   <p className="qs-reads">
-    Reads the subject lines and previews of emails about invoices, proposals and contracts, and calendar titles, from the last 12 months. Nothing is
-    sent.
+    For emails about invoices, proposals and contracts in the last 12 months, the app reads who they are from and to, the subject and the preview. For
+    calendar events, it reads the title and the guests. No email is sent.
   </p>
 );
 

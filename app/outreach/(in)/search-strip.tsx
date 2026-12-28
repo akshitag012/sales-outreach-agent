@@ -14,15 +14,15 @@ export function stripFor(s: SearchView | null, o: { latest: string | null; draft
     return {
       title: `Finding leads: ${s.found} of ${s.target}`,
       text: o.latest
-        ? `Found ${o.latest}. Now looking for the next one. The drafts are written when the search ends.`
-        : "Reading recent news about companies that fit your profile. Each lead shows up here once its source is checked.",
+        ? `Found ${o.latest}. Now looking for the next one. Drafts are written while the search goes on.`
+        : "Reading recent news about the kinds of company you look for. Each lead shows up here once its source is checked.",
       busy: true,
       steps,
     };
   }
   const writing = o.drafting > 0 ? `Writing drafts for ${leads(o.drafting)}. ` : "";
   if (s.why) {
-    return { title: s.found ? `Found ${s.found} of ${s.target} leads` : "The search found no new leads", text: `${writing}${s.why}`, busy: !!writing, fix: true };
+    return { title: s.found ? `Found ${s.found} of ${s.target} leads` : "The search found no new leads", text: `${writing}${s.why}`, busy: !!writing, fix: !s.broke };
   }
   return { title: `Found ${leads(s.found)}`, text: writing ? `${writing}You can already say which ones fit.` : "Open a lead to see why it was picked and to read its drafts.", busy: !!writing };
 }

@@ -9,7 +9,7 @@ import { approveMessage, draftLeadMessages, listQueue, markMessageSent, rejectDr
 import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
 import { checkFound, findLeadEmail, LOOKUPS_PER_DAY, setLeadEmail } from "@/lib/services/lead-email";
 import { buildRunContext } from "@/lib/services/research";
-import { advanceSequences, buildDigest, syncGmail } from "@/lib/services/tracking";
+import { advanceSequences, buildDigest, markReplied, syncGmail } from "@/lib/services/tracking";
 import { markAnswered, userView, whyItEnded } from "@/lib/services/user-view";
 import { arrange, type Place } from "@/app/outreach/(in)/lead-order";
 import { createUser, testDb, userWithIcp } from "../helpers";
@@ -523,5 +523,44 @@ describe("Another user's lead", () => {
     await expect(setLeadEmail(db, b.id, l.id, { email: "x@y.test" })).rejects.toThrow(/not found/);
     await expect(restoreSkipped(db, b.id, l.id, "linkedin")).rejects.toThrow(/not found/);
     expect(await get(l.id)).toMatchObject({ outreachStatus: "rejected", email: null, fitFeedback: null });
+  });
+});
+
+describe("What the app cannot see in Gmail", () => {
+  const SENT = { status: "sent" as const, sentAt: new Date("2026-12-24T08:00:00Z") };
+  const rowOf = async (userId: string) => (await userView(db, userId, { now: new Date("2026-12-28T08:00:00Z") })).rows[0]!;
+
+  it("asks about replies to messages the user sent, and records one", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "sent" });
+    await message(user.id, l.id, { ...SENT, channel: "email" });
+    expect(await rowOf(user.id)).toMatchObject({ askReply: true });
+    expect(await markReplied(db, user.id, l.id, new Date(), "manual")).toBe(true);
+    expect(await rowOf(user.id)).toMatchObject({ askReply: false, status: "Answer Nisha", act: true });
+  });
+
+  it("does not say there was no reply when it could not know, and takes a late one", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "closed" });
+    await message(user.id, l.id, SENT);
+    expect(await rowOf(user.id)).toMatchObject({ status: "Closed", askReply: true });
+    expect(await markReplied(db, user.id, l.id, new Date(), "gmail")).toBe(false);
+    expect(await markReplied(db, user.id, l.id, new Date(), "manual")).toBe(true);
+  });
+
+  it("does not ask while Gmail shows every reply", async () => {
+    const { user } = await userWithIcp(db);
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "closed" });
+    await message(user.id, l.id, { ...SENT, channel: "email", gmailThreadId: "t1" });
+    expect(await rowOf(user.id)).toMatchObject({ status: "Closed, no reply", askReply: false });
+  });
+
+  it("hands an email in Gmail drafts back to the user once Gmail is disconnected", async () => {
+    const { user } = await userWithIcp(db);
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "approved" });
+    await message(user.id, l.id, { channel: "email", status: "approved", gmailDraftId: "d1", gmailThreadId: "t1" });
+    expect(await rowOf(user.id)).toMatchObject({ status: "In Gmail drafts", act: false, lists: ["all"] });
+    await db.delete(s.googleConnections).where(eq(s.googleConnections.userId, user.id));
+    expect(await rowOf(user.id)).toMatchObject({ status: "Send the email", act: true, lists: ["all", "todo"] });
   });
 });

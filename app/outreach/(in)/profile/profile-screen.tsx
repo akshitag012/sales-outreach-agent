@@ -103,7 +103,7 @@ export function ProfileScreen({
   return (
     <main className="qs-page" data-testid="profile">
       <div className="qs-head">
-        <h1>Who we will look for</h1>
+        <h1>Who we look for</h1>
         <Steps at={2} hasList hasLeads={view.leads > 0 || !!search} />
         <p>
           {view.company ? `For ${view.company}. ` : ""}Check the client list and who to look for, and change anything that is not right.
@@ -123,7 +123,7 @@ export function ProfileScreen({
       )}
       {notUsed.length > 0 && view.status === "ready" && (
         <p className="qs-already" data-testid="not-used">
-          <span>{notUsed.map((s) => `${s.label}: ${s.detail ?? "this did not work"}`).join(" ")}</span>
+          <span>{notUsed.map((s) => (s.detail?.startsWith(s.label) ? s.detail : `${s.label}: ${s.detail ?? "This did not work. Try again."}`)).join(" ")}</span>
           <Link href={OUTREACH_START}>Add it another way</Link>
         </p>
       )}
@@ -149,7 +149,7 @@ export function ProfileScreen({
                 {search.found} of {search.target} leads are in.
               </span>
             </p>
-            {isSaved && <Save dirty={dirty || listChanged} saving={saving} done={justSaved} disabled={busy} onClick={saveChanges} />}
+            <Save dirty={!isSaved || dirty || listChanged} saving={saving} done={justSaved} disabled={busy} onClick={saveChanges} />
             <Link className="qs-btn qs-go" href={OUTREACH_HOME}>
               See the leads
             </Link>
@@ -166,7 +166,7 @@ export function ProfileScreen({
                 </>
               )}
             </p>
-            {isSaved && <Save dirty={dirty || listChanged} saving={saving} done={justSaved} disabled={busy} onClick={saveChanges} />}
+            {(isSaved || limit) && <Save dirty={!isSaved || dirty || listChanged} saving={saving} done={justSaved} disabled={busy} onClick={saveChanges} />}
             <button type="button" className="qs-btn qs-go" onClick={findLeads} disabled={busy || !!limit} data-testid="find-leads">
               {finding ? "Starting the search" : "Find leads"}
             </button>

@@ -4,20 +4,29 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireUser } from "@/auth";
+import { track } from "@/lib/analytics";
 import { deleteAllUserData, getUser } from "@/db/queries/users";
 import { getGoogle } from "@/lib/google";
 import { enqueue } from "@/lib/jobs";
 import { ACT_AS_COOKIE, OUTREACH_HOME, OUTREACH_PROFILE, OUTREACH_SIGN_IN, OUTREACH_START } from "@/lib/roles";
 import { addClient, clientView, removeClient, updateClient, type ClientInput, type ClientView } from "@/lib/services/clients";
 import { addTextDocument, removeDocument, requestBuild, saveInputs, saveProfile, startSearch, type InputsSchema, type ProfileInput } from "@/lib/services/quick-setup";
-import { createWorkspace } from "@/lib/services/workspaces";
+import { reasonForLog } from "@/lib/log";
+import { createWorkspace, mayDeleteWorkspace } from "@/lib/services/workspaces";
 import type { DocumentKind } from "@/lib/types";
+import { DrizzleQueryError } from "drizzle-orm";
 import { z } from "zod";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
 
 /** A message the user can act on. Zod reports a list; its first line is the one to show. */
-const say = (e: unknown) => (e instanceof z.ZodError ? (e.issues[0]?.message ?? "Check what you typed") : (e as Error).message);
+const say = (e: unknown) => {
+  if (e instanceof z.ZodError) return e.issues[0]?.message ?? "Check what you typed";
+  if (!(e instanceof DrizzleQueryError)) return (e as Error).message;
+  // The database's own message repeats what was typed, and the query.
+  console.error("Quick setup: a change was not saved.", reasonForLog(e));
+  return "This could not be saved. Try again in a minute.";
+};
 
 async function attempt<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -57,9 +66,9 @@ export async function saveInputsAction(input: z.input<typeof InputsSchema> & OnP
   });
 }
 
-export async function addTextDocumentAction(input: { name: string; kind: DocumentKind; sizeBytes: number; text: string }): Promise<Result<{ id: string }>> {
+export async function addTextDocumentAction(input: { name: string; kind: DocumentKind; sizeBytes: number; text: string } & OnPage): Promise<Result<{ id: string }>> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     const id = await addTextDocument(db, user.id, input);
     await enqueue("setup/document.added", { userId: user.id, documentId: id });
     refresh();
@@ -67,9 +76,9 @@ export async function addTextDocumentAction(input: { name: string; kind: Documen
   });
 }
 
-export async function removeDocumentAction(input: { id: string }): Promise<Result> {
+export async function removeDocumentAction(input: { id: string } & OnPage): Promise<Result> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     await removeDocument(db, user.id, input.id);
     refresh();
     return {};
@@ -80,7 +89,7 @@ export async function removeDocumentAction(input: { id: string }): Promise<Resul
 export async function buildAction(input: z.input<typeof InputsSchema> & OnPage): Promise<Result> {
   return attempt(async () => {
     const { db, user, actingAs } = await workspaceFor(input);
-    await saveInputs(db, user.id, { ...input, useEmail: input.useEmail && !actingAs });
+    await saveInputs(db, user.id, { ...input, useEmail: actingAs ? false : input.useEmail });
     if (await requestBuild(db, user.id)) await enqueue("setup/requested", { userId: user.id });
     refresh();
     return {};
@@ -101,18 +110,18 @@ export async function addClientAction(input: z.input<typeof ClientInput> & OnPag
   });
 }
 
-export async function updateClientAction(input: z.input<typeof ClientInput> & { id: string }): Promise<Result<{ client: ClientView }>> {
+export async function updateClientAction(input: z.input<typeof ClientInput> & { id: string } & OnPage): Promise<Result<{ client: ClientView }>> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     const client = clientView(await updateClient(db, user.id, input.id, input));
     refresh();
     return { client };
   });
 }
 
-export async function removeClientAction(input: { id: string }): Promise<Result> {
+export async function removeClientAction(input: { id: string } & OnPage): Promise<Result> {
   return attempt(async () => {
-    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const { db, user } = await workspaceFor(input);
     await removeClient(db, user.id, input.id);
     refresh();
     return {};
@@ -170,15 +179,26 @@ export async function newWorkspaceAction(input: { company: string; email?: strin
 export async function openWorkspaceAction(input: { id: string | null }): Promise<void> {
   const { db, realUser, role } = await requireUser(OUTREACH_SIGN_IN);
   if (role !== "admin") return;
-  const target = input.id && /^[0-9a-f-]{36}$/i.test(input.id) ? await getUser(db, input.id) : undefined;
-  await open(target && target.id !== realUser.id ? target.id : null);
+  const found = input.id && /^[0-9a-f-]{36}$/i.test(input.id) ? await getUser(db, input.id) : undefined;
+  // Other people's workspaces are opened from the admin page.
+  const target = found?.createdBy === realUser.id ? found : null;
+  await open(target?.id ?? null);
+  if (target) {
+    // Recorded in the admin's own audit trail and in the workspace, as on the admin page.
+    await track(db, realUser.id, "admin_opened_workspace", { userId: target.id });
+    await track(db, target.id, "admin_opened_workspace", { by: realUser.email });
+  }
   redirect(OUTREACH_HOME);
 }
 
-/** Deletes a client workspace with everything in it. Only one this admin made, and only while it is open. */
+/**
+ * Deletes a client workspace with everything in it. Only one this admin made, whose client has not signed in, and only
+ * while it is both open and the one the page shows: another may have been opened in a second window.
+ */
 export async function deleteWorkspaceAction(formData: FormData): Promise<void> {
   const { db, user, realUser, role, actingAs } = await requireUser(OUTREACH_SIGN_IN);
-  if (role !== "admin" || !actingAs || user.createdBy !== realUser.id || formData.get("confirm") !== "DELETE") return;
+  if (role !== "admin" || !actingAs || formData.get("workspace") !== user.id || formData.get("confirm") !== "DELETE") return;
+  if (!(await mayDeleteWorkspace(db, realUser.id, user))) return;
   await deleteAllUserData(db, user.id, await getGoogle());
   await open(null);
   redirect(OUTREACH_HOME);

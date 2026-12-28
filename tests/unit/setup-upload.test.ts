@@ -33,7 +33,7 @@ type Part = { id: string; offset: number; bytes: Buffer; size?: number; name?: s
 const request = (p: Part, method = "POST") =>
   new NextRequest("https://app.halden.test/api/setup/documents", {
     method,
-    headers: { host: "app.halden.test", origin: "https://app.halden.test", "x-document-id": p.id, "x-part-offset": String(p.offset), "x-file-size": String(p.size ?? PDF.length), "x-file-name": encodeURIComponent(p.name ?? "Proposal to Hotel Aster.pdf"), ...p.headers },
+    headers: { host: "app.halden.test", origin: "https://app.halden.test", "x-workspace-id": at.session ?? "", "x-document-id": p.id, "x-part-offset": String(p.offset), "x-file-size": String(p.size ?? PDF.length), "x-file-name": encodeURIComponent(p.name ?? "Proposal to Hotel Aster.pdf"), ...p.headers },
     ...(method === "POST" ? { body: new Uint8Array(p.bytes) } : {}),
   });
 const send = async (p: Part) => {
@@ -58,6 +58,17 @@ describe("Adding a PDF in parts", () => {
     expect(doc!.status).toBe("ready");
     expect(Buffer.compare(Buffer.from(doc!.data!), PDF)).toBe(0);
     expect(at.queued).toEqual([["setup/document.added", { userId: me, documentId: id }]]);
+  });
+
+  it("refuses a file from a page that shows another client than the one open now", async () => {
+    const id = randomUUID();
+    const res = await POST(request({ ...part(id, 0), headers: { "x-workspace-id": other } }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Another client was opened");
+    expect([await rows(me), await rows(other)]).toEqual([[], []]);
+    await send(part(id, 0));
+    await DELETE(request({ ...part(id, 0), headers: { "x-workspace-id": other } }, "DELETE"));
+    expect((await rows()).length).toBe(1);
   });
 
   it("takes a small file in one part, and the same first part twice", async () => {

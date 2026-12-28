@@ -109,6 +109,9 @@ export const EMAIL_EVIDENCE = ["proposal", "invoice", "signed_document", "repeat
 export const CLIENT_EVIDENCE = [...EMAIL_EVIDENCE, "document", "notes", "website", "user", "suggested"] as const;
 export type ClientEvidence = (typeof CLIENT_EVIDENCE)[number];
 
+/** What the build stores when no source says what a contact cares about. Pages and prompts leave it out. */
+export const NOT_KNOWN = "Not known yet";
+
 /** Why a lead suits this user, worked out by comparing it with the client list. */
 export type ClientMatch = {
   /** One or two sentences to the user, naming the client: "You work with Acme Burgers now. Copperleaf also runs ...". */
@@ -185,6 +188,8 @@ export type RunContext = {
   likedLeads?: string[];
   /** The user's client list, for finding companies like them. Missing in runs made before 28 Dec 2026. */
   clients?: ClientForResearch[];
+  /** Searches that ended because the model could not be reached. */
+  brokenSearches?: number;
 };
 
 export type ClientForResearch = { company: string; about: string | null; relation: ClientRelation; work: string | null };

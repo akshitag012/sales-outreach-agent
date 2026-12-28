@@ -171,10 +171,10 @@ describe("Adding a file in the browser", () => {
     const uploadFile = await load();
     const f = file(docx(p("Proposal for Acme Burgers, 4 November 2026")), "Proposal.docx");
     const shares: number[] = [];
-    expect(await uploadFile(f, (s) => shares.push(s))).toEqual({ id: "text-1" });
-    expect(added).toEqual([{ name: "Proposal.docx", kind: "word", sizeBytes: f.size, text: "Proposal for Acme Burgers, 4 November 2026" }]);
+    expect(await uploadFile(f, "w1", (s) => shares.push(s))).toEqual({ id: "text-1" });
+    expect(added).toEqual([{ workspace: "w1", name: "Proposal.docx", kind: "word", sizeBytes: f.size, text: "Proposal for Acme Burgers, 4 November 2026" }]);
     expect(shares.at(-1)).toBe(1);
-    expect(await uploadFile(file("x", "old.ppt"))).toEqual({ error: "Save old.ppt as a PDF or .pptx and add it again." });
+    expect(await uploadFile(file("x", "old.ppt"), "w1")).toEqual({ error: "Save old.ppt as a PDF or .pptx and add it again." });
   });
 
   it("sends a PDF in parts, in order, and sends a part again after a dropped connection", async () => {
@@ -192,12 +192,21 @@ describe("Adding a file in the browser", () => {
       return Response.json({ received: Number(h.get("x-part-offset")) + size });
     });
     const shares: number[] = [];
-    const res = await uploadFile(f, (s) => shares.push(Math.round(s * 100)));
+    const res = await uploadFile(f, "w1", (s) => shares.push(Math.round(s * 100)));
     expect(res).toEqual({ id: calls[0]!.id });
     expect(calls.map((c) => [c.method, Number(c.offset), c.size])).toEqual([["POST", 0, PART_BYTES], ["POST", PART_BYTES, PART_BYTES], ["POST", PART_BYTES, PART_BYTES], ["POST", PART_BYTES * 2, 9]]);
     expect(decodeURIComponent(calls[0]!.name!)).toBe("Proposal för Aster.pdf");
     expect(new Set(calls.map((c) => c.id)).size).toBe(1);
     expect(shares).toEqual([50, 100, 100]);
+  });
+
+  it("says when trying again can help, and names a folder for what it is", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 });
+    const uploadFile = await load();
+    vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await uploadFile(file("%PDF-1.7 ...", "a.pdf"), "w1")).toMatchObject({ error: expect.stringContaining("connection failed"), again: true });
+    const folder = { name: "Proposals", size: 96, slice: () => ({ arrayBuffer: () => Promise.reject(new DOMException("gone", "NotReadableError")) }) } as unknown as File;
+    expect(await uploadFile(folder, "w1")).toEqual({ error: "Proposals could not be opened. If it is a folder, add the files in it one by one." });
   });
 
   it("shows the server's reason and removes what was sent", async () => {
@@ -207,7 +216,7 @@ describe("Adding a file in the browser", () => {
       methods.push(init.method!);
       return init.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json({ error: "You can add up to 10 files. Remove one first." }, { status: 422 });
     });
-    expect(await uploadFile(file("%PDF-1.7 ...", "a.pdf"))).toEqual({ error: "You can add up to 10 files. Remove one first." });
+    expect(await uploadFile(file("%PDF-1.7 ...", "a.pdf"), "w1")).toEqual({ error: "You can add up to 10 files. Remove one first." });
     expect(methods).toEqual(["POST", "DELETE"]);
   });
 });

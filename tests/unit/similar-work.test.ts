@@ -4,7 +4,8 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { givesAway, namesCompany, withoutName } from "@/lib/client-names";
 import { gate } from "@/lib/gate";
-import { GoogleNotConnectedError } from "@/lib/google/tokens";
+import { isConnected, saveConnection } from "@/lib/google/tokens";
+import { GoogleAccessEndedError } from "@/lib/google/types";
 import { fixtureGoogle, fixtureMailbox, resetFixtureMailboxes } from "@/lib/google/fixture";
 import { fixtureCheckUrl } from "@/lib/links";
 import { readInput } from "@/lib/llm";
@@ -129,10 +130,57 @@ describe("Drafts for a user without Google", () => {
     }
   });
 
+  it("keeps the name out whatever else mentions it: feedback, a guess, an example email, a short name, a removed client", async () => {
+    const body = (text: string) => ({ json: { subject: "New cafes", body: `Hi Ravi, Mosaic Coffee opened its 60th cafe on 3 December. ${text} Is this useful for you?` } });
+    const flagged = async (text: string, before: (o: Awaited<ReturnType<typeof noGoogle>>) => Promise<unknown> = async () => {}) => {
+      db = await testDb();
+      fixtureLog().length = 0;
+      setFixtureHandler("draft_writer", () => body(text));
+      const o = await noGoogle();
+      await before(o);
+      const msg = await write(o.user.id, o.lead.id, o.deps);
+      return (msg.quality?.reasons ?? []).some((r) => r.includes("a client you have not allowed in messages"));
+    };
+    const full = "We train store managers at Acme Burgers.";
+    const note = async ({ user }: Awaited<ReturnType<typeof noGoogle>>) => {
+      const [lead] = await db.insert(s.leads).values({ userId: user.id, company: "Zesty Foods" }).returning();
+      const [m] = await db.insert(s.messages).values({ userId: user.id, leadId: lead!.id, channel: "email", generatedText: "Hi", status: "superseded" }).returning();
+      await db.insert(s.feedbackNotes).values({ userId: user.id, messageId: m!.id, text: "Never mention Acme Burgers by name." });
+    };
+    expect(await flagged(full, note)).toBe(true);
+    expect(await flagged(full, ({ lead }) => db.update(s.leads).set({ reasonGuess: "Like Acme Burgers, it may need training." }).where(eq(s.leads.id, lead.id)))).toBe(true);
+    // The guess that names the client does not reach the writer either.
+    expect(fixtureLog().find((r) => r.step === "draft_writer")!.user).not.toContain("Like Acme Burgers");
+    expect(await flagged("We train store managers at Acme.")).toBe(true);
+    expect(await flagged(full, () => db.update(s.clients).set({ kept: false }))).toBe(true);
+    // Words that are the lead's own, or only start a sentence, give no one away.
+    const like = (company: string) => async ({ user }: Awaited<ReturnType<typeof noGoogle>>) => addClient(db, user.id, { company, relation: "past", about: null, work: null, domain: null });
+    expect(await flagged("Mosaic could train its managers this way.", like("Mosaic Bank"))).toBe(false);
+    expect(await flagged("Would that help Ravi?", like("Ravi Foods"))).toBe(false);
+    expect(await flagged("Bright start to the year.", like("Bright Foods"))).toBe(false);
+  });
+
+  it("renews the token once when Google no longer takes it, and says what to do when access has ended", async () => {
+    const { user, lead, deps } = await noGoogle();
+    const msg = await write(user.id, lead.id, deps);
+    await saveConnection(db, user.id, { accessToken: "old", refreshToken: "r", expiresAt: new Date(Date.now() + 3_600_000), scope: "x" }, "me@acme.test");
+    const google = fixtureGoogle();
+    const createDraft = vi.fn(async (token: string) => {
+      if (token === "old") throw Object.assign(new Error("Google API failed with HTTP 401"), { status: 401 });
+      return { draftId: "d1", messageId: "m1", threadId: "t1" };
+    });
+    const ended = { ...google, createDraft, refreshAccessToken: async () => Promise.reject(new GoogleAccessEndedError()) } as unknown as typeof google;
+    await expect(approveMessage(db, user.id, msg.id, {}, { ...deps, google: ended })).rejects.toThrow("The app can no longer reach your Gmail");
+    expect(await isConnected(db, user.id)).toBe(false);
+    await saveConnection(db, user.id, { accessToken: "old", refreshToken: "r", expiresAt: new Date(Date.now() + 3_600_000), scope: "x" }, "me@acme.test");
+    const renewed = { ...google, createDraft, refreshAccessToken: async () => ({ accessToken: "new", refreshToken: null, expiresAt: new Date(Date.now() + 3_600_000), scope: "x" }) } as unknown as typeof google;
+    expect(await approveMessage(db, user.id, msg.id, {}, { ...deps, google: renewed })).toMatchObject({ status: "approved", gmailDraftId: "d1" });
+  });
+
   it("approves an email without a Gmail draft, which can then be marked as sent", async () => {
     const { user, lead, deps } = await noGoogle();
     const msg = await write(user.id, lead.id, deps);
-    await expect(approveMessage(db, user.id, msg.id, {}, deps)).rejects.toThrow(GoogleNotConnectedError);
+    await expect(approveMessage(db, user.id, msg.id, {}, deps)).rejects.toThrow("Connect Gmail again, then approve it once more");
     const approved = await approveMessage(db, user.id, msg.id, { body: `${msg.generatedText} Thanks.` }, deps, { saveToGmail: false });
     expect(approved).toMatchObject({ status: "approved", gmailDraftId: null, gmailThreadId: null });
     expect(approved.approvedText).toMatch(/Thanks\.$/);

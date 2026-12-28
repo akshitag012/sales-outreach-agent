@@ -7,6 +7,7 @@ import { connectedEmail, connectionState } from "@/lib/google/tokens";
 import { canSetUp, ORIGINAL_SETUP, OUTREACH_SIGN_IN } from "@/lib/roles";
 import { deleteAllDataAction, disconnectGoogleAction, saveSenderAction, saveTimeZoneAction } from "../../../(app)/settings/actions";
 import { deleteWorkspaceAction } from "../start/actions";
+import { mayDeleteWorkspace, workspacesOf } from "@/lib/services/workspaces";
 import { SaveForm } from "./save-form";
 
 export const metadata = { title: "Account" };
@@ -33,6 +34,10 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
     actingAs ? db.query.quickSetups.findFirst({ where: eq(quickSetups.userId, user.id), columns: { company: true } }) : undefined,
   ]);
   const connected = gmail === "connected";
+  const deletable = role === "admin" && actingAs && (await mayDeleteWorkspace(db, realUser.id, user));
+  const mine = role === "admin" && actingAs && user.createdBy === realUser.id;
+  // Clients without a sign in address: nobody else can open or delete those workspaces.
+  const made = actingAs ? 0 : (await workspacesOf(db, realUser.id)).filter((w) => !w.email).length;
   const client = setup?.company ?? user.name ?? "this client";
   // Some systems list only the older name of a zone, such as Asia/Calcutta. The saved one is always there to pick.
   const zones = [...new Set([...Intl.supportedValuesOf("timeZone"), user.timeZone])].sort();
@@ -55,7 +60,7 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
         </SaveForm>
       </Row>
 
-      <Row title="Time zone" about="New leads arrive at 9 in the morning here.">
+      <Row title="Time zone" about={user.dailyRunEnabled ? "New leads arrive at 9 every weekday morning in this time zone." : "Used for the dates and times in the app."}>
         <SaveForm action={saveTimeZoneAction}>
           <label className="qs-field">
             <span className="said">Time zone</span>
@@ -107,15 +112,22 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
         <Row title="Delete all my data" about="It cannot be undone." danger>
           <form action={deleteAllDataAction} className="ac-form" data-testid="delete-all">
             <input type="hidden" name="from" value="outreach" />
-            <p>This removes your leads, drafts, documents, client list, voice, LinkedIn connections and Gmail connection, and signs you out.</p>
+            <p>This removes your leads, drafts, documents, client list, voice, LinkedIn connections and Gmail connection{made > 0 ? `. It also deletes ${made === 1 ? "the 1 client workspace" : `the ${made} client workspaces`} you made without a sign in email` : ""}. You are then signed out.</p>
             <Confirm button="Delete everything" />
           </form>
         </Row>
       )}
 
-      {role === "admin" && actingAs && user.createdBy === realUser.id && (
+      {mine && !deletable && (
+        <Row title="Delete this client" about="Only they can do this.">
+          <p style={{ color: "var(--body)" }}>{client} has signed in, so this account is theirs now. They can delete it on their own Account page.</p>
+        </Row>
+      )}
+
+      {deletable && (
         <Row title="Delete this client" about="It cannot be undone." danger>
-          <form action={deleteWorkspaceAction} className="ac-form" data-testid="delete-client">
+          <form key={user.id} action={deleteWorkspaceAction} className="ac-form" data-testid="delete-client">
+            <input type="hidden" name="workspace" value={user.id} />
             <p>This removes {client} with its documents, client list, leads and drafts, and takes you back to your own workspace.</p>
             <Confirm button="Delete this client" />
           </form>

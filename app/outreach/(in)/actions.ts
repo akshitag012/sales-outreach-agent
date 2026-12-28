@@ -1,10 +1,12 @@
 "use server";
 
+import { DrizzleQueryError } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
+import { reasonForLog } from "@/lib/log";
 import { OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
 import { leadsToMatch } from "@/lib/services/client-match";
 import { companiesWaiting } from "@/lib/services/company-profile";
@@ -12,6 +14,7 @@ import { importConnections, inboxContactsAt, setWarmIntro, type InboxContact } f
 import { approveMessage, redraftLead, restoreSkipped } from "@/lib/services/drafts";
 import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
 import { setLeadEmail } from "@/lib/services/lead-email";
+import { markReplied } from "@/lib/services/tracking";
 import { markAnswered } from "@/lib/services/user-view";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
@@ -23,6 +26,11 @@ async function attempt<T extends object>(fn: () => Promise<T>): Promise<Result<T
   } catch (e) {
     // Someone whose session has ended goes to the sign in page; that redirect is thrown, not an error to show.
     unstable_rethrow(e);
+    if (e instanceof DrizzleQueryError) {
+      // The database's own message repeats what was typed, and the query.
+      console.error("Outreach: a change was not saved.", reasonForLog(e));
+      return { error: "This could not be saved. Try again in a minute." };
+    }
     return { error: (e as Error).message };
   }
 }
@@ -54,6 +62,16 @@ export async function approveWithoutGmailAction(input: { messageId: string; subj
     await approveMessage(db, user.id, input.messageId, { subject: input.subject, body: input.body }, await getDeps(), { saveToGmail: false });
     // Whole app: the setup bar on the setup pages tracks the first approval.
     revalidatePath("/", "layout");
+    return {};
+  });
+}
+
+/** The person replied where the app cannot see it: on LinkedIn, or to an email the user sent themselves. */
+export async function repliedAction(input: { leadId: string }) {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    if (!(await markReplied(db, user.id, input.leadId, new Date(), "manual"))) throw new Error("This lead has changed. Reload the page to see where it stands.");
+    refresh();
     return {};
   });
 }

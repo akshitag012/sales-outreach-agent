@@ -17,6 +17,10 @@ const plain = (s: string) => s.toLowerCase().replace(/&/g, " and ").replace(/[^a
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ownWords = (company: string) => company.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !SHARED.has(w.toLowerCase()) && companyKey(w));
 
+/** The word as it is written in a name: Acme, ACME, or as the company spells it. */
+const hasWord = (text: string, w: string) =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:${escape(w)}|${escape(w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())}|${escape(w.toUpperCase())})(?![\\p{L}\\p{N}])`, "u").test(text);
+
 /** The whole name, however it is written: "ACME Burgers Pvt. Ltd." is named by "at Acme Burgers". */
 export function namesCompany(text: string, company: string): boolean {
   const key = companyKey(company);
@@ -30,7 +34,17 @@ export function givesAway(text: string, company: string, domain?: string | null)
   if (namesCompany(text, company)) return true;
   const stem = normalizeDomain(domain)?.split(".")[0] ?? "";
   if (stem.length > 3 && !SHARED.has(stem) && plain(text).split(" ").includes(stem)) return true;
-  return ownWords(company).some((w) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${escape(w)}|${escape(w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())}|${escape(w.toUpperCase())})(?![\\p{L}\\p{N}])`, "u").test(text));
+  return ownWords(company).some((w) => hasWord(text, w));
+}
+
+/**
+ * The whole name, or a part of it that nothing in `known` explains: "at Acme" gives away Acme Burgers, unless the lead is
+ * in Acme Road. A word that only starts a sentence is no sign: "Bright start" says nothing about Bright Foods.
+ */
+export function hintsAt(text: string, company: string, known: string): boolean {
+  if (namesCompany(text, company)) return true;
+  const inside = text.replace(/(^|[.!?:]["')\]]*\s+|\n\s*)[\p{L}\p{N}]+/gu, "$1");
+  return ownWords(company).some((w) => hasWord(inside, w) && !hasWord(known, w));
 }
 
 /** The text with the name taken out. Null when part of the name is still there. */

@@ -5,7 +5,7 @@
 import { z } from "zod";
 import type { Client } from "@/lib/services/clients";
 import { figuresIn, keyOf, plainWords, shorten, stronger, tidy } from "@/lib/services/document-findings";
-import { EMAIL_EVIDENCE, type ClientEvidence, type ClientRelation, type DocumentFindings, type EvidenceRef, type IcpSections } from "@/lib/types";
+import { EMAIL_EVIDENCE, NOT_KNOWN, type ClientEvidence, type ClientRelation, type DocumentFindings, type EvidenceRef, type IcpLine, type IcpSections } from "@/lib/types";
 
 /** One thing that was read. `id` is the document's id, "notes" or "website". */
 export type Source = { type: "notes" | "document" | "website"; id: string; label: string; found: DocumentFindings; /** The website's pages. */ pages?: { url: string; text: string }[] };
@@ -27,6 +27,8 @@ export type Entry = { id: string; keys: Set<string>; mentions: Mention[]; row: C
 const isEmail = (c: Client) => (EMAIL_EVIDENCE as readonly string[]).includes(c.evidenceType);
 /** Rows an earlier build wrote and nobody changed. Everything else on the list is the user's or the email scan's. */
 export const fromBuild = (c: Client) => c.kept && !c.edited && ["document", "notes", "website", "suggested"].includes(c.evidenceType);
+/** Rows this build may replace. One whose source could not be read this time stays. `unread` holds the ids of those sources. */
+export const replaceable = (c: Client, unread: Set<string>) => fromBuild(c) && !unread.has(c.evidenceRef);
 
 const letters = (s: string) => plainWords(s).replace(/ /g, "");
 /** "Copperleafbank" from an email domain and "Copperleaf Bank" in a proposal. */
@@ -38,9 +40,9 @@ export const overlap = (a: Set<string>, b: Set<string>) => [...a].some((k) => b.
 const byTrust = (a: Mention, b: Mention) => Number(a.relation === "example") - Number(b.relation === "example") || a.rank - b.rank || stronger(a.relation, b.relation);
 
 /** Every company found or already kept, without the ones the user removed. */
-export function mergeCompanies(sources: Source[], rows: Client[]): Entry[] {
+export function mergeCompanies(sources: Source[], rows: Client[], unread = new Set<string>()): Entry[] {
   const removed = rows.filter((r) => !r.kept).map((r) => keysOf(r.company, r.domain));
-  const entries: Entry[] = rows.filter((r) => r.kept && !fromBuild(r)).map((row) => ({ id: "", keys: keysOf(row.company, row.domain), mentions: [], row }));
+  const entries: Entry[] = rows.filter((r) => r.kept && !replaceable(r, unread)).map((row) => ({ id: "", keys: keysOf(row.company, row.domain), mentions: [], row }));
   // What the user wrote comes first in the list, too.
   for (const s of [...sources].sort((a, b) => RANK[a.type] - RANK[b.type])) {
     for (const c of s.found.companies) {
@@ -81,8 +83,9 @@ export function factsOf(e: Entry): Facts {
     return { company, domain: null, relation: first!.relation, about, work, evidence: first!.evidence };
   }
   const evidence = { type: row.evidenceType, ref: row.evidenceRef, url: row.evidenceUrl, note: row.evidenceNote };
-  // The user's own words and documents know better than a guess from email headers. A row the user changed stays as it is.
-  const corrects = !row.edited && isEmail(row) && first && first.relation !== "example" && first.rank < RANK.email;
+  // The user's own words and documents know better than a guess from email headers, or than the original setup, which
+  // never asked how a company stands to the user. A row the user changed stays as it is.
+  const corrects = !row.edited && (isEmail(row) || row.evidenceType === "user") && first && first.relation !== "example" && first.rank < RANK.email;
   return { company: row.company, domain: row.domain, relation: corrects ? first.relation : row.relation, about: row.about ?? about, work: row.work ?? work, evidence };
 }
 
@@ -185,6 +188,24 @@ export function suggestions(reply: ProfileReply, wanted: number, taken: Set<stri
 }
 export const takenKeys = (entries: Entry[], rows: Client[]) => [...entries.map((e) => e.keys), ...rows.filter((r) => !r.kept).map((r) => keysOf(r.company, r.domain))];
 
+const OWN_LINES = 10;
+/** The new sections with the lines the user wrote on the profile before them. */
+export function withOwnLines(next: IcpSections, before: IcpSections | undefined): IcpSections {
+  if (!before) return next;
+  const join = <T extends IcpLine>(mine: T[], theirs: T[]): T[] => {
+    const own = mine.filter((l) => l.evidence.type === "answer").slice(0, OWN_LINES);
+    const said = new Set(own.map((l) => plainWords(l.text)));
+    return [...own, ...theirs.filter((l) => !said.has(plainWords(l.text)))].slice(0, 20);
+  };
+  return {
+    ...next,
+    whoWeSellTo: join(before.whoWeSellTo, next.whoWeSellTo),
+    whyNowSignals: join(before.whyNowSignals, next.whyNowSignals),
+    whoToContact: join(before.whoToContact, next.whoToContact),
+    exclusions: join(before.exclusions, next.exclusions),
+  };
+}
+
 /**
  * The profile, with each line's evidence resolved from the name the model gave. A line that cites nothing that exists,
  * or gives a figure nobody wrote, is a guess and says so.
@@ -216,7 +237,7 @@ export function profileSections(reply: ProfileReply, clients: { id: string; comp
       .map((c) => ({ ...c, title: short(c.title, 80) }))
       .filter((c, i, all) => c.title && all.findIndex((o) => plainWords(o.title ?? "") === plainWords(c.title!)) === i)
       .slice(0, 5)
-      .map((c) => ({ text: c.title!, title: c.title!, subPersona: short(c.subPersona, 60) ?? c.title!, caresAbout: short(c.caresAbout, 160) ?? "Not known yet", evidence: evidence(c.from, "") })),
+      .map((c) => ({ text: c.title!, title: c.title!, subPersona: short(c.subPersona, 60) ?? c.title!, caresAbout: short(c.caresAbout, 160) ?? NOT_KNOWN, evidence: evidence(c.from, "") })),
     exclusions: lines(s.exclusions),
     // The score itself is a figure nobody wrote, so only what follows it is checked.
     fitScoreRule: s.fitScoreRule.slice(0, 5).flatMap((l) => {
@@ -226,6 +247,6 @@ export function profileSections(reply: ProfileReply, clients: { id: string; comp
     moreLikeThis: clients
       .filter((c) => c.relation !== "talking")
       .slice(0, 50)
-      .map((c) => ({ text: c.company, ...(c.domain ? { domain: c.domain } : {}), evidence: { type: "client" as const, ref: c.id, label: c.company } })),
+      .map((c) => ({ text: c.company, ...(c.domain ? { domain: c.domain } : {}), evidence: c.relation === "example" ? { type: "guess" as const } : { type: "client" as const, ref: c.id, label: c.company } })),
   };
 }

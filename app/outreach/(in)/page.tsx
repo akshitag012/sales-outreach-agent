@@ -45,6 +45,7 @@ function propsFor(r: LeadRow, today: string, tz: string): LeadProps {
     fresh: r.fresh,
     lists: r.lists,
     skipped: r.skipped,
+    askReply: r.askReply,
     reply: r.reply && { on: r.reply.on && day(r.reply.on), answered: r.reply.answered, url: thread ? `https://mail.google.com/mail/u/0/#all/${thread}` : null },
     lead: {
       id: l.id,
@@ -182,14 +183,16 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
         />
       ) : (
         <div className="empty" data-testid="leads-empty">
-          <h2>{v.search ? "Try a wider search" : "Your leads show up here"}</h2>
+          <h2>{v.search?.broke ? "Start the search again" : v.search ? "Try a wider search" : "Your leads show up here"}</h2>
           <p>
-            {v.search
+            {v.search?.broke
+              ? "The search stopped because of a fault on our side. What you set up is still there."
+              : v.search
               ? "Add another kind of company, or a second job title to write to, then search again."
               : `Check who to look for, then start a search.${user.dailyRunEnabled ? " New leads also arrive at 9 every weekday morning." : ""}`}
           </p>
           <Link className="btn btn-primary" href={OUTREACH_PROFILE}>
-            {v.search ? "Change who to look for" : "Check who to look for"}
+            {v.search && !v.search.broke ? "Change who to look for" : "Check who to look for"}
           </Link>
         </div>
       )}

@@ -68,8 +68,8 @@ export async function addClient(db: Db, userId: string, input: z.input<typeof Cl
   const all = await db.query.clients.findMany({ where: eq(clients.userId, userId) });
   const same = all.find((c) => companyKey(c.company) === companyKey(v.company));
   const values = { ...v, domain: normalizeDomain(v.domain), nameable: mayName(v.relation, v.nameable), kept: true, edited: true };
-  if (same?.kept) throw new Error(`${same.company} is already on the list`);
-  if (!same && all.filter((c) => c.kept).length >= MAX_CLIENTS) throw new Error(`The list holds up to ${MAX_CLIENTS} companies`);
+  if (same?.kept) throw new Error(`${same.company} is already on the list. Change that row instead.`);
+  if (!same && all.filter((c) => c.kept).length >= MAX_CLIENTS) throw new Error(`The list holds up to ${MAX_CLIENTS} companies. Remove one first.`);
   // Adding a company back that was removed brings its row back, so it keeps where it came from.
   const [row] = same
     ? await db.update(clients).set(values).where(and(eq(clients.userId, userId), eq(clients.id, same.id))).returning()
@@ -85,13 +85,33 @@ export async function updateClient(db: Db, userId: string, clientId: string, inp
     .set({ ...v, domain: normalizeDomain(v.domain), nameable: mayName(v.relation, v.nameable), edited: true })
     .where(and(eq(clients.userId, userId), eq(clients.id, clientId)))
     .returning();
-  if (!row) throw new Error("This company is no longer on the list");
+  if (!row) throw new Error("This company is no longer on the list. Reload the page to see the list as it is now.");
   return row;
 }
 
 /** Kept as a removed row, so a new scan or build does not bring the company back. */
 export async function removeClient(db: Db, userId: string, clientId: string) {
   await db.update(clients).set({ kept: false, edited: true }).where(and(eq(clients.userId, userId), eq(clients.id, clientId)));
+}
+
+/**
+ * Puts the companies the user typed under "More like this" in the original setup on the list, as examples: that page
+ * never asked how they stand to the user. Ones that are on the list, or were removed from it, are left alone.
+ */
+export async function listTypedClients(db: Db, userId: string): Promise<void> {
+  const typed = ((await getCurrentIcp(db, userId))?.sections.moreLikeThis ?? []).filter((l) => l.evidence.type === "answer" && l.text.trim());
+  if (!typed.length) return;
+  const all = await db.query.clients.findMany({ where: eq(clients.userId, userId) });
+  const known = new Set(all.map((c) => companyKey(c.company)));
+  const fresh = typed.flatMap((l) => {
+    const company = l.text.trim().slice(0, 120);
+    const key = companyKey(company);
+    if (known.has(key)) return [];
+    known.add(key);
+    return [{ userId, company, domain: normalizeDomain(l.domain), relation: "example" as const, evidenceType: "user" as const, evidenceRef: "user" }];
+  });
+  const room = MAX_CLIENTS - all.filter((c) => c.kept).length;
+  if (fresh.length && room > 0) await db.insert(clients).values(fresh.slice(0, room));
 }
 
 /** Changes when the client list or the profile does. A lead compared under another key is compared again. */

@@ -13,6 +13,9 @@ import { addTextDocument, requestBuild, saveInputs, saveProfile, setupView } fro
 import { buildSetup, readDocument } from "@/lib/services/quick-setup-build";
 import { plausibleDomain } from "@/lib/services/quick-setup-merge";
 import { addPdfPart } from "@/lib/services/setup-upload";
+import { getCurrentIcp } from "@/db/queries/scoped";
+import { saveIcp } from "@/lib/services/icp";
+import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import type { BuildStep } from "@/lib/types";
 import type { BuildProfileVars } from "@/prompts/build-profile";
 import type { ReadDocumentVars } from "@/prompts/read-document";
@@ -144,7 +147,7 @@ describe("Reading a document", () => {
       throw new Error("OpenRouter 503: upstream is down");
     });
     await readDocument(db, me, id);
-    expect(await documentRow(id)).toMatchObject({ status: "failed", error: "The model did not answer. Try again in a minute." });
+    expect(await documentRow(id)).toMatchObject({ status: "failed", error: "The AI did not answer. Try again in a minute." });
     expect(errors.join()).toContain("503");
     // Adding it again would start another read; asking twice does not.
     await readDocument(db, me, id);
@@ -270,6 +273,104 @@ describe("Building the list and profile", () => {
     expect(vars.leaveOut).toEqual(["Copperleaf"]);
   });
 
+  it("keeps the companies of a source that could not be read this time", async () => {
+    await inputs({ notes: NOTES });
+    expect(brief(await build())).toHaveLength(3);
+    await addText("list.docx", "Our clients\nClient: Bluepeak Coffee for barista training");
+    setFixtureHandler("read_document", (req) => {
+      if (readInput<ReadDocumentVars>(req.user).source === "notes") throw new Error("OpenRouter 503: busy");
+      return { json: { what: "List", companies: [{ name: "Bluepeak Coffee", relation: "current", quote: "Client: Bluepeak Coffee" }] } };
+    });
+    const v = await build();
+    expect(v.status).toBe("ready");
+    expect(v.progress.find((p) => p.key === "notes")).toMatchObject({ state: "failed" });
+    expect(v.clients.map((c) => c.company).sort()).toEqual(["Acme Burgers", "Bluepeak Coffee", "Copperleaf", "Helio Health"]);
+  });
+
+  it("keeps the lines and the offer the user wrote when the list is built again", async () => {
+    await inputs({ notes: NOTES });
+    const first = await build();
+    const mine = { type: "answer" as const, label: "Added by you" };
+    const sections = first.profile!.sections;
+    await saveProfile(db, me, {
+      ...sections,
+      whoWeSellTo: [...sections.whoWeSellTo, { text: "Dark kitchens in Pune", evidence: mine }],
+      whoToContact: [{ text: "COO", title: "COO", subPersona: "COO", caresAbout: "fewer complaints", evidence: mine }],
+      exclusions: [{ text: "Franchisees of Acme", evidence: mine }],
+      offer: "My own offer.",
+      senderName: "Maya",
+    });
+    await addText("list.docx", "Our clients\nClient: Bluepeak Coffee for barista training");
+    const v = await build();
+    expect(v.profile!.saved).toBe(false);
+    expect(v.profile!.sections.whoWeSellTo[0]!.text).toBe("Dark kitchens in Pune");
+    expect(v.profile!.sections.whoWeSellTo.length).toBeGreaterThan(1);
+    expect(v.profile!.sections.whoToContact[0]!.title).toBe("COO");
+    expect(v.profile!.sections.exclusions[0]!.text).toBe("Franchisees of Acme");
+    expect(v.offer).toBe("My own offer.");
+    // Once more: nothing is there twice.
+    const again = (await build()).profile!.sections;
+    for (const lines of [again.whoWeSellTo, again.whoToContact, again.exclusions]) expect(new Set(lines.map((l) => l.text)).size).toBe(lines.length);
+  });
+
+  it("forgets the offer and the name the user emptied", async () => {
+    await inputs({ notes: NOTES });
+    const { sections } = (await build()).profile!;
+    await saveProfile(db, me, { ...sections, offer: "Wrong sentence.", senderName: "Old Name" });
+    expect(confirmedNotes((await getVoiceProfile(db, me))!.notes!).offer).toBe("Wrong sentence.");
+    await saveProfile(db, me, { ...sections, offer: "", senderName: "" });
+    expect(await setupView(db, me)).toMatchObject({ offer: null, senderName: null });
+    expect(confirmedNotes((await getVoiceProfile(db, me))!.notes!).offer).toBeUndefined();
+  });
+
+  it("takes over the clients typed in the original setup, as examples, and never brings back a removed one", async () => {
+    const line = (text: string) => ({ text, evidence: { type: "answer" as const, label: "Your answer" } });
+    await saveIcp(db, me, {
+      sections: { whoWeSellTo: [line("Chains")], moreLikeThis: [line("Acme Burgers"), line("Copperleaf Bank")], whyNowSignals: [], whoToContact: [], exclusions: [], fitScoreRule: [] },
+      gapQuestions: [],
+      source: "questionnaire",
+    });
+    const v = await setupView(db, me);
+    expect(brief(v)).toEqual([["Acme Burgers", "example", "user"], ["Copperleaf Bank", "example", "user"]]);
+    await removeClient(db, me, v.clients[1]!.id);
+    await saveProfile(db, me, { whoWeSellTo: [line("Chains")], whyNowSignals: [], whoToContact: [{ ...line("COO"), title: "COO", subPersona: "COO", caresAbout: "cost" }], exclusions: [], offer: null, senderName: "Maya" });
+    expect(brief(await setupView(db, me))).toEqual([["Acme Burgers", "example", "user"]]);
+    expect((await getCurrentIcp(db, me))!.sections.moreLikeThis.map((l) => l.text)).toEqual(["Acme Burgers"]);
+    // The notes say how the company stands to the user, which the original setup never asked.
+    await inputs({ notes: NOTES });
+    expect(brief(await build())).toContainEqual(["Acme Burgers", "current", "user"]);
+  });
+
+  it("keeps what is known about a client when the mailbox is read again, even if the build then fails", async () => {
+    const { user, google } = await connectedUser(db, "founder@acme.test");
+    const run = async (notes: string | null) => {
+      await saveInputs(db, user.id, { company: "Halden Learning", website: null, notes, useEmail: true });
+      return build({ user: user.id, google });
+    };
+    const known = (await run(null)).clients.find((c) => c.evidence.url)!;
+    const before = (await run(`Past clients: ${known.company}`)).clients.find((c) => c.id === known.id)!;
+    expect(before.relation).toBe("past");
+    await db.update(s.clients).set({ about: "Snack maker" }).where(eq(s.clients.id, known.id));
+    setFixtureHandler("build_profile", () => {
+      throw new Error("OpenRouter 502: down");
+    });
+    const failed = await run(null);
+    expect(failed.status).toBe("failed");
+    expect(failed.clients.find((c) => c.id === known.id)).toMatchObject({ company: known.company, relation: "past", about: "Snack maker" });
+  });
+
+  it("lets the user try again when the only file failed because the model was down", async () => {
+    const id = await addText("Proposal.docx", PROPOSAL);
+    setFixtureHandler("read_document", () => {
+      throw new Error("OpenRouter 503: busy");
+    });
+    const v = await build();
+    expect(v.status).toBe("failed");
+    expect(v.documents).toMatchObject([{ id, status: "failed", again: true }]);
+    setFixtureHandler("read_document", undefined);
+    expect((await build()).documents).toMatchObject([{ id, status: "read", again: false }]);
+  });
+
   it("puts a new draft next to a saved profile until the user saves it", async () => {
     await inputs({ notes: NOTES });
     const v = await build();
@@ -325,7 +426,7 @@ describe("Building the list and profile", () => {
     const v = await build();
     expect(v.status).toBe("ready");
     expect(v.progress.map((p) => [p.label, p.state, p.detail])).toEqual([
-      ["Proposal.docx", "failed", "The model did not answer. Try again in a minute."],
+      ["Proposal.docx", "failed", "The AI did not answer. Try again in a minute."],
       ["Your notes", "done", "Found 1 company"],
       ["Your website", "failed", "The website did not open. Check the address, or say what you sell in the notes."],
       ["Your Gmail and Calendar", "failed", "Gmail is not connected. Connect it and build the list again."],
@@ -345,7 +446,7 @@ describe("Building the list and profile", () => {
       throw new Error("OpenRouter 502: bad gateway");
     });
     const down = await build();
-    expect(down).toMatchObject({ status: "failed", error: "The model did not answer. Try again in a minute.", clients: [] });
+    expect(down).toMatchObject({ status: "failed", error: "The AI did not answer. Try again in a minute.", clients: [] });
     expect(down.progress.at(-1)!.state).toBe("failed");
     // The user can ask again at once.
     setFixtureHandler("build_profile", undefined);

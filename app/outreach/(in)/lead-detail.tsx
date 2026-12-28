@@ -73,7 +73,7 @@ export function LeadDetail(p: DetailProps) {
   );
 }
 
-const STRENGTH = { close: null, partial: "Only partly alike.", none: "No client on your list is close." } as const;
+const STRENGTH = { close: null, partial: "Only partly alike.", none: null } as const;
 
 /** Why the company suits the user, why now, and what it does. */
 function Brief({ lead, hasClients }: DetailProps) {

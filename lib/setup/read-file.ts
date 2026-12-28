@@ -44,7 +44,13 @@ export async function readFile(file: Blob & { name: string }): Promise<ReadFile>
   const { name } = file;
   const ext = extension(name);
   if (!file.size) throw new FileProblem(`${name} is empty. Check that it finished downloading, then add it again.`);
-  const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+  const head = await file
+    .slice(0, 1024)
+    .arrayBuffer()
+    .then((b) => new Uint8Array(b))
+    .catch(() => {
+      throw new FileProblem(`${name} could not be opened. If it is a folder, add the files in it one by one.`);
+    });
   const starts = (...bytes: number[]) => bytes.every((b, i) => head[i] === b);
 
   if (latin1(head.buffer).includes("%PDF-") && !(ext in TEXT)) {

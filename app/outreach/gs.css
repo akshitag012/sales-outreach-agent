@@ -270,6 +270,8 @@
 
 /* Messages */
 .gs .msgs { margin: 14px 24px 0; }
+.gs .ask-reply { margin: 0 0 14px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; border: 1px solid var(--line); background: var(--band); }
+.gs .ask-reply p { flex: 1 1 260px; }
 .gs .tabs { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px; }
 .gs .tab { position: relative; top: 1px; height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 8px; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--body); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .gs .tab small { font-size: 12px; font-weight: 400; color: var(--label); }

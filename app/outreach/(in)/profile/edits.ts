@@ -1,5 +1,5 @@
 import type { SetupView } from "@/lib/services/quick-setup";
-import type { ContactLine, EvidenceRef, IcpLine } from "@/lib/types";
+import { NOT_KNOWN, type ContactLine, type EvidenceRef, type IcpLine } from "@/lib/types";
 
 /** The part of the profile being edited in the browser. `key` tells lines apart while they change. */
 export type Line = { key: string; text: string; evidence: EvidenceRef };
@@ -17,7 +17,7 @@ export function editsFrom(view: SetupView): Edits {
     whoWeSellTo: lines("whoWeSellTo"),
     whyNowSignals: lines("whyNowSignals"),
     exclusions: lines("exclusions"),
-    whoToContact: (s?.whoToContact ?? []).map((c, i) => ({ key: `contact${i}`, title: c.title, caresAbout: c.caresAbout, subPersona: c.subPersona, evidence: c.evidence })),
+    whoToContact: (s?.whoToContact ?? []).map((c, i) => ({ key: `contact${i}`, title: c.title, caresAbout: c.caresAbout === NOT_KNOWN ? "" : c.caresAbout, subPersona: c.subPersona, evidence: c.evidence })),
     offer: view.offer ?? "",
     senderName: view.senderName ?? "",
   };

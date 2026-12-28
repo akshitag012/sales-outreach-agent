@@ -19,6 +19,7 @@ import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import { wordCount } from "@/lib/text";
 import type { ClientMatch, ClientRelation } from "@/lib/types";
 import { clientMatchPrompt, type ClientMatchVars } from "@/prompts/client-match";
+import { reasonForLog } from "@/lib/log";
 
 const CALL_CAP_USD = 0.05;
 export const MATCHES_AT_ONCE = 20;
@@ -323,7 +324,7 @@ export async function compareLeads(db: Db, userId: string, leadIds: string[], de
     while (Date.now() < until && (await busyElsewhere(db, userId, leadIds))) await new Promise((r) => setTimeout(r, POLL_MS));
     await matchLeads(db, userId, await leadsToMatch(db, userId, MATCHES_AT_ONCE, leadIds));
   } catch (e) {
-    console.error("Comparing new leads failed", (e as Error).message);
+    console.error("Comparing new leads failed", reasonForLog(e));
   }
 }
 

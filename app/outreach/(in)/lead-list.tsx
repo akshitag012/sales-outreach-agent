@@ -302,7 +302,7 @@ function Like({ lead: { match, looking }, hasClients }: { lead: LeadProps["lead"
       </span>
     );
   }
-  return <span className="like">{match ? <span className="like-how">No client is close</span> : looking && hasClients ? <span className="like-how busy">Comparing</span> : null}</span>;
+  return <span className="like">{match && hasClients ? <span className="like-how">No client is close</span> : looking && hasClients ? <span className="like-how busy">Comparing</span> : null}</span>;
 }
 
 /** What to do next, or where the lead stands, with the verdict or the day it came in below it. */

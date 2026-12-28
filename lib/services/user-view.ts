@@ -35,7 +35,7 @@ export type LeadRow = {
   isNew: boolean;
   /** Day the lead arrived, yyyy-mm-dd where the user is. */
   added: string;
-  /** What there is to do in the drafts panel. "next": its drafts are written when the search ends. "idle": nothing for now. */
+  /** What there is to do in the drafts panel. "next": its drafts are about to be written. "idle": nothing for now. */
   state: "ready" | "writing" | "next" | "failed" | "not_drafted" | "approved" | "idle";
   /** A draft is being written, perhaps next to one that is already waiting. */
   drafting: boolean;
@@ -45,6 +45,8 @@ export type LeadRow = {
   act: boolean;
   /** Day the person replied, yyyy-mm-dd where the user is, and whether the user has said they answered. */
   reply: { on: string | null; answered: boolean } | null;
+  /** The app may not see a reply from this person, so the page asks for it. */
+  askReply: boolean;
   /** Found by the search that is running now, or that has just ended. */
   fresh: boolean;
   /** Why it suits the user. Null until it is compared, and once the client it names has changed on the list. */
@@ -69,6 +71,8 @@ export type SearchView = {
   note: string | null;
   /** The same in words for the user. Null when it found all it was asked for. */
   why: string | null;
+  /** It stopped because of a fault on our side, so changing the profile would not help. */
+  broke: boolean;
 };
 
 /** Leads loaded at once. The page says so when there are more. */
@@ -85,7 +89,7 @@ type Around = {
   waiting: boolean;
   /** The user said they answered the reply. */
   answered: boolean;
-  /** Its drafts are written when the running search ends. */
+  /** Its drafts are about to be written, by the search that is running. */
   comesNext: boolean;
 };
 
@@ -119,7 +123,7 @@ export function whyItEnded(run: { status: string; found: number; target: number;
   const note = run.note ?? "";
   const others = run.found ? "The other companies" : "The companies";
   const more = run.found ? "It found more companies" : "It found companies";
-  if (run.status === "failed" || run.status === "queued" || run.status === "running") return "Something went wrong on our side and the search stopped early.";
+  if (run.status === "failed" || run.status === "queued" || run.status === "running") return "Something went wrong on our side and the search stopped early. Try again in a few minutes.";
   if (/is already a lead/i.test(note)) return `${others} it found are already on this page.`;
   if (/is excluded/i.test(note)) return `${others} it found are your clients, or companies you asked to leave out.`;
   if (/linkedin profile/i.test(note)) return `${more}, but no LinkedIn profile for the right person there.`;
@@ -140,7 +144,7 @@ export async function searchView(db: Db, userId: string, now: Date): Promise<Sea
   const { leadsCompleted: found, leadTarget: target } = run;
   const note = running ? null : run.error;
   const why = running ? null : whyItEnded({ status: run.status, found, target, note });
-  return { runId: run.id, running, found, target, startedAt: run.createdAt.toISOString(), note, why };
+  return { runId: run.id, running, found, target, startedAt: run.createdAt.toISOString(), note, why, broke: !running && !!why && (open || run.status === "failed") };
 }
 
 /** A company that was just described is compared with the client list next, in the same job. */
@@ -167,8 +171,12 @@ function matchOf(l: Lead, clients: Clients): ClientMatch | null {
 
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-/** An approved message the user sends themselves: a LinkedIn note, or an email that was not saved to Gmail. */
-const byHand = (m: Message) => m.status === "approved" && !m.gmailDraftId;
+/** An approved message the user marks as sent themselves: a LinkedIn note, or an email the app cannot see leave Gmail. */
+const byHand = (m: Message, gmail: boolean) => m.status === "approved" && (!m.gmailDraftId || !gmail);
+
+/** Whether a reply could arrive where the app does not see it: on LinkedIn, or to an email it cannot follow in Gmail. */
+const mayMissReply = (lead: Lead, sent: Message[], gmail: boolean) =>
+  sent.length > 0 && !["replied", "rejected"].includes(lead.outreachStatus) && lead.fitFeedback !== "bad" && sent.some((m) => !m.gmailThreadId || !gmail);
 
 function stateOf(lead: Lead, waiting: Message[], comesNext: boolean): LeadRow["state"] {
   if (FINISHED.includes(lead.outreachStatus)) return "idle";
@@ -186,11 +194,11 @@ const act = (status: string): Status => ({ status, act: true });
 const rest = (status: string | null): Status => ({ status, act: false });
 
 /** What to do next with the lead. When there is nothing to do, where it stands. */
-function statusOf(r: Pick<LeadRow, "lead" | "state" | "messages" | "sent" | "reply" | "lists">, today: string, tz: string): Status {
+function statusOf(r: Pick<LeadRow, "lead" | "state" | "messages" | "sent" | "reply" | "lists" | "askReply">, today: string, tz: string, gmail: boolean): Status {
   const { lead, state, messages: waiting } = r;
   if (r.lists.includes("bad")) return rest(null);
   if (r.reply) return r.reply.answered ? rest("You answered") : act(`Answer ${firstName(lead.stakeholderName) || lead.company}`);
-  if (lead.outreachStatus === "closed") return rest("Closed, no reply");
+  if (lead.outreachStatus === "closed") return rest(r.askReply ? "Closed" : "Closed, no reply");
   if (isAway(lead.oooUntil, today)) return rest(`Away until ${shortDate(lead.oooUntil!)}`);
   if (state === "writing") return rest("Writing drafts");
   if (state === "next") return rest("Drafts come next");
@@ -201,7 +209,7 @@ function statusOf(r: Pick<LeadRow, "lead" | "state" | "messages" | "sent" | "rep
     return act(`Review ${n} ${n === 1 ? "draft" : "drafts"}`);
   }
   if (state === "approved") {
-    const mine = waiting.filter(byHand);
+    const mine = waiting.filter((m) => byHand(m, gmail));
     if (!mine.length) return rest("In Gmail drafts");
     if (mine.length > 1) return act(`Send ${mine.length} messages`);
     return act(mine[0]!.channel === "linkedin" ? "Send on LinkedIn" : "Send the email");
@@ -259,7 +267,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
   const today = localParts(now, tz).date;
   // Leads of one run arrive seconds apart; the ID keeps the order steady when two share a time.
   const newestFirst = [desc(leads.createdAt), desc(leads.id)];
-  const search = await searchView(db, userId, now);
+  const [search, gmailConnected] = await Promise.all([searchView(db, userId, now), isConnected(db, userId)]);
   const clients = await clientList(db, userId);
   const key = await matchKey(db, userId);
   const isFresh = (l: Pick<Lead, "runId">) => !!search && l.runId === search.runId;
@@ -285,7 +293,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
     .where(
       and(
         eq(messages.userId, userId),
-        or(inArray(messages.status, ["drafted", "flagged"]), and(eq(messages.status, "approved"), isNull(messages.gmailDraftId))),
+        or(inArray(messages.status, ["drafted", "flagged"]), gmailConnected ? and(eq(messages.status, "approved"), isNull(messages.gmailDraftId)) : eq(messages.status, "approved")),
       ),
     );
   const hasWaiting = new Set(waitingRows.map((r) => r.leadId));
@@ -332,6 +340,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
       state: stateOf(lead, waiting, comesNext(lead)),
       drafting: !!lead.draftRequestedAt && !FINISHED.includes(lead.outreachStatus),
       reply: lead.outreachStatus === "replied" ? { on: repliedAt ? localParts(repliedAt, tz).date : null, answered: replies.answered.has(lead.id) } : null,
+      askReply: mayMissReply(lead, sent, gmailConnected),
       fresh,
       match,
       lists: lists.get(lead.id)!,
@@ -342,7 +351,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
       kind: lead.reasonKind ?? signalOf(lead.reason),
       looking: beingLookedUp(lead, { now, fresh: fresh && !!search?.running, compared: !!match || clients.length === 0 }),
     };
-    return { ...row, ...statusOf(row, today, tz) };
+    return { ...row, ...statusOf(row, today, tz, gmailConnected) };
   });
   return {
     user: user!,
@@ -351,7 +360,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
     rows: rows.toSorted((a, b) => turnOf(a) - turnOf(b)),
     counts,
     newToday: rows.filter((r) => r.isNew).length,
-    gmailConnected: await isConnected(db, userId),
+    gmailConnected,
     connections: await connectionCount(db, userId),
     search,
     /** The client list the leads are compared with, for the line above them. */

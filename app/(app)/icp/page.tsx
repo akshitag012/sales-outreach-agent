@@ -110,17 +110,19 @@ export default async function IcpPage(props: PageProps<"/icp">) {
     );
   }
 
-  const kept = clientRows.filter((c) => c.kept);
+  // Examples from the quick setup are companies to look for, not clients.
+  const found = clientRows.filter((c) => c.relation !== "example");
+  const kept = found.filter((c) => c.kept);
 
   // I5: fewer than 5 clients found means a questionnaire with the same six sections.
-  if (clientRows.length < MIN_CLIENTS_FOR_DRAFT && !draft) {
+  if (found.length < MIN_CLIENTS_FOR_DRAFT && !draft) {
     return (
       <>
         {header}
         <Card
           className="mb-6"
           title="Tell us about your customers"
-          description={`We found ${clientRows.length} client${clientRows.length === 1 ? "" : "s"} in your mail, which is not enough to draft from. Fill in the six sections below; your answers are the evidence.`}
+          description={`We found ${found.length} client${found.length === 1 ? "" : "s"} in your mail, which is not enough to draft from. Fill in the six sections below; your answers are the evidence.`}
         />
         <div data-testid="questionnaire">
           <IcpEditor initial={current?.sections ?? emptySections()} gapQuestions={[]} source="questionnaire" canRedraft={false} />
@@ -143,7 +145,7 @@ export default async function IcpPage(props: PageProps<"/icp">) {
       <>
         {header}
         <Card
-          title={`Clients found (${kept.length} kept of ${clientRows.length})`}
+          title={`Clients found (${kept.length} kept of ${found.length})`}
           description="Remove any client you would not want more of. The ICP is drafted from the ones you keep."
         >
           <table className="w-full text-sm">
@@ -156,7 +158,7 @@ export default async function IcpPage(props: PageProps<"/icp">) {
               </tr>
             </thead>
             <tbody data-testid="client-list">
-              {clientRows.map((c) => (
+              {found.map((c) => (
                 <tr key={c.id} className={`border-t border-zinc-100 ${c.kept ? "" : "text-zinc-400 line-through"}`}>
                   <td className="py-2 font-medium">
                     {c.company}

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNotNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, evidence, icpVersions, leads, researchRuns, users } from "@/db/schema";
@@ -23,6 +23,8 @@ import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
 export const RUNS_PER_DAY = 3;
+/** A run ends once this many searches, and every one so far, could not reach the model. */
+const BROKEN_SEARCHES = 3;
 export const DEFAULT_COST_CAP_USD = 2;
 export const MIN_LEADS = 5;
 export const MAX_LEADS = 25;
@@ -79,6 +81,14 @@ const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 const validDate = (s: string | null | undefined) =>
   s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : null;
 
+/** The runs that count towards RUNS_PER_DAY. One that failed on our side, found nothing and cost next to nothing does not. */
+export const countedRuns = (userId: string, since: Date) =>
+  and(
+    eq(researchRuns.userId, userId),
+    gte(researchRuns.createdAt, since),
+    or(ne(researchRuns.status, "failed"), gt(researchRuns.leadsCompleted, 0), gte(researchRuns.costUsd, 0.05)),
+  );
+
 /** R1, rate limit: creates a queued run for the current ICP version (I6). */
 export async function createRun(db: Db, userId: string, opts: { trigger?: "manual" | "daily"; now?: Date } = {}) {
   const now = opts.now ?? new Date();
@@ -90,7 +100,7 @@ export async function createRun(db: Db, userId: string, opts: { trigger?: "manua
   const [{ n }] = (await db
     .select({ n: sql<number>`count(*)::int` })
     .from(researchRuns)
-    .where(and(eq(researchRuns.userId, userId), gte(researchRuns.createdAt, since)))) as [{ n: number }];
+    .where(countedRuns(userId, since))) as [{ n: number }];
   if (n >= RUNS_PER_DAY) throw new RunLimitError(`You can start ${RUNS_PER_DAY} research runs per day`);
   const [run] = await db
     .insert(researchRuns)
@@ -280,6 +290,8 @@ async function searchOne(
     if (e instanceof LlmBudgetError) return { refused: e };
     if (!(e instanceof LlmStepError)) throw e;
     skipNote = e.message;
+    // With a cause, the model could not be reached. Without one it answered, but not in a usable form.
+    if (e.cause) ctx.brokenSearches = (ctx.brokenSearches ?? 0) + 1;
   }
   // The wave has counted a search it left behind. One that stored its lead at the last moment still counts it here.
   if (s.wave.over && !stored) return { refused: null };
@@ -404,6 +416,11 @@ export async function researchWave(
     .returning();
   if (after!.leadsCompleted >= after!.leadTarget) {
     await finish(db, runId, "completed");
+    return { done: true };
+  }
+  // No company was looked at so far, so the user's profile is not the reason and more tries would not help.
+  if (after!.attempts >= BROKEN_SEARCHES && !after!.leadsCompleted && (s.ctx.brokenSearches ?? 0) >= after!.attempts) {
+    await finish(db, runId, "failed", after!.error ?? undefined);
     return { done: true };
   }
   return { done: false };

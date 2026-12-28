@@ -14,7 +14,7 @@ export const GROUPS: Record<ClientRelation, { title: string; none: string }> = {
   current: { title: "Working with now", none: "No current clients yet." },
   talking: { title: "In talks", none: "No one in talks yet." },
   past: { title: "Worked with before", none: "No past clients yet." },
-  example: { title: "Examples", none: "Companies that are not clients, but the kind to find more of." },
+  example: { title: "Examples", none: "No examples yet. Add a company you would like as a client." },
 };
 const WORK_LABEL: Record<ClientRelation, string> = { current: "What you do", talking: "In talks about", past: "What you did", example: "Why it fits" };
 const mayName = (r: ClientRelation) => r === "current" || r === "past";
@@ -36,7 +36,7 @@ export function ClientList({ workspace, clients, documents, onChanged }: { works
     setOpen(null);
     setError(null);
     start(async () => {
-      const r = await settle(removeClientAction({ id: c.id }), UNREACHED);
+      const r = await settle(removeClientAction({ workspace, id: c.id }), UNREACHED);
       if (r.error !== undefined) {
         setGone(null);
         setError(r.error);
@@ -89,7 +89,7 @@ export function ClientList({ workspace, clients, documents, onChanged }: { works
               <ul>
                 {rows.map((c) =>
                   open?.id === c.id ? (
-                    <ClientEditor key={c.id} client={c} onClose={() => closeEditor(c.id)} onRemove={() => remove(c)} onSaved={onChanged} />
+                    <ClientEditor workspace={workspace} key={c.id} client={c} onClose={() => closeEditor(c.id)} onRemove={() => remove(c)} onSaved={onChanged} />
                   ) : (
                     <ClientRow key={c.id} client={c} documents={documents} onOpen={() => setOpen({ id: c.id, under: c.relation })} onRemove={() => remove(c)} />
                   ),
@@ -192,7 +192,7 @@ function ClientRow({ client: c, documents, onOpen, onRemove }: { client: ClientV
   );
 }
 
-function ClientEditor({ client, onClose, onRemove, onSaved }: { client: ClientView; onClose: () => void; onRemove: () => void; onSaved: () => void }) {
+function ClientEditor({ workspace, client, onClose, onRemove, onSaved }: { workspace: string; client: ClientView; onClose: () => void; onRemove: () => void; onSaved: () => void }) {
   const [v, setV] = useState({ company: client.company, relation: client.relation, about: client.about ?? "", work: client.work ?? "", nameable: client.nameable });
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const latest = useRef(v);
@@ -208,7 +208,7 @@ function ClientEditor({ client, onClose, onRemove, onSaved }: { client: ClientVi
       return false;
     }
     setStatus({ ok: true, text: "Saving" });
-    const r = await settleOrLeave(updateClientAction({ id: client.id, domain: client.domain, ...sent }), UNREACHED);
+    const r = await settleOrLeave(updateClientAction({ workspace, id: client.id, domain: client.domain, ...sent }), UNREACHED);
     if (!r) return true;
     if (r.error === undefined) onSaved();
     if (latest.current === sent) setStatus(r.error !== undefined ? { ok: false, text: r.error } : { ok: true, text: "Saved" });

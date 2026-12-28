@@ -2,6 +2,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "@/db";
 import { clients, icpVersions, quickSetups, setupDocuments, users } from "@/db/schema";
+import { getCurrentIcp } from "@/db/queries/scoped";
 import { track } from "@/lib/analytics";
 import type { GoogleApi } from "@/lib/google";
 import { connectionState, GoogleNotConnectedError } from "@/lib/google/tokens";
@@ -9,11 +10,14 @@ import type { PageReader } from "@/lib/links";
 import { LlmBudgetError, LlmStepError, runStep } from "@/lib/llm";
 import { LongScanError } from "@/lib/llm/openrouter";
 import { countPages, MAX_PDF_PAGES } from "@/lib/llm/pdf";
+import { reasonForLog } from "@/lib/log";
 import { MAX_CLIENTS, type Client } from "@/lib/services/clients";
 import { discoverClients } from "@/lib/services/discovery";
-import { checkFindings, FindingsReply, isUseful, ownCompany, reasonForLog, shorten, tidy } from "@/lib/services/document-findings";
+import { checkFindings, FindingsReply, isUseful, ownCompany, shorten, tidy } from "@/lib/services/document-findings";
+import { getDraft } from "@/lib/services/icp";
 import { setupRow, type SetupDocument, type SetupRow } from "@/lib/services/quick-setup";
-import { factsOf, fillIn, fromBuild, joinSame, keysOf, mergeCompanies, overlap, ProfileReply, profileSections, suggestions, takenKeys, type Entry, type Facts, type Source, type Suggestion } from "@/lib/services/quick-setup-merge";
+import { factsOf, fillIn, joinSame, keysOf, mergeCompanies, overlap, ProfileReply, profileSections, replaceable, suggestions, takenKeys, withOwnLines, type Entry, type Facts, type Source, type Suggestion } from "@/lib/services/quick-setup-merge";
+import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import { CLIENT_RELATIONS, type BuildStep, type DocumentFindings } from "@/lib/types";
 import { buildProfilePrompt, type BuildProfileVars } from "@/prompts/build-profile";
 import { COMPANIES_FROM_WEBSITE, COMPANIES_PER_DOCUMENT, readDocumentPrompt, type ReadDocumentVars } from "@/prompts/read-document";
@@ -50,7 +54,7 @@ class SetupProblem extends Error {
   }
 }
 
-const NO_ANSWER = "The model did not answer. Try again in a minute.";
+const NO_ANSWER = "The AI did not answer. Try again in a minute.";
 
 /** Turns any error into words for the user. The detail goes to the server log. */
 function problem(e: unknown, file?: string): SetupProblem {
@@ -217,12 +221,14 @@ function progressOf(steps: BuildStep[], write: (steps: BuildStep[]) => Promise<u
 /** Another build was started, or the account was deleted, while this one ran. Its result is dropped. */
 class Replaced extends Error {}
 
-type Gathered = { sources: Source[]; failures: string[] };
+/** `unread`: the ids of the sources that failed, as in Source. */
+type Gathered = { sources: Source[]; failures: string[]; unread: Set<string> };
 
 /** Reads every input at the same time. One that fails is marked, and the others go on. */
 async function gather(db: Db, userId: string, s: SetupRow, who: Who, deps: BuildDeps, progress: ReturnType<typeof progressOf>, docs: { id: string; name: string }[]): Promise<Gathered> {
   const now = deps.now ?? (() => new Date());
   const failures: string[] = [];
+  const unread = new Set<string>();
   const step = async (key: string, work: () => Promise<{ source: Source | null; detail: string }>): Promise<Source | null> => {
     await progress.set(key, "working");
     try {
@@ -233,6 +239,7 @@ async function gather(db: Db, userId: string, s: SetupRow, who: Who, deps: Build
       const p = problem(e);
       console.error(`Quick setup of ${userId}: ${key} failed:`, logged(e));
       failures.push(p.message);
+      unread.add(key.replace(/^document:/, ""));
       await progress.set(key, "failed", p.message);
       return null;
     }
@@ -273,7 +280,7 @@ async function gather(db: Db, userId: string, s: SetupRow, who: Who, deps: Build
       }),
     );
   }
-  return { sources: (await Promise.all(jobs)).filter((x): x is Source => !!x), failures };
+  return { sources: (await Promise.all(jobs)).filter((x): x is Source => !!x), failures, unread };
 }
 
 const NOTES = "Your notes";
@@ -323,19 +330,19 @@ export async function buildSetup(db: Db, userId: string, deps: BuildDeps): Promi
   );
   try {
     const who = await whoIs(db, userId, s);
-    const { sources, failures } = await gather(db, userId, s, who, deps, progress, docs);
+    const { sources, failures, unread } = await gather(db, userId, s, who, deps, progress, docs);
     // A document read before the user typed their company's name may list the company itself.
     for (const x of sources) x.found = { ...x.found, companies: x.found.companies.filter((c) => !who.own(c.name)) };
 
     const before = await listRows(db, userId);
-    const entries = mergeCompanies(sources, before);
+    const entries = mergeCompanies(sources, before, unread);
     if (!entries.length && !sources.some((x) => isUseful(x.found))) {
       throw new SetupProblem(failures[0] ?? "What you added does not say who you sell to. Add a few notes, such as the clients you work with now and the kind of company you want next.");
     }
     await progress.set("profile", "working");
     const built = await profileFrom(db, userId, s, who, sources, entries, before, deps.readPage);
     await progress.settled();
-    const total = await store(db, userId, mine, built, progress.steps, deps.now?.() ?? new Date());
+    const total = await store(db, userId, mine, built, unread, progress.steps, deps.now?.() ?? new Date());
     await track(db, userId, "quick_setup_built", { clients: total, examples: built.examples.length, documents: docs.length, failed: failures.length, seconds: Math.round((Date.now() - started) / 1000) });
   } catch (e) {
     await progress.settled();
@@ -380,12 +387,12 @@ async function profileFrom(db: Db, userId: string, s: SetupRow, who: Who, source
 }
 
 /** Saves the list, the draft profile and the outcome together, or nothing. Returns how many companies are on the list. */
-async function store(db: Db, userId: string, mine: ReturnType<typeof and>, built: Built, steps: BuildStep[], now: Date): Promise<number> {
+async function store(db: Db, userId: string, mine: ReturnType<typeof and>, built: Built, unread: Set<string>, steps: BuildStep[], now: Date): Promise<number> {
   return db.transaction(async (tx) => {
     // Read again: the user may have changed the list while the model was thinking.
     const rows = await listRows(tx, userId);
     const one = (id: string) => and(eq(clients.userId, userId), eq(clients.id, id));
-    const spare = new Map(rows.filter(fromBuild).map((r) => [r.id, r]));
+    const spare = new Map(rows.filter((r) => replaceable(r, unread)).map((r) => [r.id, r]));
     const fixed = rows.filter((r) => !spare.has(r.id));
     const kept: { id: string; company: string; relation: Client["relation"]; domain: string | null; suggested: boolean }[] = [];
 
@@ -416,7 +423,11 @@ async function store(db: Db, userId: string, mine: ReturnType<typeof and>, built
     }
     if (spare.size) await tx.delete(clients).where(and(eq(clients.userId, userId), inArray(clients.id, [...spare.keys()])));
 
-    const sections = profileSections(built.reply, kept, built.sources, built.written);
+    // What the user wrote on the profile stays: their lines come first, and their offer is not replaced.
+    const saved = await getCurrentIcp(tx, userId);
+    const sections = withOwnLines(profileSections(built.reply, kept, built.sources, built.written), ((await getDraft(tx, userId)) ?? saved)?.sections);
+    const [setup, voice] = await Promise.all([tx.query.quickSetups.findFirst({ where: eq(quickSetups.userId, userId), columns: { offer: true } }), getVoiceProfile(tx, userId)]);
+    const ownOffer = saved ? (setup?.offer ?? (voice?.notes ? confirmedNotes(voice.notes).offer : null) ?? null) : null;
     await tx.delete(icpVersions).where(and(eq(icpVersions.userId, userId), eq(icpVersions.status, "draft")));
     await tx.insert(icpVersions).values({ userId, version: 0, status: "draft", source: "setup", sections, gapQuestions: [], isCurrent: false });
 
@@ -425,7 +436,7 @@ async function store(db: Db, userId: string, mine: ReturnType<typeof and>, built
     const progress = steps.map((x) => (x.key === "profile" ? { ...x, state: "done" as const, detail } : x));
     const [alive] = await tx
       .update(quickSetups)
-      .set({ status: "ready", error: null, progress, builtAt: now, ...(built.offer ? { offer: built.offer } : {}) })
+      .set({ status: "ready", error: null, progress, builtAt: now, ...(ownOffer || built.offer ? { offer: ownOffer ?? built.offer } : {}) })
       .where(mine)
       .returning({ id: quickSetups.id });
     if (!alive) throw new Replaced();

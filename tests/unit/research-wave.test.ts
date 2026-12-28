@@ -11,6 +11,8 @@ import { ceilingUsd } from "@/lib/llm/pricing";
 import type { LlmRequest } from "@/lib/llm/types";
 import { addClient } from "@/lib/services/clients";
 import { buildRunContext, createRun, executeRun, inTurn, prepareRun, researchNextLead, researchWave } from "@/lib/services/research";
+import { searchesLeft } from "@/lib/services/search-limit";
+import { searchView } from "@/lib/services/user-view";
 import type { LeadResearchVars } from "@/prompts/lead-research";
 import { createUser, testDb, userWithIcp } from "../helpers";
 
@@ -196,5 +198,33 @@ describe("Searches side by side", () => {
     expect(await rows()).toHaveLength(0);
     expect(fixtureLog().filter((r) => r.step === "linkedin_lookup")).toHaveLength(0);
     expect((await get()).attempts).toBe(1);
+  });
+});
+
+describe("When the model cannot be reached", () => {
+  it("stops after the first searches, says it was a fault, and does not blame the profile", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { user, run, deps, get } = await start();
+    setFixtureHandler("lead_research", () => {
+      throw new Error("OpenRouter 402: no credit");
+    });
+    for (let i = 0; i < 20 && !(await researchWave(db, run.id, deps)).done; i++);
+    expect(await get()).toMatchObject({ status: "failed", leadsCompleted: 0, attempts: 4 });
+    const search = await searchView(db, user.id, new Date());
+    expect(search).toMatchObject({ broke: true, why: expect.stringContaining("Something went wrong on our side") });
+    expect((await searchesLeft(db, user.id)).left).toBe(3);
+  });
+
+  it("goes on after one failure when other searches work", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { run, deps, get } = await start({ target: 5 });
+    let n = 0;
+    setFixtureHandler("lead_research", () => {
+      if (n++ < 3) throw new Error("OpenRouter 400: odd");
+      const p = RESEARCH_POOL[n % RESEARCH_POOL.length]!;
+      return { json: fixtureLeadJson(p, "2026-12-07"), searchResults: fixtureSearchResults(p) };
+    });
+    for (let i = 0; i < 20 && !(await researchWave(db, run.id, deps)).done; i++);
+    expect((await get()).status).toBe("completed");
   });
 });

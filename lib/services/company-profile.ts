@@ -13,6 +13,7 @@ import { SIGNALS, type Signal } from "@/lib/signals";
 import type { CompanyProfile } from "@/lib/types";
 import { clientMatchPrompt } from "@/prompts/client-match";
 import { companyProfilePrompt } from "@/prompts/company-profile";
+import { reasonForLog } from "@/lib/log";
 
 /** The most one lookup may cost. */
 const LOOKUP_CAP_USD = 0.1;
@@ -186,7 +187,7 @@ export async function describeCompanies(db: Db, userId: string, leadIds: string[
       try {
         await describeCompany(db, userId, id, deps);
       } catch (e) {
-        console.error(`Company lookup for lead ${id} failed`, (e as Error).message);
+        console.error(`Company lookup for lead ${id} failed`, reasonForLog(e));
       }
     }
   };

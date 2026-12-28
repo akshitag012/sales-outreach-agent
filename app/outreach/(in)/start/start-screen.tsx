@@ -59,7 +59,7 @@ export function StartScreen({
   const [siteBad, setSiteBad] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asking, ask] = useTransition();
-  const uploads = useUploads(view.documents);
+  const uploads = useUploads(view.documents, workspace);
 
   const latest = useRef(inputs);
   const goodSite = useRef(inputs.website);
@@ -141,7 +141,7 @@ export function StartScreen({
     });
   }
 
-  if (building) return <Building view={view} notes={inputs.notes} company={inputs.company} website={inputs.website} />;
+  if (building) return <Building view={view} company={inputs.company} />;
 
   const hasList = !!view.profile || view.clients.length > 0;
   const savedAt = (field: Field) => (save?.field === field ? save : null);
@@ -204,7 +204,7 @@ export function StartScreen({
         <p className="qs-already" data-testid="has-list">
           <span>
             {view.clients.length > 0 ? `This company already has a list of ${view.clients.length} ${view.clients.length === 1 ? "company" : "companies"}.` : "This company is already set up."}{" "}
-            Building again adds what is new and leaves the rows you changed as they are.
+            Building again adds new companies and keeps the ones you changed. Who to look for is written again around the lines you wrote, so check it after.
           </span>
           <Link href={OUTREACH_PROFILE}>See the list</Link>
         </p>

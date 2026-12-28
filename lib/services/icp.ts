@@ -86,7 +86,8 @@ const DraftSchema = z.object({
 export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = []) {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user) throw new Error("User not found");
-  const kept = (await listClients(db, userId)).filter((c) => c.kept);
+  // Examples are companies the app suggested, or the user would like as clients.
+  const kept = (await listClients(db, userId)).filter((c) => c.kept && c.relation !== "example");
   if (kept.length < MIN_CLIENTS_FOR_DRAFT) {
     throw new Error(`At least ${MIN_CLIENTS_FOR_DRAFT} clients are needed to draft an ICP`);
   }
@@ -97,7 +98,7 @@ export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = 
     vars: {
       userDomain: domainOf(user.email),
       focus: user.discoveryFocus,
-      clients: kept.map((c) => ({ id: c.id, company: c.company, domain: c.domain, evidenceType: c.evidenceType, note: c.evidenceNote })),
+      clients: kept.map((c) => ({ id: c.id, company: c.company, domain: c.domain, relation: c.relation, evidenceType: c.evidenceType, note: c.evidenceNote })),
       answers: answered.map((a) => ({ id: a.id, question: a.question, answer: a.answer! })),
     },
     schema: DraftSchema,

@@ -73,6 +73,7 @@ export type LeadProps = {
   fresh: boolean;
   lists: LeadRow["lists"];
   skipped: LeadRow["skipped"];
+  askReply: boolean;
   /** Where to read the reply is only known when it came by email. */
   reply: { on: string | null; answered: boolean; url: string | null } | null;
   lead: CardLead;

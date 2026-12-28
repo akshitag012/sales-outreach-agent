@@ -28,7 +28,7 @@ export async function markReplied(db: Db, userId: string, leadId: string, at: Da
   const [row] = await db
     .update(leads)
     .set({ outreachStatus: "replied", nextTouchAt: null, draftRequestedAt: null, oooUntil: null })
-    .where(and(eq(leads.userId, userId), eq(leads.id, leadId), inArray(leads.outreachStatus, ["sent", "follow_up_needed", "drafted", "approved"])))
+    .where(and(eq(leads.userId, userId), eq(leads.id, leadId), inArray(leads.outreachStatus, ["sent", "follow_up_needed", "drafted", "approved", ...(via === "manual" ? (["closed"] as const) : [])])))
     .returning();
   if (!row) return false;
   await db

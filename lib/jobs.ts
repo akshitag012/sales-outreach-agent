@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { inngest, inngestEnabled } from "@/jobs/client";
 import type { JobEvents } from "@/jobs/handlers";
+import { reasonForLog } from "@/lib/log";
 
 /** Runs work after the response is sent (in-process fallback when Inngest is not configured). */
 export function runAfterResponse(label: string, fn: () => Promise<unknown>) {
@@ -8,7 +9,7 @@ export function runAfterResponse(label: string, fn: () => Promise<unknown>) {
     try {
       await fn();
     } catch (e) {
-      console.error(`Background job ${label} failed`, (e as Error).message);
+      console.error(`Background job ${label} failed`, reasonForLog(e));
     }
   });
 }

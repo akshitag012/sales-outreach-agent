@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth, requireUser } from "@/auth";
 import { enqueue } from "@/lib/jobs";
 import { OUTREACH_SIGN_IN } from "@/lib/roles";
-import { reasonForLog } from "@/lib/services/document-findings";
+import { reasonForLog } from "@/lib/log";
 import { TooManyFilesError } from "@/lib/services/quick-setup";
 import { addPdfPart, dropUpload, UploadError } from "@/lib/services/setup-upload";
 import { PART_BYTES } from "@/lib/setup/limits";
@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return say("Sign in again to add files.", 401);
   const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+  if (req.headers.get("x-workspace-id") !== user.id) return say("Another client was opened in a different tab, so this file was not added. Reload this page and add it again.", 409);
   const id = req.headers.get("x-document-id") ?? "";
   try {
     const bytes = await readPart(req);
@@ -85,6 +86,6 @@ export async function DELETE(req: NextRequest) {
   const session = await auth();
   if (!session?.user?.id) return say("Sign in again to remove files.", 401);
   const { db, user } = await requireUser(OUTREACH_SIGN_IN);
-  await dropUpload(db, user.id, req.headers.get("x-document-id") ?? "");
+  if (req.headers.get("x-workspace-id") === user.id) await dropUpload(db, user.id, req.headers.get("x-document-id") ?? "");
   return new NextResponse(null, { status: 204 });
 }
