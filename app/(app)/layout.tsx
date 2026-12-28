@@ -1,10 +1,11 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { requireUser, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
 import { connectionState } from "@/lib/google/tokens";
-import { canSetUp } from "@/lib/roles";
+import { ACT_AS_COOKIE, canSetUp, OUTREACH_HOME } from "@/lib/roles";
 import { stopActingAction } from "./admin/actions";
 import { setupSteps, stepPath } from "@/lib/services/setup";
 import { SetupBar } from "@/components/setup-bar";
@@ -22,13 +23,14 @@ const nav = [
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { db, user, realUser, role, actingAs } = await requireUser();
-  // Users without setup rights have the user view only.
-  if (!canSetUp(role)) redirect("/today");
+  // Users without setup rights have Outreach AI only.
+  if (!canSetUp(role)) redirect(OUTREACH_HOME);
   const [state, steps] = await Promise.all([connectionState(db, user.id), setupSteps(db, user.id)]);
   const accessEnded = state === "ended";
 
   async function logout() {
     "use server";
+    (await cookies()).delete(ACT_AS_COOKIE);
     await signOut({ redirectTo: "/" });
   }
 
@@ -40,7 +42,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Outreach agent
           </Link>
           <nav className="flex flex-1 gap-1">
-            {[...nav, { href: "/today", label: "User view" }, ...(role === "admin" ? [{ href: "/admin", label: "Admin" }] : [])].map((n) => (
+            {[...nav, { href: OUTREACH_HOME, label: "Outreach AI" }, ...(role === "admin" ? [{ href: "/admin", label: "Admin" }] : [])].map((n) => (
               <Link key={n.href} href={n.href} className="rounded px-2 py-1 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900">
                 {n.label}
               </Link>

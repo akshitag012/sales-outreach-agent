@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { setUpIcp, signIn } from "./helpers";
 
 const CONNECTIONS = `Notes:
@@ -9,7 +9,11 @@ Priya,Nair,https://www.linkedin.com/in/priya-nair,,Helio Health Pvt. Ltd.,"Direc
 Arun,Shah,https://www.linkedin.com/in/arun-shah,,Somewhere Else,CFO,02 Jan 2025
 `;
 
-test("User view: today's leads, lead feedback, warm paths, tone feedback and the guided LinkedIn send", async ({ page, context }) => {
+const shot = async (page: Page, name: string, fullPage = false) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage });
+};
+
+test("Outreach AI: every lead on one page, verdicts, emails, warm paths, tone feedback and the LinkedIn send", async ({ page, context }) => {
   const linkedinRequests: string[] = [];
   await context.route(/linkedin\.com/, (route) => {
     linkedinRequests.push(route.request().url());
@@ -23,81 +27,188 @@ test("User view: today's leads, lead feedback, warm paths, tone feedback and the
   await page.getByRole("button", { name: "Find leads" }).click();
   await expect(page.getByTestId("run-status")).toHaveText("Finished", { timeout: 60_000 });
 
-  // Connections first, so the cards show who the user knows.
-  await page.goto("/warm");
+  // Connections first, so the leads show who the user knows.
+  await page.goto("/outreach/warm");
   await page.getByTestId("conn-file").setInputFiles({ name: "Connections.csv", mimeType: "text/csv", buffer: Buffer.from(CONNECTIONS) });
   await page.getByTestId("conn-upload").click();
   await expect(page.getByTestId("conn-status")).toContainText("Added 2 connections");
 
+  // The old address still leads here.
   await page.goto("/today");
-  const cards = page.getByTestId("lead-card");
-  await expect(cards.first()).toBeVisible({ timeout: 30_000 });
-  await expect(cards.filter({ has: page.getByTestId("draft-editor") })).toHaveCount(5, { timeout: 30_000 });
-  await expect(page.getByTestId("count-new")).toHaveText("5");
-  await expect(page.locator("h1")).toContainText("5 new leads");
-  if (process.env.SHOTS) {
-    await page.screenshot({ path: process.env.SHOTS + "/today-top.png" });
-    await page.screenshot({ path: process.env.SHOTS + "/today-full.png", fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: process.env.SHOTS + "/today-mobile.png" });
-    await page.setViewportSize({ width: 1440, height: 900 });
-  }
+  await expect(page).toHaveURL(/\/outreach$/);
+  await expect(page).toHaveTitle("Leads | Outreach AI");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link")).toHaveText(["Leads", "Warm paths", "Account"]);
 
-  // Warm paths: the connection at Helio Health shows on its card, and choosing her rewrites the drafts.
-  const helio = cards.filter({ hasText: "Helio Health" });
+  // All leads, collapsed.
+  // Leads and drafts opened before stay on the page, hidden, so only the visible ones count.
+  const cards = page.getByTestId("lead-card").filter({ visible: true });
+  await expect(cards).toHaveCount(5, { timeout: 30_000 });
+  await expect(cards.getByTestId("lead-status").filter({ hasText: "to review" })).toHaveCount(5, { timeout: 30_000 });
+  await expect(page.getByTestId("lead-detail").filter({ visible: true })).toHaveCount(0);
+  await expect(page.locator("h1")).toContainText("5 new leads");
+  await expect(page.getByTestId("list-all")).toContainText("5");
+  await expect(page.getByTestId("list-todo")).toContainText("5");
+  await shot(page, "leads");
+
+  // Any number can be open at once, and all of them close together.
+  await page.getByTestId("open-all").click();
+  await expect(page.getByTestId("lead-detail").filter({ visible: true })).toHaveCount(5);
+  await page.getByTestId("open-all").click();
+  await expect(page.getByTestId("lead-detail").filter({ visible: true })).toHaveCount(0);
+  const open = async (company: string) => {
+    const card = page.locator(`[data-testid="lead-card"][data-company="${company}"]`);
+    await card.getByTestId("lead-line").click();
+    await expect(card.getByTestId("lead-detail")).toBeVisible();
+    return card;
+  };
+
+  // Warm paths: the connection at Helio Health shows on its lead, and choosing her rewrites the drafts.
+  const helio = await open("Helio Health");
+  await shot(page, "lead-open", true);
   await expect(helio.getByTestId("warm-connections")).toContainText("Priya Nair");
   await helio.getByTestId("warm-connections").getByText("Priya Nair").click();
   await expect(helio.getByTestId("warm-name")).toHaveValue("Priya Nair");
   await helio.getByTestId("warm-save").click();
-  await expect(helio.getByTestId("warm-status")).toContainText("Rewriting the drafts to mention Priya Nair");
-  await expect(helio.getByTestId("draft-editor").first()).toBeVisible({ timeout: 30_000 });
-  await expect(helio).toContainText("Warm: Priya Nair");
+  await expect(helio.getByTestId("warm-status")).toContainText("Saved.");
+  await expect(helio.getByTestId("draft-editor").filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
 
-  // Lead feedback: not a fit needs a reason, and removes the lead.
-  const ridge = cards.filter({ hasText: "Ridgeline Learning" });
+  // Helio Health publishes no address, so the user can add one. The missing email draft is then written.
+  await helio.getByTestId("find-email").click();
+  await expect(helio.getByTestId("email-status")).toContainText("No published address found");
+  await helio.getByTestId("add-email").click();
+  await helio.getByTestId("email-input").fill("anika@helio-health.test");
+  await helio.getByTestId("save-email").click();
+  await expect(helio.getByTestId("email-address")).toHaveText("anika@helio-health.test");
+  await expect(helio.getByTestId("tab-email")).toBeVisible({ timeout: 30_000 });
+
+  // Not a fit needs a reason. The lead closes, stays on the page and moves to its own list.
+  await page.getByTestId("list-todo").click();
+  const ridge = await open("Ridgeline Learning");
   await ridge.getByTestId("fit-bad").click();
   await expect(ridge.getByTestId("fit-save")).toBeDisabled();
   await ridge.getByRole("button", { name: "Too small" }).click();
   await ridge.getByTestId("fit-save").click();
-  await expect(cards.filter({ hasText: "Ridgeline Learning" })).toHaveCount(0);
+  await expect(ridge).toBeHidden();
+  await expect(page.getByTestId("list-todo")).toContainText("4");
+  await page.getByTestId("list-bad").click();
+  await expect(cards).toHaveCount(1);
+  await expect(ridge.getByTestId("verdict")).toHaveText("Not a fit");
 
-  // Good fit with a note.
-  const copper = cards.filter({ hasText: "Copperleaf Bank" });
+  // Changing the verdict brings it back with its drafts, and an open lead does not vanish from the list.
+  await ridge.getByTestId("lead-line").click();
+  await expect(ridge.getByTestId("fit-saved")).toContainText("Too small");
+  await expect(ridge.getByTestId("draft-editor").filter({ visible: true })).toHaveCount(0);
+  await ridge.getByTestId("fit-good").click();
+  await expect(ridge.getByTestId("verdict")).toHaveText("Good fit");
+  await expect(ridge.getByTestId("draft-editor").filter({ visible: true })).toBeVisible();
+
+  // A published address shows with its page, and is saved only when the user picks it.
+  await ridge.getByTestId("find-email").click();
+  await expect(ridge.getByTestId("found-email")).toContainText("isha.menon@ridgeline-learning.test");
+  await expect(ridge.getByRole("link", { name: "See the page" })).toHaveAttribute("href", "https://ridgeline-learning.test/team");
+  if (process.env.SHOTS) await ridge.screenshot({ path: `${process.env.SHOTS}/found-email.png` });
+  await ridge.getByTestId("use-email").click();
+  await expect(ridge.getByTestId("email-address")).toHaveText("isha.menon@ridgeline-learning.test");
+  await expect(ridge.getByTestId("tab-email")).toBeVisible({ timeout: 30_000 });
+
+  // Good fit saves on the click. The reason comes after, if the user wants to give one.
+  await page.getByTestId("list-all").click();
+  const copper = await open("Copperleaf Bank");
   await copper.getByTestId("fit-good").click();
+  await expect(copper.getByTestId("fit-saved")).toContainText("more like this");
+  await copper.getByTestId("fit-edit").click();
   await copper.getByRole("button", { name: "Right industry" }).click();
   await copper.getByTestId("fit-save").click();
-  await expect(copper.getByTestId("fit-saved")).toContainText("More leads like this one");
+  await expect(copper.getByTestId("fit-saved")).toContainText("Right industry");
+
+  // What the user typed is still there after switching tabs, and after closing the lead.
+  const body = copper.getByTestId("draft-body").filter({ visible: true });
+  const written = await body.inputValue();
+  await body.fill(`${written} One more line.`);
+  await copper.getByTestId("tab-linkedin").click();
+  await expect(body).not.toHaveValue(/One more line/);
+  await copper.getByTestId("tab-email").click();
+  await copper.getByTestId("lead-line").click();
+  await expect(copper.getByTestId("lead-detail")).toBeHidden();
+  await copper.getByTestId("lead-line").click();
+  await expect(body).toHaveValue(/One more line/);
+  await body.fill(written);
+
+  // Not sending on a channel can be undone.
+  await copper.getByTestId("tab-linkedin").click();
+  await copper.getByTestId("skip-channel").filter({ visible: true }).click();
+  await expect(copper.getByTestId("tab-linkedin")).toHaveCount(0);
+  await copper.getByTestId("skipped-linkedin").getByRole("button").click();
+  await expect(copper.getByTestId("tab-linkedin")).toBeVisible();
+  await copper.getByTestId("tab-email").click();
 
   // Tone feedback rewrites the draft.
+  await expect(copper.getByTestId("draft-body").filter({ visible: true })).toHaveValue(/We work with/);
   await copper.getByRole("button", { name: "Shorter" }).click();
-  await copper.getByTestId("rewrite").click();
-  await expect(copper.getByTestId("editor-status").or(copper.getByTestId("writing"))).toBeVisible();
+  await copper.getByTestId("rewrite").filter({ visible: true }).click();
+  await expect(copper.getByTestId("draft-body").filter({ visible: true })).not.toHaveValue(/We work with/, { timeout: 30_000 });
 
-  // Edit and approve a LinkedIn message, then the guided send.
+  // Edit and approve a LinkedIn message, then send it by hand: one button to copy and open, one to say it is sent.
+  await open("Helio Health");
   await helio.getByTestId("tab-linkedin").click();
-  const body = helio.getByTestId("draft-body");
-  await body.fill("Hi Anika, we both know Priya Nair. Saw Helio Health raised a Series B. Open to a short call next week?");
-  await expect(helio.getByTestId("teaches-voice")).toBeVisible();
-  await helio.getByTestId("approve").click();
+  await helio.getByTestId("draft-body").filter({ visible: true }).fill("Hi Anika, we both know Priya Nair. Saw Helio Health raised a Series B. Open to a short call next week?");
+  await expect(helio.getByTestId("teaches-voice").filter({ visible: true })).toBeVisible();
+  await helio.getByTestId("approve").filter({ visible: true }).click();
   const send = helio.getByTestId("linkedin-send");
-  await expect(send).toBeVisible();
   await expect(send.getByTestId("linkedin-text")).toContainText("we both know Priya Nair");
-  await send.getByTestId("copy-linkedin").click();
+  await expect(send.getByRole("button")).toHaveText(["Copy and open LinkedIn", "I sent it"]);
+  await shot(page, "send", true);
+  const popup = context.waitForEvent("page");
+  await send.getByTestId("copy-open").click();
+  const profile = await popup;
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Open to a short call next week?");
-  await send.getByTestId("copy-chrome-prompt").click();
-  const prompt = await page.evaluate(() => navigator.clipboard.readText());
-  expect(prompt).toContain("Stop before clicking Send");
-  expect(prompt).toContain("Open to a short call next week?");
-  await expect(send.getByTestId("open-linkedin")).toHaveAttribute("target", "_blank");
-  if (process.env.SHOTS) await send.screenshot({ path: process.env.SHOTS + "/send.png" });
+  await profile.close();
+  await page.bringToFront();
   await send.getByTestId("mark-sent").click();
   await expect(helio.getByTestId("linkedin-send")).toHaveCount(0);
+  await expect(helio.getByTestId("sent-list")).toContainText("we both know Priya Nair");
+  await page.getByTestId("list-contacted").click();
+  await expect(cards).toHaveCount(1);
+  await page.getByTestId("list-all").click();
+  await shot(page, "leads-later");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot(page, "phone");
+  await open("Copperleaf Bank");
+  await shot(page, "phone-open", true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
-  // The help page explains sending by hand and Claude in Chrome, with the risks.
+  // Out of the menu for now. The page itself still explains sending by hand and Claude in Chrome, with the risks.
   await page.goto("/help/linkedin");
+  await expect(page).toHaveURL(/\/outreach\/help\/linkedin$/);
   await expect(page.getByTestId("chrome-prompt")).toContainText("Do not click Send");
   await expect(page.getByText("at your own risk")).toBeVisible();
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/help.png", fullPage: true });
 
-  expect(linkedinRequests).toEqual([]);
+  // The only LinkedIn page opened is the one the user clicked.
+  expect(linkedinRequests).toHaveLength(1);
+
+  // Outreach AI has its own way in and out.
+  await page.getByTestId("sign-out").click();
+  await expect(page).toHaveURL(/\/outreach\/sign-in$/);
+  await shot(page, "sign-in");
+  await page.goto("/outreach/account");
+  await expect(page).toHaveURL(/\/outreach\/sign-in$/);
+  await page.getByLabel("Test email").fill("today@acme.test");
+  await page.getByRole("button", { name: "Sign in as test user" }).click();
+  await expect(page).toHaveURL(/\/outreach$/);
+  await expect(cards).toHaveCount(5);
+
+  // With the session gone, a click leads to the sign in page and does not show an error.
+  await open("Fixture Company 2");
+  await context.clearCookies();
+  await page.getByTestId("fit-good").filter({ visible: true }).click();
+  await expect(page).toHaveURL(/\/outreach\/sign-in$/);
+  await page.getByLabel("Test email").fill("today@acme.test");
+  await page.getByRole("button", { name: "Sign in as test user" }).click();
+  await expect(page).toHaveURL(/\/outreach$/);
+
+  // Connecting Gmail from here comes back here, not to the setup pages.
+  await page.goto("/api/google/connect?for=outreach");
+  await expect(page).toHaveURL(/\/outreach$/);
 });

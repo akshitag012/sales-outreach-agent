@@ -230,7 +230,7 @@ export const leads = pgTable(
     stakeholderName: text("stakeholder_name"),
     title: text("title"),
     email: text("email"),
-    /** R4: "apollo", "hunter" or the URL of the public page. Required when email is set. */
+    /** R4: "apollo", "hunter", the URL of the public page, or "user" when the user typed it in. Required when email is set. */
     emailSource: text("email_source"),
     linkedinUrl: text("linkedin_url"),
     /** R5: where the LinkedIn URL came from: the matching web search result's title, or "apollo". */

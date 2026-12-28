@@ -16,8 +16,12 @@ export function roleOf(email: string | null | undefined): Role {
 
 export const canSetUp = (r: Role) => r !== "user";
 
-/** Where someone goes after signing in. */
-export const homeFor = (r: Role) => (canSetUp(r) ? "/setup" : "/today");
+/** Outreach AI, the user view, has its own address with its own sign in page. */
+export const OUTREACH_HOME = "/outreach";
+export const OUTREACH_SIGN_IN = "/outreach/sign-in";
+
+/** Where someone goes after signing in on the main page. */
+export const homeFor = (r: Role) => (canSetUp(r) ? "/setup" : OUTREACH_HOME);
 
 /** Cookie holding the workspace an admin is setting up. Ignored for anyone who is not an admin. */
 export const ACT_AS_COOKIE = "act_as";

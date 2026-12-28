@@ -1,12 +1,15 @@
+import Link from "next/link";
 import { requireUser } from "@/auth";
 import { isConnected } from "@/lib/google/tokens";
-import { deleteAllDataAction, disconnectGoogleAction, saveSenderAction, saveTimeZoneAction } from "../../(app)/settings/actions";
+import { canSetUp, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { deleteAllDataAction, disconnectGoogleAction, saveSenderAction, saveTimeZoneAction } from "../../../(app)/settings/actions";
 
 export const metadata = { title: "Account" };
 
 /** The user's own settings in the user view: sign off, time zone, Gmail, and Delete all my data. */
-export default async function AccountPage() {
-  const { db, user, actingAs } = await requireUser();
+export default async function AccountPage(props: PageProps<"/outreach/account">) {
+  const { db, user, role, actingAs } = await requireUser(OUTREACH_SIGN_IN);
+  const gmailFailed = !!(await props.searchParams).error;
   const connected = await isConnected(db, user.id);
   const zones = Intl.supportedValuesOf("timeZone");
   return (
@@ -49,6 +52,11 @@ export default async function AccountPage() {
           {!actingAs && (
             <div>
               <p className="mono blue">Gmail</p>
+              {gmailFailed && !connected && (
+                <p className="flag" role="alert" style={{ marginTop: 12 }}>
+                  Google did not finish connecting. Please try again.
+                </p>
+              )}
               {connected ? (
                 <form action={disconnectGoogleAction} className="row spread" style={{ marginTop: 12 }}>
                   <p style={{ marginTop: 0 }}>Connected. Approved emails go to your Gmail drafts.</p>
@@ -57,7 +65,7 @@ export default async function AccountPage() {
               ) : (
                 <div className="row spread" style={{ marginTop: 12 }}>
                   <p style={{ marginTop: 0 }}>Not connected.</p>
-                  <a className="btn btn-primary" href="/api/google/connect">
+                  <a className="btn btn-primary" href="/api/google/connect?for=outreach">
                     Connect Gmail
                   </a>
                 </div>
@@ -65,8 +73,21 @@ export default async function AccountPage() {
             </div>
           )}
 
+          {canSetUp(role) && (
+            <div>
+              <p className="mono blue">Setup</p>
+              <p>
+                <Link href="/setup" data-testid="to-setup">
+                  Open the setup pages
+                </Link>{" "}
+                for who to look for, voice, follow ups and daily leads.
+              </p>
+            </div>
+          )}
+
           {!actingAs && (
             <form action={deleteAllDataAction} className="callout warn" data-testid="delete-all">
+              <input type="hidden" name="from" value="outreach" />
               <p className="mono" style={{ color: "var(--warn)", marginTop: 0 }}>
                 Delete all my data
               </p>

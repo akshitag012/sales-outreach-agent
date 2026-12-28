@@ -1,4 +1,5 @@
 import { requireUser } from "@/auth";
+import { OUTREACH_SIGN_IN } from "@/lib/roles";
 import { connectionCount } from "@/lib/services/connections";
 import { ConnectionsUpload } from "./upload";
 
@@ -6,7 +7,7 @@ export const metadata = { title: "Warm paths" };
 
 /** Where the user adds their own LinkedIn connections export. Nothing is read from LinkedIn by the app. */
 export default async function WarmPage() {
-  const { db, user } = await requireUser();
+  const { db, user } = await requireUser(OUTREACH_SIGN_IN);
   const count = await connectionCount(db, user.id);
   return (
     <>

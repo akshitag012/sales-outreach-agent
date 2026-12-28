@@ -318,3 +318,14 @@ registerDefaultHandler("person_profile", (req) => {
     webSearches: 2,
   };
 });
+
+/* ---------- Email lookup (R4), on request for one lead ---------- */
+
+registerDefaultHandler("email_lookup", (req) => {
+  const v = readInput<{ name: string; company: string; domain: string }>(req.user);
+  const page = { url: `https://${v.domain}/team`, title: `${v.company} team` };
+  const [first, last] = v.name.toLowerCase().split(" ");
+  // One made up company publishes nothing, so tests and demos show that answer too.
+  if (v.domain === "helio-health.test") return { json: { email: null, kind: null, sourceUrl: null }, searchResults: [page], webSearches: 3 };
+  return { json: { email: `${first}.${last}@${v.domain}`, kind: "person", sourceUrl: page.url }, searchResults: [page], webSearches: 1 };
+});

@@ -242,6 +242,9 @@ function currentStepFor(lead: Lead, msgs: Message[]) {
   return live.length ? Math.max(...live.map((m) => m.stepNumber)) : 0;
 }
 
+/** Whether the lead is still at its first message, when a channel it did not have before can be added. */
+export const atFirstMessage = (lead: Lead, msgs: Message[]) => currentStepFor(lead, msgs) === 0;
+
 const DRAFTABLE: Lead["outreachStatus"][] = ["not_contacted", "drafted", "approved", "sent", "follow_up_needed"];
 
 /**
@@ -341,7 +344,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
       const msg = await db.transaction(async (tx) => {
         // The lead may have been rejected, or have replied, while the draft was being written.
         const [current] = await tx
-          .select({ status: leads.outreachStatus })
+          .select({ status: leads.outreachStatus, email: leads.email })
           .from(leads)
           .where(and(eq(leads.userId, userId), eq(leads.id, leadId)))
           .for("update");
@@ -365,7 +368,8 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
             leadId,
             channel,
             stepNumber: step,
-            toEmail: channel === "email" ? (first?.toEmail ?? lead.email) : null,
+            // The address may have been changed while this was being written.
+            toEmail: channel === "email" ? (first?.toEmail ?? current.email ?? lead.email) : null,
             subject: written.subject,
             generatedText: written.body,
             quality,
@@ -483,9 +487,10 @@ export async function listQueue(db: Db, userId: string, now = new Date()) {
     where: and(eq(leads.userId, userId), eq(leads.outreachStatus, "not_contacted"), isNull(leads.draftRequestedAt), isNull(leads.draftError)),
   });
   return {
-    toReview: rows.filter((r) => r.message.status !== "approved" && !isAway(r.lead.oooUntil, today)),
+    // A lead turned down in Outreach AI keeps its drafts, in case the verdict changes. They are not up for review.
+    toReview: rows.filter((r) => r.message.status !== "approved" && r.lead.outreachStatus !== "rejected" && !isAway(r.lead.oooUntil, today)),
     /** T6b: drafts held back while the lead is out of office. They return to the queue when the lead does. */
-    paused: rows.filter((r) => r.message.status !== "approved" && isAway(r.lead.oooUntil, today)),
+    paused: rows.filter((r) => r.message.status !== "approved" && r.lead.outreachStatus !== "rejected" && isAway(r.lead.oooUntil, today)),
     today,
     redrafting: await listRedrafting(db, userId),
     approved: rows.filter((r) => r.message.status === "approved"),
@@ -623,11 +628,46 @@ export async function redraftLead(db: Db, userId: string, leadId: string, now = 
 }
 
 /** Either or both: the user skips one channel's draft for this lead without rejecting the lead. */
-export async function skipMessage(db: Db, userId: string, messageId: string) {
-  const { msg } = await activeMessage(db, userId, messageId);
+export async function skipMessage(db: Db, userId: string, messageId: string, now = new Date()) {
+  const { msg, lead } = await activeMessage(db, userId, messageId);
   if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
   await db.update(messages).set({ status: "rejected" }).where(and(eq(messages.userId, userId), eq(messages.id, msg.id)));
   await track(db, userId, "draft_skipped", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber });
+  if (msg.stepNumber === 0 || lead.outreachStatus !== "drafted") return;
+  // With this follow up skipped on every channel, the lead moves on: the next one, or the close, still comes.
+  const live = await db.query.messages.findFirst({
+    where: and(
+      eq(messages.userId, userId),
+      eq(messages.leadId, lead.id),
+      eq(messages.stepNumber, msg.stepNumber),
+      inArray(messages.status, [...ACTIVE, "approved", "sent"]),
+    ),
+  });
+  if (live) return;
+  const nextTouchAt = await nextTouchAfter(db, userId, lead.id, msg.stepNumber, now);
+  await db
+    .update(leads)
+    .set({ outreachStatus: "sent", currentStep: msg.stepNumber, nextTouchAt })
+    .where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
+}
+
+/** Undoes a skip while the lead has not been written to: the draft comes back as it was, for the lead's current address. */
+export async function restoreSkipped(db: Db, userId: string, leadId: string, channel: Channel) {
+  const lead = await db.query.leads.findFirst({ where: and(eq(leads.userId, userId), eq(leads.id, leadId)) });
+  if (!lead) throw new DraftError("Lead not found");
+  const mine = await db.query.messages.findMany({
+    where: and(eq(messages.userId, userId), eq(messages.leadId, leadId), eq(messages.channel, channel), eq(messages.stepNumber, 0)),
+    orderBy: [desc(messages.createdAt)],
+  });
+  const skipped = mine.find((m) => m.status === "rejected");
+  if (!skipped || !DRAFTABLE.includes(lead.outreachStatus) || mine.some((m) => [...ACTIVE, "approved", "sent"].includes(m.status))) return null;
+  const [row] = await db
+    .update(messages)
+    .set({ status: skipped.quality?.pass === false ? "flagged" : "drafted", toEmail: channel === "email" ? lead.email : null })
+    .where(and(eq(messages.userId, userId), eq(messages.id, skipped.id)))
+    .returning();
+  await track(db, userId, "draft_restored", { messageId: skipped.id, channel });
+  return row!;
 }
 
 /** D4: rejecting a draft rejects the lead with a reason (R7), so the next run learns from it. */
