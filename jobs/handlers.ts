@@ -3,6 +3,10 @@ import { and, eq } from "drizzle-orm";
 import { getDb, type Db } from "@/db";
 import { leads, researchRuns, users } from "@/db/schema";
 import { getDeps } from "@/lib/deps";
+import { getPageReader } from "@/lib/links";
+import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
+import { leadsToMatch, matchLeads } from "@/lib/services/client-match";
+import { buildSetup, readDocument } from "@/lib/services/quick-setup-build";
 import { discoverClients } from "@/lib/services/discovery";
 import { draftLeads, requestDrafts } from "@/lib/services/drafts";
 import { createRun, executeRun } from "@/lib/services/research";
@@ -14,6 +18,9 @@ export type JobEvents = {
   "research/run.requested": { userId: string; runId: string };
   "drafts/requested": { userId: string; leadIds: string[] };
   "daily/user.requested": { userId: string };
+  "companies/requested": { userId: string };
+  "setup/requested": { userId: string };
+  "setup/document.added": { userId: string; documentId: string };
 };
 
 /**
@@ -56,7 +63,9 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
     const deps = await getDeps();
     await executeRun(db, runId, deps);
     const { userId, leadIds } = await queueDraftsForRun(db, runId);
-    return draftLeads(db, userId, leadIds, deps);
+    const drafted = await draftLeads(db, userId, leadIds, deps);
+    if (userId) await handlers["companies/requested"]({ userId });
+    return drafted;
   },
   "drafts/requested": async ({ userId, leadIds }) => {
     const db = await getDb();
@@ -70,4 +79,17 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
     if (runId) await handlers["research/run.requested"]({ userId, runId });
     return result;
   },
+  "companies/requested": async ({ userId }) => {
+    const db = await getDb();
+    const ids = await claimCompanies(db, userId);
+    await describeCompanies(db, userId, ids, { readPage: getPageReader() });
+    const toMatch = await leadsToMatch(db, userId);
+    await matchLeads(db, userId, toMatch);
+    return { looked: ids.length, matched: toMatch.length };
+  },
+  "setup/requested": async ({ userId }) => {
+    const { google } = await getDeps();
+    return buildSetup(await getDb(), userId, { google, readPage: getPageReader() });
+  },
+  "setup/document.added": async ({ userId, documentId }) => readDocument(await getDb(), userId, documentId),
 };

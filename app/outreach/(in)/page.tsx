@@ -41,6 +41,10 @@ function propsFor(r: LeadRow, tz: string): LeadProps {
       fitNote: l.fitNote ?? l.rejectedReason,
       warmIntro: l.warmIntro,
       draftError: l.draftError,
+      companyProfile: l.companyProfile,
+      match: l.clientMatch && { why: l.clientMatch.why, client: l.clientMatch.client, relation: l.clientMatch.relation, strength: l.clientMatch.strength },
+      kind: r.kind,
+      looking: r.looking,
     },
     messages: r.messages.map(
       (m): CardMessage => ({

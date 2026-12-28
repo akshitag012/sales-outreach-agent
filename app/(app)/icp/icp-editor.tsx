@@ -26,7 +26,7 @@ export function IcpEditor({
 }: {
   initial: IcpSections;
   gapQuestions: GapQuestion[];
-  source: "discovery" | "questionnaire";
+  source: "discovery" | "questionnaire" | "setup";
   canRedraft: boolean;
 }) {
   const [sections, setSections] = useState<IcpSections>(initial);

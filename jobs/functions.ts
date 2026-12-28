@@ -7,6 +7,9 @@ import { advanceSequences, buildDigest, emailDigest, syncGmail, usersDueForDaily
 import { requestDrafts } from "@/lib/services/drafts";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getPageReader } from "@/lib/links";
+import { leadsToMatch, matchLeads } from "@/lib/services/client-match";
+import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
 import { handlers, queueDraftsForRun, startDailyResearch } from "./handlers";
 
 export const discoveryFn = inngest.createFunction(
@@ -36,6 +39,7 @@ export const researchRunFn = inngest.createFunction(
     }
     const queued = await step.run("queue-drafts", async () => queueDraftsForRun(await getDb(), runId));
     if (queued.leadIds.length) await step.sendEvent("drafts", { name: "drafts/requested", data: queued });
+    if (queued.userId) await step.sendEvent("companies", { name: "companies/requested", data: { userId: queued.userId } });
   },
 );
 
@@ -59,6 +63,51 @@ export const draftsFn = inngest.createFunction(
         }
       });
     }
+  },
+);
+
+/** Says what each new lead's company does, 20 leads a step. Older leads without it are picked up in the same go. */
+export const companiesFn = inngest.createFunction(
+  {
+    id: "companies",
+    triggers: [{ event: "companies/requested" }],
+    retries: 1,
+    concurrency: { limit: 1, key: "event.data.userId" },
+  },
+  async ({ event, step }) => {
+    const { userId } = event.data as { userId: string };
+    for (let i = 0; i < 12; i++) {
+      const ids = await step.run(`claim-${i}`, async () => claimCompanies(await getDb(), userId));
+      if (!ids.length) break;
+      await step.run(`describe-${i}`, async () => describeCompanies(await getDb(), userId, ids, { readPage: getPageReader() }));
+    }
+    for (let i = 0; i < 12; i++) {
+      const left = await step.run(`match-${i}`, async () => {
+        const db = await getDb();
+        const ids = await leadsToMatch(db, userId);
+        await matchLeads(db, userId, ids);
+        return ids.length;
+      });
+      if (!left) break;
+    }
+  },
+);
+
+/** Builds the client list and profile from what the user added in the quick setup. */
+export const setupFn = inngest.createFunction(
+  { id: "quick-setup", triggers: [{ event: "setup/requested" }], retries: 0, concurrency: { limit: 1, key: "event.data.userId" } },
+  async ({ event, step }) => {
+    const data = event.data as { userId: string };
+    await step.run("build", () => handlers["setup/requested"](data));
+  },
+);
+
+/** Reads a document while the user is still filling in the page. */
+export const setupDocumentFn = inngest.createFunction(
+  { id: "quick-setup-document", triggers: [{ event: "setup/document.added" }], retries: 0, concurrency: { limit: 5, key: "event.data.userId" } },
+  async ({ event, step }) => {
+    const data = event.data as { userId: string; documentId: string };
+    await step.run("read", () => handlers["setup/document.added"](data));
   },
 );
 
@@ -116,4 +165,4 @@ export const dailyUserFn = inngest.createFunction(
   },
 );
 
-export const functions = [discoveryFn, researchRunFn, draftsFn, dailySchedulerFn, dailyUserFn];
+export const functions = [discoveryFn, researchRunFn, draftsFn, companiesFn, setupFn, setupDocumentFn, dailySchedulerFn, dailyUserFn];

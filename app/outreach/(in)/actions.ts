@@ -6,6 +6,7 @@ import { requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
 import { OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { companiesWaiting } from "@/lib/services/company-profile";
 import { importConnections, inboxContactsAt, setWarmIntro, type InboxContact } from "@/lib/services/connections";
 import { redraftLead, restoreSkipped } from "@/lib/services/drafts";
 import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
@@ -97,5 +98,14 @@ export async function importConnectionsAction(formData: FormData) {
     const count = await importConnections(db, user.id, await file.text());
     revalidatePath(OUTREACH_HOME, "layout");
     return { count };
+  });
+}
+
+/** Describes the companies of leads found before the app did this, and compares them with the client list. */
+export async function describeCompaniesAction() {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    if (await companiesWaiting(db, user.id)) await enqueue("companies/requested", { userId: user.id });
+    return {};
   });
 }

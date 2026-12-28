@@ -1,4 +1,5 @@
 /** Default fixture handlers, one per pipeline step. They stand in for the model in tests and demos. */
+import { signalOf } from "@/lib/signals";
 import { readInput } from "./index";
 import { registerDefaultHandler } from "./fixture";
 import type { ClientDiscoveryVars } from "@/prompts/client-discovery";
@@ -319,6 +320,24 @@ registerDefaultHandler("person_profile", (req) => {
   };
 });
 
+/* ---------- What the company does ---------- */
+
+registerDefaultHandler("company_profile", (req) => {
+  const v = readInput<{ company: string; pages: { url: string }[]; reason: string | null }>(req.user);
+  const does: Record<string, [string, string, string]> = {
+    "Helio Health": ["Runs diagnostic centres in Karnataka", "runs diagnostic centres and home sample collection for hospitals and families.", "Diagnostics"],
+    KiteKart: ["Same day delivery for online shops", "delivers parcels the same day for online shops.", "Logistics"],
+    "Ridgeline Learning": ["Online certificates for working engineers", "sells online certificate courses to working engineers and their employers.", "Education"],
+    "Copperleaf Bank": ["Private bank for small businesses", "lends to small businesses and runs their current accounts and payroll.", "Banking"],
+  };
+  const [short, text, industry] = does[v.company] ?? ["Business software for factories", "makes software that factories use to plan shifts and maintenance.", "Software"];
+  const url = v.pages[0]?.url ?? "https://news.example.test/profile";
+  return {
+    json: { short, summary: `${v.company} ${text}`, industry, size: v.pages.length ? "400 staff" : null, place: v.pages.length ? "Pune, India" : null, url, reasonKind: signalOf(v.reason) },
+    ...(v.pages.length ? {} : { searchResults: [{ url, title: v.company, excerpt: `${v.company} ${text}` }], webSearches: 1 }),
+  };
+});
+
 /* ---------- Email lookup (R4), on request for one lead ---------- */
 
 registerDefaultHandler("email_lookup", (req) => {
@@ -329,3 +348,8 @@ registerDefaultHandler("email_lookup", (req) => {
   if (v.domain === "helio-health.test") return { json: { email: null, kind: null, sourceUrl: null }, searchResults: [page], webSearches: 3 };
   return { json: { email: `${first}.${last}@${v.domain}`, kind: "person", sourceUrl: page.url }, searchResults: [page], webSearches: 1 };
 });
+
+/* ---------- Quick setup and client matching ---------- */
+
+import "./fixture-intake";
+import "./fixture-match";

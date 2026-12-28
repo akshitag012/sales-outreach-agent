@@ -20,6 +20,21 @@
   --ok-bg: #e8f4ec;
   --warn: #8a5a00;
   --warn-bg: #fdf3e1;
+  --stop: #a3201a;
+  --stop-bg: #fdecea;
+  /* Supporting colours. Each has one meaning: the kind of news a lead was picked for, or how a company stands to the user. */
+  --money: #12623a;
+  --money-bg: #dff3e6;
+  --people: #5a2ca8;
+  --people-bg: #ede6fc;
+  --growth: #0b5a68;
+  --growth-bg: #d9f1f4;
+  --award: #6b5300;
+  --award-bg: #fbf2c8;
+  --event: #8a1f72;
+  --event-bg: #fae5f5;
+  --plain: #4c4f5a;
+  --plain-bg: #eef0f4;
   min-height: 100%;
   flex: 1;
   display: flex;
@@ -29,6 +44,17 @@
   font-family: var(--font-geist), Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+/* --k is the dark tone (text, icons), --kt the tint behind it. */
+.gs [data-kind] { --k: var(--plain); --kt: var(--plain-bg); }
+.gs [data-kind="funding"], .gs [data-kind="results"] { --k: var(--money); --kt: var(--money-bg); }
+.gs [data-kind="leader"], .gs [data-kind="hiring"], .gs [data-kind="people"] { --k: var(--people); --kt: var(--people-bg); }
+.gs [data-kind="expansion"], .gs [data-kind="launch"] { --k: var(--growth); --kt: var(--growth-bg); }
+.gs [data-kind="award"] { --k: var(--award); --kt: var(--award-bg); }
+.gs [data-kind="event"] { --k: var(--event); --kt: var(--event-bg); }
+.gs [data-relation] { --k: var(--plain); --kt: var(--plain-bg); }
+.gs [data-relation="current"] { --k: var(--money); --kt: var(--money-bg); }
+.gs [data-relation="talking"] { --k: var(--award); --kt: var(--award-bg); }
+.gs [data-relation="past"] { --k: var(--people); --kt: var(--people-bg); }
 .gs h1, .gs h2, .gs h3, .gs p { margin: 0; }
 .gs h1, .gs h2, .gs h3 { font-weight: 500; letter-spacing: -0.035em; line-height: 1.1; }
 .gs a { color: var(--blue); }

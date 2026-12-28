@@ -41,6 +41,11 @@ export type DraftWriterVars = {
   feedbackNotes: string[];
   /** Reasons the quality check failed the previous attempt, if this is a retry. */
   fixFromLastAttempt: string[];
+  /**
+   * The sender's own work for a company like this one. `what` never names it. `name` is set only when the user allowed
+   * naming that client in messages.
+   */
+  similarWork?: { what: string; relation: "current" | "past"; work: string | null; name: string | null } | null;
   /** Someone the sender and the lead both know, as the sender typed it. */
   warmIntro?: string | null;
 };

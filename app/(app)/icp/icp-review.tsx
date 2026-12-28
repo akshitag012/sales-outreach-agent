@@ -22,7 +22,7 @@ export type IcpReviewProps = {
   version: number;
   sections: IcpSections;
   gapQuestions: GapQuestion[];
-  source: "discovery" | "questionnaire";
+  source: "discovery" | "questionnaire" | "setup";
   samples: IcpSample[] | null;
   revision: IcpRevision | null;
   /** A saved version exists, so a draft can be discarded. */

@@ -4,9 +4,12 @@
  */
 import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 import type { Db } from "@/db";
-import { leads, messages, users } from "@/db/schema";
+import { leads, messages, researchRuns, users } from "@/db/schema";
 import { isConnected } from "@/lib/google/tokens";
 import { isAway } from "@/lib/ooo";
+import { clientList } from "@/lib/services/clients";
+import { signalOf, type Signal } from "@/lib/signals";
+import { CLAIM_MINUTES } from "@/lib/services/company-profile";
 import { connectionCount, connectionsAtLeads, type WarmConnection } from "@/lib/services/connections";
 import { localParts } from "@/lib/today";
 
@@ -37,7 +40,14 @@ export type LeadRow = {
   lists: LeadList[];
   /** Channels whose first message the user chose not to send, while that can still be undone. */
   skipped: Message["channel"][];
+  /** The kind of news the lead was picked for. Null when it fits none. */
+  kind: Signal | null;
+  /** What the company does, or how the lead compares with the client list, is being worked out right now. */
+  looking: boolean;
 };
+
+/** The search for leads: the one running now, or the last one if it just ended. */
+export type SearchView = { running: boolean; found: number; target: number; startedAt: string; /** Why it ended early, or found nothing. */ note: string | null };
 
 /** Leads loaded at once. The page says so when there are more. */
 export const LEADS_SHOWN = 200;
@@ -64,6 +74,23 @@ export function listsFor(l: Standing, waiting: boolean, today: string): LeadList
     ...(contacted ? (["contacted"] as const) : []),
   ];
 }
+
+/** A search shows on the page until this long after it ended. */
+const JUST_ENDED_MINUTES = 30;
+/** A search still marked as running after this long has died. */
+const SEARCH_MINUTES = 45;
+
+export async function searchView(db: Db, userId: string, now: Date): Promise<SearchView | null> {
+  const run = await db.query.researchRuns.findFirst({ where: eq(researchRuns.userId, userId), orderBy: desc(researchRuns.createdAt) });
+  if (!run) return null;
+  const since = (d: Date | null) => (d ? (now.getTime() - d.getTime()) / 60_000 : Infinity);
+  const running = (run.status === "queued" || run.status === "running") && since(run.createdAt) < SEARCH_MINUTES;
+  if (!running && since(run.finishedAt) > JUST_ENDED_MINUTES) return null;
+  return { running, found: run.leadsCompleted, target: run.leadTarget, startedAt: run.createdAt.toISOString(), note: running ? null : run.error };
+}
+
+/** True while a company lookup is queued or running for the lead. */
+const beingLookedUp = (l: Lead, now: Date) => !l.companyProfile && !!l.companyRequestedAt && l.companyRequestedAt.getTime() > now.getTime() - CLAIM_MINUTES * 60_000;
 
 const shortDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -167,6 +194,8 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
         sent.length || FINISHED.includes(lead.outreachStatus)
           ? []
           : [...new Set(mine.filter((m) => m.status === "rejected").map((m) => m.channel))].filter((c) => !waiting.some((m) => m.channel === c)),
+      kind: lead.reasonKind ?? signalOf(lead.reason),
+      looking: beingLookedUp(lead, now),
     };
   });
   return {
@@ -177,5 +206,10 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
     newToday: rows.filter((r) => r.isNew).length,
     gmailConnected: await isConnected(db, userId),
     connections: await connectionCount(db, userId),
+    search: await searchView(db, userId, now),
+    /** The client list the leads are compared with, for the line above them. */
+    clients: (await clientList(db, userId)).map((c) => ({ company: c.company, relation: c.relation })),
+    /** Leads that still need their company described. The page asks for it once when it opens. */
+    undescribed: rows.filter((r) => !r.lead.companyProfile && !r.lead.companyCheckedAt && !r.looking && r.lead.outreachStatus !== "rejected").length,
   };
 }

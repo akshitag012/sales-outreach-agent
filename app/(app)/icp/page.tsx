@@ -16,6 +16,11 @@ const EVIDENCE_LABELS = {
   signed_document: "Signed document",
   repeat_meetings: "Repeat meetings",
   other: "Other",
+  document: "Document",
+  notes: "Your notes",
+  website: "Website",
+  user: "Added by you",
+  suggested: "Example",
 } as const;
 
 export default async function IcpPage(props: PageProps<"/icp">) {

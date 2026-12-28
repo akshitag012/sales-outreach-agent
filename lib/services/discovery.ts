@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { clients, users } from "@/db/schema";
@@ -6,6 +6,8 @@ import { runStep } from "@/lib/llm";
 import { domainOf, emailAddress, isExternal } from "@/lib/domains";
 import type { GoogleApi } from "@/lib/google";
 import { getAccessToken } from "@/lib/google/tokens";
+import { companyKey } from "@/lib/services/connections";
+import { EMAIL_EVIDENCE } from "@/lib/types";
 import { clientDiscoveryPrompt, type ClientDiscoveryVars } from "@/prompts/client-discovery";
 
 const DiscoverySchema = z.object({
@@ -109,11 +111,20 @@ export async function discoverClients(db: Db, userId: string, google: GoogleApi)
         evidenceUrl: links.get(c.evidenceRef) ?? null,
         evidenceNote: c.note ?? null,
         kept: true,
+        // A proposal alone is a conversation; an invoice, a contract or regular meetings are work.
+        relation: c.evidenceType === "proposal" ? ("talking" as const) : ("current" as const),
       }));
 
     await db.transaction(async (tx) => {
-      await tx.delete(clients).where(eq(clients.userId, userId));
-      if (rows.length) await tx.insert(clients).values(rows);
+      // Only what an earlier scan found is replaced. Clients the user typed, changed or added with documents stay.
+      await tx.delete(clients).where(and(eq(clients.userId, userId), eq(clients.edited, false), inArray(clients.evidenceType, [...EMAIL_EVIDENCE])));
+      const kept = await tx
+        .select({ company: clients.company, domain: clients.domain })
+        .from(clients)
+        .where(and(eq(clients.userId, userId), or(eq(clients.edited, true), notInArray(clients.evidenceType, [...EMAIL_EVIDENCE]))));
+      const known = new Set(kept.flatMap((c) => [companyKey(c.company), c.domain?.toLowerCase()]).filter(Boolean));
+      const fresh = rows.filter((r) => !known.has(companyKey(r.company)) && !(r.domain && known.has(r.domain.toLowerCase())));
+      if (fresh.length) await tx.insert(clients).values(fresh);
       await tx
         .update(users)
         .set({ discoveryStatus: "done", discoveredAt: new Date() })

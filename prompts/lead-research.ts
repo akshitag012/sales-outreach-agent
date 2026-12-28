@@ -1,6 +1,6 @@
 import { inputBlock } from "@/lib/llm";
 import type { Prompt } from "@/lib/llm/types";
-import type { IcpSections } from "@/lib/types";
+import type { ClientForResearch, IcpSections } from "@/lib/types";
 
 export type LeadResearchVars = {
   today: string;
@@ -11,6 +11,10 @@ export type LeadResearchVars = {
   rejectionReasons: string[];
   /** Leads the user liked, as "Company: why". Find more like these. */
   likedLeads: string[];
+  /** The user's client list. Leads should be companies like these, never these themselves. */
+  clients?: ClientForResearch[];
+  /** The one this call should find a company like, when several searches run side by side. */
+  lookLike?: ClientForResearch | null;
   /** How many web searches this call may make in total. */
   searchBudget: number;
 };

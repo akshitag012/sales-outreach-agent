@@ -7,7 +7,8 @@ import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { wordCount } from "@/lib/text";
 import type { FoundEmail } from "@/lib/services/lead-email";
 import type { LeadRow } from "@/lib/services/user-view";
-import type { AboutLine } from "@/lib/types";
+import type { AboutLine, ClientMatch, CompanyProfile } from "@/lib/types";
+import type { Signal } from "@/lib/signals";
 import { approveAction, draftLeadsAction, feedbackAction, markSentAction, skipAction } from "../../(app)/drafts/actions";
 import { inboxContactsAction, likeLeadAction, rejectLeadAction, restoreDraftAction, setEmailAction, warmIntroAction } from "./actions";
 import { tried } from "./tried";
@@ -31,6 +32,14 @@ export type CardLead = {
   fitNote: string | null;
   warmIntro: string | null;
   draftError: string | null;
+  /** What the company does. Null until it has been looked up. */
+  companyProfile: CompanyProfile | null;
+  /** Why it suits the user: the client it is like. Null until it has been compared. */
+  match: Omit<ClientMatch, "key"> | null;
+  /** The kind of news in the reason. */
+  kind: Signal | null;
+  /** The company is being looked up right now. */
+  looking: boolean;
 };
 
 type Channel = "email" | "linkedin";
