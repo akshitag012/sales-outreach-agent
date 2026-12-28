@@ -113,7 +113,7 @@ export const liveEmailOnPage: EmailOnPage = async (url, email) => {
   return !!page && printsEmail(page.html, email);
 };
 
-export type PageText = { url: string; text: string; /** The site's own "about" page, when this page links to one. */ aboutUrl: string | null };
+export type PageText = { url: string; text: string; /** The site's own "about" page, when this page links to one. */ aboutUrl: string | null; /** Its customers or case studies page. */ clientsUrl?: string | null };
 /** The words on a public page. Null when it cannot be read. */
 export type PageReader = (url: string) => Promise<PageText | null>;
 
@@ -153,23 +153,24 @@ export function pageText(html: string, url: string): PageText {
   }
   const body = without(html, ["head", "script", "style", "noscript", "svg", "template", "iframe"]);
   let aboutUrl: string | null = null;
+  let clientsUrl: string | null = null;
   const site = URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : "";
   for (const m of body.matchAll(/<a\b([^>]{1,2000})>([\s\S]{0,300}?)<\/a>/gi)) {
     const href = attr(m[1]!, "href");
     if (!href || !URL.canParse(href, url)) continue;
     const to = new URL(href, url);
     if (to.hostname.replace(/^www\./, "") !== site || !/^https?:$/.test(to.protocol)) continue;
-    if (!/^\/([\w-]+\/)?(about|about-?us|who-we-are|our-story|company|overview|corporate-profile)(\.\w+)?\/?$/i.test(to.pathname)) continue;
     to.hash = "";
-    aboutUrl = to.toString();
-    break;
+    if (/^\/([\w-]+\/)?(about|about-?us|who-we-are|our-story|company|overview|corporate-profile)(\.\w+)?\/?$/i.test(to.pathname)) aboutUrl ??= to.toString();
+    else if (/^\/([\w-]+\/)?((our-)?(customers?|clients?|work)|customer-stories|case-stud(y|ies)|success-stories|portfolio)(\.\w+)?\/?$/i.test(to.pathname)) clientsUrl ??= to.toString();
+    if (aboutUrl && clientsUrl) break;
   }
   const seen = new Set<string>();
   const lines = [...head, ...body.replace(/<!--[\s\S]*?-->/g, " ").replace(/<\/?(?:p|div|li|h[1-6]|section|article|header|footer|nav|br|tr|td|ul|ol|main|button)\b[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ").split("\n")]
     .map(plain)
     // Menus repeat for phones and desktops.
     .filter((l) => l.length > 2 && !seen.has(l) && seen.add(l));
-  return { url, text: lines.join("\n"), aboutUrl };
+  return { url, text: lines.join("\n"), aboutUrl, clientsUrl };
 }
 
 /** 600 KB holds the words of a home page; what comes after is scripts. */
