@@ -533,3 +533,20 @@ Drafts
 - The baseline closing line is "Would love to do a 20 minute discovery call to understand where you are and find ways to work together." `lib/voice-lint.ts` sends back the stock lines ("Would 20 minutes next week be useful").
 - Stored voice notes that equal an earlier baseline word for word use today's. Notes the user wrote or learned are left alone.
 - A first message may mention one similar client, without the name unless the user allowed it.
+- A LinkedIn note uses the whole closing line when it fits in 300 characters, and the short form when it does not.
+- Code checks that a client who may not be named is not named: the full name, or a part of it that gives the client away. Feedback notes, guesses and example emails are no permission.
+
+Without Gmail, and when something fails
+- The page asks whether people replied ("They replied"), because the app cannot see it. An email saved in Gmail before Gmail was disconnected is handed back as something to send by hand.
+- A search that cannot reach the model ends as failed after 3 broken searches, says so, and does not count towards the 3 searches a day.
+- A build keeps the companies of a source it could not read, and the lines and offer the user wrote.
+- Clients typed under "More like this" in the original setup are on the list as examples. Migration 0015 adds the new tables and columns, and sets two of the new columns on existing client rows.
+
+Checks (28 Dec 2026)
+- 558 unit tests and 24 browser tests. Pages looked at in Chrome at 1280, 820 and 390 pixels wide.
+- Two live trials with a made up company, three files and notes, no Gmail, on OpenRouter. In the second, the files were read in 3 s and the list was ready 6 s after Build. The first lead came after 40 s, and all 5 were matched and drafted after 161 s. It cost USD 0.43.
+- A review of the branch found 44 points, of which 42 were real. They are fixed, most with a test.
+
+Not tried
+- The email scan of the quick setup on a real mailbox, files saved by Microsoft Office, Safari, and the build as an Inngest job on a real server.
+- PDFs over 100 pages, and scans over about 45 pages, are refused.
