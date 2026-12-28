@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { pdfPages } from "./pdf";
 import { ceilingUsd, costUsd } from "./pricing";
 import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./types";
 
@@ -15,11 +16,24 @@ export class LlmRefusalError extends BilledError {}
 
 let client: Anthropic | undefined;
 
+/** Documents go before the text, as Anthropic advises for PDFs. */
+function content(req: LlmRequest): string | Anthropic.Beta.BetaContentBlockParam[] {
+  if (!req.documents?.length) return req.user;
+  return [
+    ...req.documents.map((d) => ({
+      type: "document" as const,
+      title: d.name.slice(0, 200),
+      source: { type: "base64" as const, media_type: d.mediaType, data: Buffer.from(d.data).toString("base64") },
+    })),
+    { type: "text" as const, text: req.user },
+  ];
+}
+
 export const liveTransport: LlmTransport = {
   async complete(req: LlmRequest): Promise<LlmResponse> {
     client ??= new Anthropic();
     const isHaiku = req.model.includes("haiku");
-    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: req.user }];
+    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: content(req) }];
     const out: LlmResponse = {
       text: "",
       model: req.model,
@@ -42,7 +56,7 @@ export const liveTransport: LlmTransport = {
         system: req.system,
         messages,
         ...(tools.length ? { tools } : {}),
-        output_config: { effort: isHaiku ? "low" : "medium" },
+        output_config: { effort: isHaiku || req.quick ? "low" : "medium" },
         // Refusal fallback (server side). Haiku has no server-side fallback.
         ...(isHaiku ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
       }, req.signal ? { signal: req.signal } : undefined);
@@ -67,6 +81,7 @@ export const liveTransport: LlmTransport = {
           promptChars: (res.usage.input_tokens + (res.usage.cache_read_input_tokens ?? 0) + res.usage.output_tokens) * 3,
           maxTokens: req.maxTokens,
           searches: Math.max(1, (req.webSearch?.maxUses ?? 0) - out.webSearches),
+          pdfPages: pdfPages(req.documents),
         });
         if (req.budgetUsd !== undefined && spent + next > req.budgetUsd) {
           throw new BilledError(`The ${req.step} step stopped before it could pass the cost cap`, spent);

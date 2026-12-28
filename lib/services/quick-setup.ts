@@ -14,13 +14,12 @@ import { clientList, clientView, type ClientView } from "@/lib/services/clients"
 import { getDraft, saveIcp } from "@/lib/services/icp";
 import { createRun } from "@/lib/services/research";
 import { getVoiceProfile, saveVoiceNotes } from "@/lib/services/voice";
+import { MAX_DOCUMENTS, MAX_FILE_BYTES, MAX_TEXT_CHARS } from "@/lib/setup/limits";
+import { capText } from "@/lib/setup/text";
 import { ContactLineSchema, IcpLineSchema, type BuildStep, type DocumentFindings, type DocumentKind, type IcpSections } from "@/lib/types";
 import { BASELINE_VOICE } from "@/prompts/baseline-voice";
 
-export const MAX_DOCUMENTS = 10;
-export const MAX_FILE_BYTES = 20_000_000;
-/** Text kept from one document. */
-export const MAX_TEXT_CHARS = 150_000;
+export { MAX_DOCUMENTS, MAX_FILE_BYTES, MAX_TEXT_CHARS };
 export const MAX_NOTES_CHARS = 20_000;
 /** A build that has run this long has died. */
 export const BUILD_MINUTES = 6;
@@ -121,7 +120,7 @@ export async function saveInputs(db: Db, userId: string, input: z.input<typeof I
 
 /** Adds a document whose words are already read out of the file. */
 export async function addTextDocument(db: Db, userId: string, input: { name: string; kind: DocumentKind; sizeBytes: number; text: string }): Promise<string> {
-  const text = input.text.trim().slice(0, MAX_TEXT_CHARS);
+  const text = capText(input.text);
   if (text.length < 20) throw new Error(`${input.name} has no words the app can read`);
   await roomForOneMore(db, userId);
   const [row] = await db
@@ -131,9 +130,11 @@ export async function addTextDocument(db: Db, userId: string, input: { name: str
   return row!.id;
 }
 
+export class TooManyFilesError extends Error {}
+
 export async function roomForOneMore(db: Db, userId: string) {
   const [n] = await db.select({ n: sql<number>`count(*)::int` }).from(setupDocuments).where(eq(setupDocuments.userId, userId));
-  if ((n?.n ?? 0) >= MAX_DOCUMENTS) throw new Error(`You can add up to ${MAX_DOCUMENTS} files. Remove one first.`);
+  if ((n?.n ?? 0) >= MAX_DOCUMENTS) throw new TooManyFilesError(`You can add up to ${MAX_DOCUMENTS} files. Remove one first.`);
 }
 
 export async function removeDocument(db: Db, userId: string, documentId: string) {
@@ -144,8 +145,12 @@ export async function removeDocument(db: Db, userId: string, documentId: string)
 export async function requestBuild(db: Db, userId: string, now = new Date()): Promise<boolean> {
   const s = await setupRow(db, userId);
   if (s.status === "building" && !buildDied(s, now)) return false;
-  const docs = await db.query.setupDocuments.findMany({ where: eq(setupDocuments.userId, userId), columns: { status: true } });
-  const usable = docs.some((d) => d.status !== "failed" && d.status !== "uploading");
+  // A file the model could not be reached for keeps its contents, and the build tries it again.
+  const docs = await db
+    .select({ status: setupDocuments.status, kept: sql<boolean>`(${setupDocuments.text} is not null or ${setupDocuments.data} is not null)` })
+    .from(setupDocuments)
+    .where(eq(setupDocuments.userId, userId));
+  const usable = docs.some((d) => d.status !== "uploading" && (d.status !== "failed" || d.kept));
   if (!s.notes && !s.website && !usable && !s.useEmail) throw new Error("Add a document, a few notes or a website first");
   const [today] = await db
     .select({ n: sql<number>`count(*)::int` })
