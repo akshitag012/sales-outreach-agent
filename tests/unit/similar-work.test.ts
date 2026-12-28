@@ -170,7 +170,7 @@ describe("Drafts for a user with Google", () => {
     };
     const ids = await requestDrafts(db, user.id);
     expect(ids).toHaveLength(7);
-    await draftLeads(db, user.id, ids, { google, checkUrl: fixtureCheckUrl }, { before: slow });
+    await draftLeads(db, user.id, ids, { google }, { before: slow });
     expect(most).toBe(3);
     expect(await db.select().from(s.messages).where(eq(s.messages.userId, user.id))).toHaveLength(7);
   });
