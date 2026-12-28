@@ -9,9 +9,10 @@ test("Client link: a client opens their leads with a password, works on them, an
   test.setTimeout(180_000);
   // The admin makes a client workspace and finds leads for it.
   await admin.goto("/outreach/sign-in");
-  await admin.getByLabel("Test email").fill("admin@example.com");
+  await admin.getByLabel("Test email").fill("link-admin@example.com");
   await admin.getByRole("button", { name: "Sign in as test user" }).click();
-  await expect(admin).not.toHaveURL(/sign-in/);
+  // This test can be the first of all, and the server then still has to build the page.
+  await expect(admin).not.toHaveURL(/sign-in/, { timeout: 30_000 });
   await admin.goto("/outreach/start");
   await expect(admin.getByTestId("share")).toHaveCount(0); // the admin's own leads are not shared
   await admin.getByTestId("workspace").click();
