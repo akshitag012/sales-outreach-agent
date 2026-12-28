@@ -17,6 +17,8 @@ import { CLAIM_MINUTES, claimCompanies, companyMoneySpent, describeCompanies, fi
 import { companyKey } from "@/lib/services/connections";
 import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import { wordCount } from "@/lib/text";
+import { reasonOf, splitClaims } from "@/lib/claims";
+import { shortNews } from "@/lib/headline";
 import type { ClientMatch, ClientRelation } from "@/lib/types";
 import { clientMatchPrompt, type ClientMatchVars } from "@/prompts/client-match";
 import { reasonForLog } from "@/lib/log";
@@ -42,6 +44,7 @@ const Reply = z.object({
       strength: z.enum(["close", "partial", "none"]).catch("none"),
       profileLine: z.coerce.number().int().nullish().catch(null),
       because: text,
+      headline: text,
     }),
   ),
 });
@@ -190,6 +193,22 @@ export function checkMatch(raw: MatchReply, lead: LeadVars, list: Known[], v: Pi
   return noMatch(fits, line?.text ?? null, list.length > 0);
 }
 
+/* ---------- The headline ---------- */
+
+const HEADLINE_MAX = 75;
+
+/** The model's few words about the news. Null when they say more than the news does; the news itself is then shortened. */
+export function checkHeadline(raw: string | null | undefined, company: string, fact: string | null): string | null {
+  if (!raw || !fact) return null;
+  const s = shortNews(clean(raw), company);
+  if (wordCount(s) < 2 || s.length > HEADLINE_MAX || namesCompany(s, company)) return null;
+  if (PRAISE.test(s) || splitClaims(s).guess || !figuresBacked(s, fact)) return null;
+  // A name in it is a name in the news. The first word is a verb with a capital.
+  const inFact = new Set(fact.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const names = s.split(/[^\p{L}\p{N}]+/u).slice(1).filter((w) => /^\p{Lu}/u.test(w));
+  return names.every((w) => inFact.has(w.toLowerCase())) ? s : null;
+}
+
 /* ---------- Reading and storing ---------- */
 
 const lookedUp = or(isNotNull(leads.companyProfile), isNotNull(leads.companyCheckedAt));
@@ -235,7 +254,7 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
     offerOf(db, userId),
     db.query.leads.findMany({
       where: and(eq(leads.userId, userId), inArray(leads.id, leadIds), ne(leads.outreachStatus, "rejected")),
-      columns: { id: true, company: true, companyProfile: true, reason: true },
+      columns: { id: true, company: true, companyProfile: true, reason: true, reasonGuess: true },
     }),
   ]);
   const base = {
@@ -271,7 +290,7 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
         continue;
       }
       const match = checkMatch(reply, item.vars, list, base);
-      await db.update(leads).set({ clientMatch: { ...match, key } }).where(and(eq(leads.userId, userId), eq(leads.id, item.row.id)));
+      await db.update(leads).set({ clientMatch: { ...match, headline: checkHeadline(reply.headline, item.row.company, reasonOf(item.row).fact), key } }).where(and(eq(leads.userId, userId), eq(leads.id, item.row.id)));
     }
     return missed;
   };

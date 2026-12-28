@@ -155,6 +155,18 @@ describe("Comparing leads with the client list", () => {
     expect(await stored(id)).toMatchObject({ client: "Zesty Foods", relation: "talking" });
   });
 
+  it("stores a headline for the news, and none for a lead without news", async () => {
+    const u = await withClients();
+    const news = await lead(u.id, "Mosaic Coffee", "Specialty coffee cafes", { reason: "On 4 December 2026, Mosaic Coffee opened 12 cafes in Pune." });
+    const guess = await lead(u.id, "Quiet Cafe", "Cafes", { reason: "Mosaic Coffee may need training for new managers." });
+    const none = await lead(u.id, "Still Cafe", "Cafes", { reason: null });
+    await matchWaiting(db, u.id);
+    expect((await stored(news))!.headline).toBe("Opened 12 cafes in Pune");
+    // A guess is never turned into a headline: it would read as news.
+    expect((await stored(guess))!.headline).toBeNull();
+    expect((await stored(none))!.headline).toBeNull();
+  });
+
   it("leaves out rejected leads and ones nobody has looked up, and keeps a lead whose lookup found nothing", async () => {
     const u = await withClients();
     await lead(u.id, "Rejected Cafe", "Cafes", { outreachStatus: "rejected" });

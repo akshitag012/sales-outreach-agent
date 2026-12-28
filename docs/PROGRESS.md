@@ -530,7 +530,7 @@ Leads
 - Without Gmail, drafts are still written, and "Approve and copy" replaces the Gmail draft.
 
 Drafts
-- The baseline closing line is "Would love to do a 20 minute discovery call to understand where you are and find ways to work together." `lib/voice-lint.ts` sends back the stock lines ("Would 20 minutes next week be useful").
+- The baseline closing line was "Would love to do a 20 minute discovery call to understand where you are and find ways to work together." (Changed on branch `calmer-leads`, below.) `lib/voice-lint.ts` sends back the stock lines ("Would 20 minutes next week be useful").
 - Stored voice notes that equal an earlier baseline word for word use today's. Notes the user wrote or learned are left alone.
 - A first message may mention one similar client, without the name unless the user allowed it.
 - A LinkedIn note uses the whole closing line when it fits in 300 characters, and the short form when it does not.
@@ -550,3 +550,16 @@ Checks (28 Dec 2026)
 Not tried
 - The email scan of the quick setup on a real mailbox, files saved by Microsoft Office, Safari, and the build as an Inngest job on a real server.
 - PDFs over 100 pages, and scans over about 45 pages, are refused.
+
+## A softer closing line, and a calmer list of leads (branch `calmer-leads`)
+
+Closing line
+- The baseline closing line is "I'd love to spend 20 mins with you learning about your journey and seeing how we can help." The short form for LinkedIn and the follow up line say the same in fewer words.
+- The stock line kept showing because drafts keep the text they were written with, and because a draft that used it twice in a row was still shown, with a warning. `lib/closing-line.ts` now replaces it in code, in every new draft.
+- `lib/services/closing-lines.ts` does the same for drafts that wait for review. It runs after the migrations on each production deploy, for every account. Approved and sent messages are never changed.
+
+The closed line of a lead
+- 88 pixels high at most widths, with at most two short lines in each column: the company and what it does, the news and the client it is like, the person and the job title, the next step.
+- The kind of news is a small coloured mark. Blue is only for what waits for the user. "New" shows only when some leads are new and others are not. The day a lead came in, and how the client stands to the user, are in the open lead.
+- The news is a headline of a few words. The step that compares a lead with the client list writes it (`client_match`, 2026-12-28.2), and `checkHeadline` drops it when a figure or a name is not in the news. `lib/headline.ts` shortens the news itself until then. Leads are compared once more to get one: 8 leads cost USD 0.002 and took 11 s.
+- What HubSpot, Apollo, Attio, Linear and others do was looked up first: one fact per cell, no sentences in a row, one colour per row, and two line rows of 64 to 72 pixels.

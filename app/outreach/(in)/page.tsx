@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { reasonOf } from "@/lib/claims";
+import { shortNews } from "@/lib/headline";
 import { isAway } from "@/lib/ooo";
 import { OUTREACH_PROFILE, OUTREACH_SIGN_IN, OUTREACH_START } from "@/lib/roles";
 import { needsSetup } from "@/lib/services/quick-setup";
@@ -59,6 +60,7 @@ function propsFor(r: LeadRow, today: string, tz: string): LeadProps {
       about: l.about,
       fact,
       guess,
+      headline: fact && (l.clientMatch?.headline ?? shortNews(fact, l.company)),
       reasonUrl: l.reasonUrl,
       reasonOn: l.reasonDate ? { short: newsDay(l.reasonDate, today), long: dateOf(l.reasonDate, { day: "numeric", month: "long", year: "numeric" }) } : null,
       // Turning down a lead on the setup pages is the same verdict.

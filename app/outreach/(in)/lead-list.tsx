@@ -92,6 +92,8 @@ export function LeadList({
     };
   };
 
+  // "New" tells today's leads from the earlier ones, so with only one of the two it would say nothing.
+  const mixed = rows.some((r) => r.isNew) && rows.some((r) => !r.isNew);
   const rest = ordered.filter((o) => o.group === "rest" && shown(o.row)).length;
   const items: React.ReactNode[] = [];
   const add = (group: Place["group"]) => {
@@ -102,6 +104,7 @@ export function LeadList({
         <Row
           key={id}
           row={r}
+          isNew={mixed && r.isNew}
           shown={shown(r)}
           open={open.has(id)}
           seen={seen.has(id)}
@@ -216,13 +219,14 @@ function EmptyPlace({ first }: { first: boolean }) {
   return (
     <div className="item line place" data-testid={first ? "next-place" : undefined} aria-hidden={!first}>
       <span className="kind" />
-      <span className="pick">{first ? <span className="busy">Looking for the next lead</span> : <i />}</span>
+      <span className="co">{first ? <span className="busy">Looking for the next lead</span> : <i />}</span>
     </div>
   );
 }
 
 function Row({
   row,
+  isNew,
   shown,
   open,
   seen,
@@ -232,6 +236,7 @@ function Row({
   workspace,
 }: {
   row: LeadProps;
+  isNew: boolean;
   shown: boolean;
   open: boolean;
   seen: boolean;
@@ -255,27 +260,41 @@ function Row({
           onClick={onToggle}
           data-testid="lead-line"
         >
-          <span className="kind">
+          <span className="kind" title={KIND_NAMES[lead.kind ?? "none"]}>
             <KindIcon kind={lead.kind} />
-            <span>{KIND_NAMES[lead.kind ?? "none"]}</span>
-            {lead.reasonOn && <span className="kind-on">{lead.reasonOn.short}</span>}
+            <span className="said">{KIND_NAMES[lead.kind ?? "none"]}</span>
           </span>
-          <span className="pick">
-            <span className="co">
+          <span className="co">
+            <span className="co-name">
               <b title={lead.company}>{lead.company}</b>
-              {about && <span className="co-does">{about}</span>}
+              {isNew && <span className="new">New</span>}
             </span>
-            <span className="news">
+            {about && (
+              <span className="sub" title={about}>
+                {about}
+              </span>
+            )}
+          </span>
+          <span className="news">
+            <span className="news-top" title={lead.fact ?? lead.guess ?? undefined}>
               {!lead.fact && lead.guess && <span className="guess">Guess</span>}
-              {lead.fact ?? lead.guess ?? "No recent news found"}
+              {lead.headline ?? lead.guess ?? "No recent news found"}
             </span>
+            <Under lead={lead} hasClients={workspace.hasClients} />
           </span>
-          <Like lead={lead} hasClients={workspace.hasClients} />
           <span className="person">
-            {lead.stakeholderName && <span>{lead.stakeholderName}</span>}
-            {lead.title && <span title={lead.title}>{lead.title}</span>}
+            {lead.stakeholderName && (
+              <span className="person-name" title={lead.stakeholderName}>
+                {lead.stakeholderName}
+              </span>
+            )}
+            {lead.title && (
+              <span className="sub" title={lead.title}>
+                {lead.title}
+              </span>
+            )}
           </span>
-          <Stand row={row} />
+          <Stand row={row} open={open} />
           <span className="sign">
             <DownIcon />
           </span>
@@ -290,23 +309,26 @@ function Row({
   );
 }
 
-/** The client this company is like, and how that client stands to the user. */
-function Like({ lead: { match, looking }, hasClients }: { lead: LeadProps["lead"]; hasClients: boolean }) {
-  if (match?.client && match.strength !== "none") {
-    return (
-      <span className="like" data-relation={match.relation ?? "none"} data-strength={match.strength} data-testid="like">
-        <span className="like-tag" title={match.client}>
-          {match.strength === "partial" ? "Partly like" : "Like"} <b>{match.client}</b>
+/** Below the news: when it was, and the client this company is like. How that client stands to the user is in the open lead. */
+function Under({ lead: { match, looking, reasonOn }, hasClients }: { lead: LeadProps["lead"]; hasClients: boolean }) {
+  const like = match?.client && match.strength !== "none" ? match : null;
+  const comparing = !match && looking && hasClients;
+  if (!reasonOn && !like && !comparing) return null;
+  return (
+    <span className="sub under">
+      {reasonOn && <span className="on">{reasonOn.short}</span>}
+      {like && (
+        <span className="like" title={like.relation ? `${like.client}: ${RELATION_LABELS[like.relation]}` : like.client!} data-strength={like.strength} data-testid="like">
+          {like.strength === "partial" ? "Partly like" : "Like"} <span className="like-name">{like.client}</span>
         </span>
-        {match.relation && <span className="like-how">{RELATION_LABELS[match.relation]}</span>}
-      </span>
-    );
-  }
-  return <span className="like">{match && hasClients ? <span className="like-how">No client is close</span> : looking && hasClients ? <span className="like-how busy">Comparing</span> : null}</span>;
+      )}
+      {comparing && <span className="busy">Comparing</span>}
+    </span>
+  );
 }
 
-/** What to do next, or where the lead stands, with the verdict or the day it came in below it. */
-function Stand({ row }: { row: LeadProps }) {
+/** What to do next, or where the lead stands, with the verdict below it. The day it came in shows once the lead is open. */
+function Stand({ row, open }: { row: LeadProps; open: boolean }) {
   const { lead } = row;
   if (lead.fitFeedback === "bad") {
     return (
@@ -329,7 +351,7 @@ function Stand({ row }: { row: LeadProps }) {
           Good fit
         </small>
       ) : (
-        <small>{row.isNew ? "New today" : `Added ${row.added}`}</small>
+        open && <small>{row.isNew ? "Added today" : `Added ${row.added}`}</small>
       )}
     </span>
   );
