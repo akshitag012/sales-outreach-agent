@@ -16,31 +16,30 @@ export default function LinkedInHelpPage() {
   return (
     <>
       <section className="head pad">
-        <p className="mono muted">Help</p>
         <h1>Sending your LinkedIn messages</h1>
         <p className="body lede">
           The app writes your LinkedIn messages. You send them from your own account. It never logs in to LinkedIn, opens LinkedIn pages for you,
           or sends anything there.
         </p>
       </section>
-      <nav className="toc pad" aria-label="On this page" style={{ marginTop: 0, paddingLeft: 0, paddingRight: 0, borderLeft: 0 }}>
+      <nav className="toc" aria-label="On this page" style={{ marginTop: 0, borderLeft: 0 }}>
         <a href="#by-hand">
-          <span className="mono n">01</span>
+          <span className="n">1</span>
           <span className="t">Send by hand, about 1 minute each</span>
         </a>
         <a href="#chrome">
-          <span className="mono n">02</span>
+          <span className="n">2</span>
           <span className="t">Use Claude in Chrome in your browser</span>
         </a>
         <a href="#risks">
-          <span className="mono n">03</span>
+          <span className="n">3</span>
           <span className="t">Risks and limits</span>
         </a>
       </nav>
 
-      <section className="pad" style={{ paddingTop: 16, paddingBottom: 96 }}>
+      <section className="pad" style={{ paddingBottom: 40 }}>
         <div className="read">
-          <h2 id="by-hand">01. Send by hand</h2>
+          <h2 id="by-hand">1. Send by hand</h2>
           <p>Open a lead and approve its LinkedIn message first.</p>
           <ol>
             <li>Click Copy and open LinkedIn. The message is copied and the person&apos;s profile opens in a new tab.</li>
@@ -53,7 +52,7 @@ export default function LinkedInHelpPage() {
           </ol>
           <p>If a profile was not found, search LinkedIn for the person&apos;s name and company, and check their current job before you send.</p>
 
-          <h2 id="chrome">02. Use Claude in Chrome in your own browser</h2>
+          <h2 id="chrome">2. Use Claude in Chrome in your own browser</h2>
           <p>
             Claude in Chrome is a browser extension from Anthropic. It lets Claude click and type in your own Chrome, where you are already signed in
             to LinkedIn. You can ask it to open a profile and paste your note, then you check it and click Send yourself. This runs on your computer,
@@ -77,7 +76,7 @@ export default function LinkedInHelpPage() {
           </span>
           <p>Do one lead at a time. Do not ask it to go through a list of profiles or to send without you.</p>
 
-          <h2 id="risks">03. Risks and limits</h2>
+          <h2 id="risks">3. Risks and limits</h2>
           <div className="callout warn">
             <p style={{ marginTop: 0 }}>
               LinkedIn&apos;s User Agreement does not allow bots or other automated methods to send messages or connection requests. Using a browser

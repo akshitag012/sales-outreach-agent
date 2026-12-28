@@ -8,9 +8,10 @@ import { enqueue } from "@/lib/jobs";
 import { OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
 import { companiesWaiting } from "@/lib/services/company-profile";
 import { importConnections, inboxContactsAt, setWarmIntro, type InboxContact } from "@/lib/services/connections";
-import { redraftLead, restoreSkipped } from "@/lib/services/drafts";
+import { approveMessage, redraftLead, restoreSkipped } from "@/lib/services/drafts";
 import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
 import { setLeadEmail } from "@/lib/services/lead-email";
+import { markAnswered } from "@/lib/services/user-view";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
 const refresh = () => revalidatePath(OUTREACH_HOME);
@@ -40,6 +41,27 @@ export async function rejectLeadAction(input: { leadId: string; reason: string }
   return attempt(async () => {
     const { db, user } = await requireUser(OUTREACH_SIGN_IN);
     await markNotAFit(db, user.id, input.leadId, input.reason);
+    refresh();
+    return {};
+  });
+}
+
+/** Approves an email without a Gmail draft. The user copies it, sends it from their own email app and marks it sent. */
+export async function approveWithoutGmailAction(input: { messageId: string; subject: string; body: string }) {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    await approveMessage(db, user.id, input.messageId, { subject: input.subject, body: input.body }, await getDeps(), { saveToGmail: false });
+    // Whole app: the setup bar on the setup pages tracks the first approval.
+    revalidatePath("/", "layout");
+    return {};
+  });
+}
+
+/** The user has answered a lead that replied. */
+export async function answeredAction(input: { leadId: string }) {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    await markAnswered(db, user.id, input.leadId);
     refresh();
     return {};
   });

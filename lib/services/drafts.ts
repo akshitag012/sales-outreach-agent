@@ -518,6 +518,8 @@ export async function approveMessage(
   messageId: string,
   edits: { subject?: string | null; body?: string },
   deps: DraftDeps,
+  /** Without Gmail the user copies an approved email and sends it from their own email app. */
+  opts: { saveToGmail?: boolean } = {},
 ) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
@@ -532,7 +534,7 @@ export async function approveMessage(
   const distance = editDistance(msg.generatedText, body) + (subject !== null ? editDistance(msg.subject ?? "", subject) : 0);
 
   let gmail: { draftId: string; messageId: string; threadId: string } | null = null;
-  if (msg.channel === "email") {
+  if (msg.channel === "email" && opts.saveToGmail !== false) {
     const to = msg.toEmail ?? lead.email;
     if (!to) throw new DraftError("This lead has no email address");
     const token = await getAccessToken(db, userId, deps.google);
