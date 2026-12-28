@@ -11,11 +11,12 @@ import { isLinkedIn, normalizeUrl, type PageReader, type PageText } from "@/lib/
 import { LlmStepError, runStep } from "@/lib/llm";
 import { SIGNALS, type Signal } from "@/lib/signals";
 import type { CompanyProfile } from "@/lib/types";
+import { clientMatchPrompt } from "@/prompts/client-match";
 import { companyProfilePrompt } from "@/prompts/company-profile";
 
 /** The most one lookup may cost. */
 const LOOKUP_CAP_USD = 0.1;
-/** What lookups may cost one user in a day. Older leads left over are done on the next days. */
+/** What lookups, and comparing leads with the client list, may cost one user in a day. Leads left over are done on the next days. */
 export const COMPANY_USD_PER_DAY = 1;
 /** Leads claimed at a time. */
 export const COMPANIES_AT_ONCE = 20;
@@ -39,11 +40,11 @@ const Reply = z.object({
   reasonKind: z.enum(SIGNALS).nullish().catch(null),
 });
 
-const words = (s: string) => ` ${s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)[,\s](?=\d)/g, "$1").replace(/[^a-z0-9.]+/g, " ")} `;
-const figures = (s: string) => words(s).match(/\d+(?:\.\d+)?/g) ?? [];
+export const words = (s: string) => ` ${s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/(\d)[,\s](?=\d)/g, "$1").replace(/[^a-z0-9.]+/g, " ")} `;
+export const figures = (s: string) => words(s).match(/\d+(?:\.\d+)?/g) ?? [];
 /** "It sells ..." needs its subject back when the sentence before it was dropped. */
 const named = (s: string, company: string) => s.replace(/^It(?= )/, company).replace(/^Its(?= )/, `${company}'s`);
-const tidy = (s: string | null | undefined) => (s ?? "").replace(/\s*[\u2013\u2014]\s*/g, ", ").replace(/\s+/g, " ").trim();
+export const tidy = (s: string | null | undefined) => (s ?? "").replace(/\s*[\u2013\u2014]\s*/g, ", ").replace(/\s+/g, " ").trim();
 const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, "")}...`);
 
 /** Keeps what the source supports: every figure must be printed there, and so must the place. */
@@ -132,25 +133,41 @@ export async function describeCompany(db: Db, userId: string, leadId: string, de
   }
   await db
     .update(leads)
-    .set({ companyProfile: found.profile, companyRequestedAt: null, companyCheckedAt: deps.now ?? new Date(), ...(found.kind ? { reasonKind: found.kind } : {}) })
+    .set({
+      companyProfile: found.profile,
+      companyRequestedAt: null,
+      companyCheckedAt: deps.now ?? new Date(),
+      ...(found.kind ? { reasonKind: found.kind } : {}),
+      // Compared before anything was known about the company: compare it again.
+      ...(found.profile ? { clientMatch: null } : {}),
+    })
     .where(mine);
   return found.profile;
 }
 
-/** Newest leads without a description, marked as being looked up so two jobs never pay for the same one. */
-export async function claimCompanies(db: Db, userId: string, now = new Date()): Promise<string[]> {
+/** Whether the user's company lookups and comparisons have used up the day's money. */
+export async function companyMoneySpent(db: Db, userId: string, now = new Date()): Promise<boolean> {
   const [used] = await db
     .select({ usd: sql<number>`coalesce(sum(${llmCalls.costUsd}), 0)::float8` })
     .from(llmCalls)
-    .where(and(eq(llmCalls.userId, userId), eq(llmCalls.step, companyProfilePrompt.id), gte(llmCalls.createdAt, new Date(now.getTime() - 86_400_000))));
-  if ((used?.usd ?? 0) >= COMPANY_USD_PER_DAY) return [];
-  const open = and(
+    .where(and(eq(llmCalls.userId, userId), inArray(llmCalls.step, [companyProfilePrompt.id, clientMatchPrompt.id]), gte(llmCalls.createdAt, new Date(now.getTime() - 86_400_000))));
+  return (used?.usd ?? 0) >= COMPANY_USD_PER_DAY;
+}
+
+/** Leads that still need their company described, or are due another try, and that no other job is on. */
+const undescribed = (userId: string, now: Date) =>
+  and(
     eq(leads.userId, userId),
     isNull(leads.companyProfile),
     ne(leads.outreachStatus, "rejected"),
     or(isNull(leads.companyRequestedAt), lt(leads.companyRequestedAt, new Date(now.getTime() - CLAIM_MINUTES * 60_000))),
     or(isNull(leads.companyCheckedAt), lt(leads.companyCheckedAt, new Date(now.getTime() - RETRY_DAYS * 86_400_000))),
   );
+
+/** Newest leads without a description, or only the given ones, marked as being looked up so two jobs never pay for the same one. */
+export async function claimCompanies(db: Db, userId: string, now = new Date(), only?: string[]): Promise<string[]> {
+  if (only?.length === 0 || (await companyMoneySpent(db, userId, now))) return [];
+  const open = and(undescribed(userId, now), only ? inArray(leads.id, only) : undefined);
   const next = await db.select({ id: leads.id }).from(leads).where(open).orderBy(desc(leads.createdAt), desc(leads.id)).limit(COMPANIES_AT_ONCE);
   if (!next.length) return [];
   const rows = await db
@@ -178,15 +195,5 @@ export async function describeCompanies(db: Db, userId: string, leadIds: string[
 
 /** Whether any lead still needs its company described, or is due another try. Asks the same question as a claim, without claiming. */
 export async function companiesWaiting(db: Db, userId: string, now = new Date()): Promise<boolean> {
-  const row = await db.query.leads.findFirst({
-    where: and(
-      eq(leads.userId, userId),
-      isNull(leads.companyProfile),
-      ne(leads.outreachStatus, "rejected"),
-      or(isNull(leads.companyRequestedAt), lt(leads.companyRequestedAt, new Date(now.getTime() - CLAIM_MINUTES * 60_000))),
-      or(isNull(leads.companyCheckedAt), lt(leads.companyCheckedAt, new Date(now.getTime() - RETRY_DAYS * 86_400_000))),
-    ),
-    columns: { id: true },
-  });
-  return !!row;
+  return !!(await db.query.leads.findFirst({ where: undescribed(userId, now), columns: { id: true } }));
 }

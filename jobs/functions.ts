@@ -1,16 +1,16 @@
 import { getDb } from "@/db";
 import { getDeps } from "@/lib/deps";
-import { draftLead } from "@/lib/services/drafts";
-import { prepareRun, researchNextLead } from "@/lib/services/research";
+import { DRAFTS_AT_ONCE, draftLead } from "@/lib/services/drafts";
+import { failRun, LEADS_AT_ONCE, MAX_WAVES, prepareRun, researchWave } from "@/lib/services/research";
 import { inngest } from "./client";
 import { advanceSequences, buildDigest, emailDigest, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
 import { requestDrafts } from "@/lib/services/drafts";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getPageReader } from "@/lib/links";
-import { leadsToMatch, matchLeads } from "@/lib/services/client-match";
+import { matchWaiting } from "@/lib/services/client-match";
 import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
-import { handlers, queueDraftsForRun, startDailyResearch } from "./handlers";
+import { compareAndDraft, compareNew, handlers, MAX_BATCHES, newLeadsOf, startDailyResearch } from "./handlers";
 
 export const discoveryFn = inngest.createFunction(
   { id: "client-discovery", triggers: [{ event: "discovery/requested" }], retries: 1 },
@@ -20,7 +20,10 @@ export const discoveryFn = inngest.createFunction(
   },
 );
 
-/** One step per lead, so a failure costs one lead and progress is saved between steps. */
+/**
+ * One step per wave of leads researched side by side, so progress is saved between waves. A lead is described and
+ * compared as soon as it is stored. Its drafts are written by another job while the next wave runs.
+ */
 export const researchRunFn = inngest.createFunction(
   {
     id: "research-run",
@@ -29,44 +32,67 @@ export const researchRunFn = inngest.createFunction(
     concurrency: { limit: 1, key: "event.data.userId" },
   },
   async ({ event, step }) => {
-    const { runId } = event.data as { runId: string };
+    const { userId, runId } = event.data as { userId: string; runId: string };
     await step.run("prepare", async () => {
       await prepareRun(await getDb(), runId, await getDeps());
     });
-    for (let i = 0; i < 75; i++) {
-      const { done } = await step.run(`lead-${i}`, async () => researchNextLead(await getDb(), runId, await getDeps()));
-      if (done) break;
+    for (let i = 0, done = false; i < MAX_WAVES && !done; i++) {
+      let failed: string | null = null;
+      try {
+        ({ done } = await step.run(`wave-${i}`, async () => {
+          const db = await getDb();
+          return researchWave(db, runId, await getDeps(), LEADS_AT_ONCE, { onStored: compareNew(db, userId) });
+        }));
+      } catch (e) {
+        // Out of retries. The leads stored so far are kept, and get their drafts.
+        failed = (e as Error).message;
+        done = true;
+      }
+      // Read first and marked in its own step, so a retry of either gives the same leads.
+      const fresh = await step.run(`new-leads-${i}`, async () => newLeadsOf(await getDb(), userId, runId));
+      if (fresh.length) {
+        const leadIds = await step.run(`queue-${i}`, async () => requestDrafts(await getDb(), userId, fresh));
+        await step.sendEvent(`follow-${i}`, [
+          { name: "companies/requested", data: { userId } },
+          { name: "drafts/requested", data: { userId, leadIds } },
+        ]);
+      }
+      if (failed) {
+        const why = failed;
+        await step.run("failed", async () => failRun(await getDb(), runId, why));
+      }
     }
-    const queued = await step.run("queue-drafts", async () => queueDraftsForRun(await getDb(), runId));
-    if (queued.leadIds.length) await step.sendEvent("drafts", { name: "drafts/requested", data: queued });
-    if (queued.userId) await step.sendEvent("companies", { name: "companies/requested", data: { userId: queued.userId } });
+    // Older leads that were never described, or were compared with an older client list.
+    await step.sendEvent("companies", { name: "companies/requested", data: { userId } });
   },
 );
 
-/** One step per lead, so one failed draft does not redo the others. */
+/** One step per lead, so one failed draft does not redo the others. The limit counts steps: this many leads at once for a user. */
 export const draftsFn = inngest.createFunction(
   {
     id: "drafts",
     triggers: [{ event: "drafts/requested" }],
     retries: 1,
-    concurrency: { limit: 1, key: "event.data.userId" },
+    concurrency: { limit: DRAFTS_AT_ONCE, key: "event.data.userId" },
   },
   async ({ event, step }) => {
     const { userId, leadIds } = event.data as { userId: string; leadIds: string[] };
-    for (const id of leadIds) {
-      await step.run(`draft-${id}`, async () => {
-        try {
-          await draftLead(await getDb(), userId, id, await getDeps());
-        } catch (e) {
-          // draftLead records the error on the lead for the user to see; do not retry the LLM calls.
-          console.error(`Draft for lead ${id} failed`, (e as Error).message);
-        }
-      });
-    }
+    await Promise.all(
+      leadIds.map((id) =>
+        step.run(`draft-${id}`, async () => {
+          try {
+            await compareAndDraft(await getDb(), userId, id, await getDeps());
+          } catch (e) {
+            // draftLead records the error on the lead for the user to see; do not retry the LLM calls.
+            console.error(`Draft for lead ${id} failed`, (e as Error).message);
+          }
+        }),
+      ),
+    );
   },
 );
 
-/** Says what each new lead's company does, 20 leads a step. Older leads without it are picked up in the same go. */
+/** Says what each new lead's company does and which client it is like, 20 leads a step. Older leads without it are picked up in the same go. */
 export const companiesFn = inngest.createFunction(
   {
     id: "companies",
@@ -76,19 +102,12 @@ export const companiesFn = inngest.createFunction(
   },
   async ({ event, step }) => {
     const { userId } = event.data as { userId: string };
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < MAX_BATCHES; i++) {
       const ids = await step.run(`claim-${i}`, async () => claimCompanies(await getDb(), userId));
-      if (!ids.length) break;
-      await step.run(`describe-${i}`, async () => describeCompanies(await getDb(), userId, ids, { readPage: getPageReader() }));
-    }
-    for (let i = 0; i < 12; i++) {
-      const left = await step.run(`match-${i}`, async () => {
-        const db = await getDb();
-        const ids = await leadsToMatch(db, userId);
-        await matchLeads(db, userId, ids);
-        return ids.length;
-      });
-      if (!left) break;
+      if (ids.length) await step.run(`describe-${i}`, async () => describeCompanies(await getDb(), userId, ids, { readPage: getPageReader() }));
+      // After every batch, so the newest leads do not wait for older ones to be described.
+      const matched = await step.run(`match-${i}`, async () => matchWaiting(await getDb(), userId));
+      if (!ids.length && !matched) break;
     }
   },
 );

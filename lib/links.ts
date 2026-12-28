@@ -136,7 +136,7 @@ function without(html: string, tags: string[]) {
     for (let m = open.exec(rest); m; m = open.exec(rest)) {
       parts.push(rest.slice(0, m.index));
       const end = rest.slice(m.index).search(new RegExp(`</${tag}\\s*>`, "i"));
-      rest = end < 0 ? "" : rest.slice(m.index + end + tag.length + 2);
+      rest = end < 0 ? "" : rest.slice(rest.indexOf(">", m.index + end) + 1);
     }
     out = parts.join(" ") + rest;
   }

@@ -7,15 +7,17 @@ import { track } from "@/lib/analytics";
 import { domainOf, isExternal, normalizeDomain } from "@/lib/domains";
 import { providerFor, splitName } from "@/lib/enrichment";
 import type { GoogleApi } from "@/lib/google";
-import { getAccessToken } from "@/lib/google/tokens";
+import { getAccessToken, GoogleNotConnectedError } from "@/lib/google/tokens";
 import { isLinkedIn, normalizeUrl, type UrlChecker } from "@/lib/links";
-import type { RunContext } from "@/lib/types";
-import { leadResearchPrompt } from "@/prompts/lead-research";
+import type { ClientForResearch, IcpSections, RunContext } from "@/lib/types";
+import { leadResearchPrompt, type LeadResearchVars } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
-import { findLinkedIn } from "@/lib/services/linkedin-lookup";
+import { findLinkedIn, type Person } from "@/lib/services/linkedin-lookup";
 import { splitClaims } from "@/lib/claims";
 import { correctReason } from "@/lib/timing";
-import { reserveFor, spentOn } from "@/lib/services/run-budget";
+import { reserveFor, spentOn, type Reserve } from "@/lib/services/run-budget";
+import { clientList, forResearch } from "@/lib/services/clients";
+import { companyKey } from "@/lib/services/connections";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
@@ -27,6 +29,14 @@ export const NO_RECENT_SIGNAL_DAYS = 90;
 const SEARCHES_PER_LEAD = 10;
 /** With money for fewer searches than this, a lead is not worth starting. */
 const MIN_SEARCHES_PER_LEAD = 4;
+/** Leads researched side by side. */
+export const LEADS_AT_ONCE = 4;
+/** One wave is one job step, and the server ends a step after 300 seconds. A lead that takes longer than this is left. */
+const WAVE_MS = 240_000;
+/** More than a run can need: every wave makes at least one attempt, and those are limited. */
+export const MAX_WAVES = MAX_LEADS * 3;
+/** Clients shown to the model in one search. */
+const CLIENTS_IN_PROMPT = 40;
 
 export type ResearchDeps = { google: GoogleApi; checkUrl: UrlChecker; now?: () => Date };
 
@@ -95,7 +105,21 @@ export async function createRun(db: Db, userId: string, opts: { trigger?: "manua
   return run!;
 }
 
-/** R3, R7: exclusions and the last 20 rejection reasons, computed once per run. */
+/**
+ * The client list in the order the searches follow it: one of each standing in turn (working with, in talks, before,
+ * example), the ones we can describe first, and starting where the last run stopped, so every client gets its turn.
+ */
+export function inTurn(list: ClientForResearch[], start: number): ClientForResearch[] {
+  const groups = new Map<string, ClientForResearch[]>();
+  for (const c of [...list].sort((a, b) => Number(!a.about) - Number(!b.about))) groups.set(c.relation, [...(groups.get(c.relation) ?? []), c]);
+  const byStanding = [...new Set(list.map((c) => c.relation))].map((r) => groups.get(r)!);
+  const out: ClientForResearch[] = [];
+  for (let i = 0; out.length < list.length; i++) for (const g of byStanding) if (g[i]) out.push(g[i]!);
+  const from = list.length ? start % list.length : 0;
+  return [...out.slice(from), ...out.slice(0, from)];
+}
+
+/** R3, R7: exclusions, the client list and the last 20 rejection reasons, computed once per run. */
 export async function buildRunContext(db: Db, userId: string, deps: ResearchDeps): Promise<RunContext> {
   const user = (await db.query.users.findFirst({ where: eq(users.id, userId) }))!;
   const icp = await getCurrentIcp(db, userId);
@@ -129,7 +153,8 @@ export async function buildRunContext(db: Db, userId: string, deps: ResearchDeps
       if (isExternal(d, own)) domains.add(d);
     }
   } catch (e) {
-    console.error("Could not read sent mail for exclusions", (e as Error).message);
+    // Connecting Google is optional, so having no mailbox to read is not an error.
+    if (!(e instanceof GoogleNotConnectedError)) console.error("Could not read sent mail for exclusions", (e as Error).message);
   }
 
   const rejected = await db
@@ -146,11 +171,17 @@ export async function buildRunContext(db: Db, userId: string, deps: ResearchDeps
     .orderBy(desc(leads.updatedAt))
     .limit(20);
 
+  const [before] = await db
+    .select({ n: sql<number>`coalesce(sum(${researchRuns.attempts}), 0)::int` })
+    .from(researchRuns)
+    .where(eq(researchRuns.userId, userId));
+
   return {
     excludedDomains: [...domains],
     excludedCompanies: [...companies],
     rejectionReasons: rejected.map((r) => r.reason!).filter(Boolean),
     likedLeads: liked.map((l) => (l.note ? `${l.company}: ${l.note}` : l.company)),
+    clients: inTurn(forResearch(await clientList(db, userId)), before?.n ?? 0),
   };
 }
 
@@ -185,11 +216,103 @@ async function finish(db: Db, runId: string, status: "completed" | "stopped_cost
   });
 }
 
+type Run = typeof researchRuns.$inferSelect;
+/** `over` is set when the wave ends without a search: it must not spend or store anything after that. */
+type Wave = { over: boolean };
+type Search = { run: Run; ctx: RunContext; icp: IcpSections; found: string[]; reserve: Reserve; now: Date; wave: Wave };
+/** `refused`: the money it was given does not cover its first call, so nothing was sent. */
+type Outcome = { refused: LlmBudgetError | null };
+
+export type WaveHooks = {
+  /** Called when a lead is stored. The wave waits for it, next to the lookup about the person. */
+  onStored?: (leadId: string) => Promise<unknown>;
+  /** Called when all of that is done, so drafts can use it. The wave goes on. */
+  onReady?: (leadId: string) => void;
+};
+
+/** One LLM call with web search, then the checks and lookups for the lead it found. Counts itself as one attempt. */
+async function searchOne(
+  db: Db,
+  s: Search,
+  deps: ResearchDeps,
+  my: { shareUsd: number; lookLike: ClientForResearch | null; sideBySide: LeadResearchVars["sideBySide"] },
+  hooks: WaveHooks,
+): Promise<Outcome> {
+  const { run, ctx, reserve } = s;
+  let stored: StoredLead | null = null;
+  let results: SearchResult[] = [];
+  let skipNote: string | null = null;
+  try {
+    const res = await runStep(db, {
+      userId: run.userId,
+      runId: run.id,
+      prompt: leadResearchPrompt,
+      vars: {
+        today: isoDate(s.now),
+        icp: s.icp,
+        excludedCompanies: ctx.excludedCompanies.slice(0, 300),
+        excludedDomains: ctx.excludedDomains.slice(0, 500),
+        foundThisRun: s.found,
+        rejectionReasons: ctx.rejectionReasons,
+        likedLeads: ctx.likedLeads ?? [],
+        clients: (ctx.clients ?? []).slice(0, CLIENTS_IN_PROMPT),
+        lookLike: my.lookLike,
+        sideBySide: my.sideBySide,
+        searchBudget: SEARCHES_PER_LEAD,
+      },
+      schema: LeadSchema,
+      tier: "sonnet",
+      maxTokens: 6000,
+      webSearch: { maxUses: SEARCHES_PER_LEAD, minUses: MIN_SEARCHES_PER_LEAD },
+      // The lead is dropped without its LinkedIn lookup, so that money is kept back.
+      budgetUsd: my.shareUsd - reserve.linkedin_lookup,
+    });
+    if ("none" in res.data) {
+      skipNote = res.data.why ?? "no lead found";
+    } else {
+      results = res.response.searchResults;
+      const outcome = await storeLead(db, run, res.data, results, ctx, deps, s.now, my.shareUsd - res.costUsd, s.wave);
+      if (outcome.ok) stored = outcome;
+      else skipNote = outcome.why;
+    }
+  } catch (e) {
+    if (e instanceof LlmBudgetError) return { refused: e };
+    if (!(e instanceof LlmStepError)) throw e;
+    skipNote = e.message;
+  }
+  // The wave has counted a search it left behind. One that stored its lead at the last moment still counts it here.
+  if (s.wave.over && !stored) return { refused: null };
+  await db
+    .update(researchRuns)
+    .set({
+      attempts: sql`${researchRuns.attempts} + 1`,
+      ...(stored ? { leadsCompleted: sql`${researchRuns.leadsCompleted} + 1` } : {}),
+      costUsd: await spentOn(db, run.userId, run.id),
+      context: ctx,
+      ...(skipNote ? { error: skipNote.slice(0, 500) } : {}),
+    })
+    .where(eq(researchRuns.id, run.id));
+  if (stored) {
+    // Left out when it would not fit under the run's cost cap.
+    const about = !s.wave.over && stored.leftUsd >= reserve.person_profile;
+    await Promise.all([about && addAbout(db, run, stored, results, s.now), hooks.onStored?.(stored.leadId)]);
+    hooks.onReady?.(stored.leadId);
+  }
+  return { refused: null };
+}
+
 /**
- * Researches one lead (one LLM call with web search) and stores it if it passes validation.
+ * Researches up to `width` leads side by side and stores the ones that pass validation. Each search looks for a company
+ * like another client, and gets an equal share of the money that is left, so together they stay under the cost cap.
  * Returns done=true when the run has finished for any reason.
  */
-export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps): Promise<{ done: boolean }> {
+export async function researchWave(
+  db: Db,
+  runId: string,
+  deps: ResearchDeps,
+  width = LEADS_AT_ONCE,
+  hooks: WaveHooks = {},
+): Promise<{ done: boolean }> {
   const run = await getRunRow(db, runId);
   if (run.status !== "running") return { done: true };
   if (run.leadsCompleted >= run.leadTarget) {
@@ -204,12 +327,11 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? why : undefined);
     return { done: true };
   }
-  if (run.attempts >= run.leadTarget * 2 + 2) {
+  const triesLeft = run.leadTarget * 2 + 2 - run.attempts;
+  if (triesLeft <= 0) {
     await finish(db, runId, "completed", "Stopped after too many leads failed validation");
     return { done: true };
   }
-  const now = (deps.now ?? (() => new Date()))();
-  const ctx = run.context ?? { excludedDomains: [], excludedCompanies: [], rejectionReasons: [] };
   const icp = run.icpVersionId
     ? await db.query.icpVersions.findFirst({
         where: and(eq(icpVersions.userId, run.userId), eq(icpVersions.id, run.icpVersionId)),
@@ -219,71 +341,77 @@ export async function researchNextLead(db: Db, runId: string, deps: ResearchDeps
     .select({ company: leads.company })
     .from(leads)
     .where(and(eq(leads.userId, run.userId), eq(leads.runId, runId)));
+  const wave: Wave = { over: false };
+  const s: Search = {
+    run,
+    // Shared by the searches of a wave: a company one of them has taken is excluded for the others from then on.
+    ctx: run.context ?? { excludedDomains: [], excludedCompanies: [], rejectionReasons: [] },
+    icp: icp!.sections,
+    found: found.map((f) => f.company),
+    reserve,
+    now: (deps.now ?? (() => new Date()))(),
+    wave,
+  };
+  const left = run.costCapUsd - spent;
+  const turn = <T,>(list: T[], i: number): T | null => (width > 1 && list.length ? list[(run.attempts + i) % list.length]! : null);
 
-  let stored = false;
-  let skipNote: string | null = null;
-  try {
-    const res = await runStep(db, {
-      userId: run.userId,
-      runId,
-      prompt: leadResearchPrompt,
-      vars: {
-        today: isoDate(now),
-        icp: icp!.sections,
-        excludedCompanies: ctx.excludedCompanies.slice(0, 300),
-        excludedDomains: ctx.excludedDomains.slice(0, 500),
-        foundThisRun: found.map((f) => f.company),
-        rejectionReasons: ctx.rejectionReasons,
-        likedLeads: ctx.likedLeads ?? [],
-        searchBudget: SEARCHES_PER_LEAD,
-      },
-      schema: LeadSchema,
-      tier: "sonnet",
-      maxTokens: 6000,
-      webSearch: { maxUses: SEARCHES_PER_LEAD, minUses: MIN_SEARCHES_PER_LEAD },
-      // The lead is dropped without its LinkedIn lookup, so that money is kept back.
-      budgetUsd: run.costCapUsd - spent - reserve.linkedin_lookup,
-    });
-    if ("none" in res.data) {
-      skipNote = res.data.why ?? "no lead found";
-    } else {
-      const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, now, {
-        leftUsd: run.costCapUsd - spent - res.costUsd,
-        profileUsd: reserve.person_profile,
-      });
-      if (outcome.ok) stored = true;
-      else {
-        skipNote = outcome.why;
-        ctx.excludedCompanies.push(res.data.company.toLowerCase());
-      }
-    }
-  } catch (e) {
-    if (!(e instanceof LlmStepError)) throw e;
-    if (e instanceof LlmBudgetError) {
-      await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? (run.error ?? e.message) : undefined);
-      return { done: true };
-    }
-    skipNote = e.message;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => {
+      wave.over = true;
+      resolve("late");
+    }, WAVE_MS);
+  });
+  const go = (n: number) =>
+    Promise.allSettled(
+      Array.from({ length: n }, (_, i) => {
+        const my = {
+          shareUsd: left / n,
+          lookLike: turn(s.ctx.clients ?? [], i),
+          sideBySide: n > 1 ? { search: i + 1, of: n, startFrom: turn(s.icp.whyNowSignals, i)?.text ?? null } : null,
+        };
+        return Promise.race([searchOne(db, s, deps, my, hooks), late]);
+      }),
+    );
+  // Every search ends before anything is decided about the run. When a share is too small for a first call, all are
+  // refused before anything is sent, and fewer searches get more each.
+  let ended: Awaited<ReturnType<typeof go>> = [];
+  let refused: LlmBudgetError | null = null;
+  for (let n = Math.max(1, Math.min(width, run.leadTarget - run.leadsCompleted, triesLeft, Math.floor(left / reserve.lead))); n > 0; n--) {
+    ended = await go(n);
+    const refusals = ended.map((r) => (r.status === "fulfilled" && r.value !== "late" ? r.value.refused : null));
+    refused = refusals.every(Boolean) ? refusals[0]! : null;
+    if (!refused) break;
+  }
+  clearTimeout(timer);
+  const broken = ended.find((r) => r.status === "rejected");
+  if (broken) throw broken.reason;
+  if (refused) {
+    await finish(db, runId, "stopped_cost_cap", run.leadsCompleted === 0 ? (run.error ?? refused.message) : undefined);
+    return { done: true };
   }
 
-  await db
+  const leftBehind = ended.filter((r) => r.status === "fulfilled" && r.value === "late").length;
+  const [after] = await db
     .update(researchRuns)
     .set({
-      attempts: sql`${researchRuns.attempts} + 1`,
-      ...(stored ? { leadsCompleted: sql`${researchRuns.leadsCompleted} + 1` } : {}),
       costUsd: await spentOn(db, run.userId, runId),
-      context: ctx,
-      ...(skipNote ? { error: skipNote.slice(0, 500) } : {}),
+      context: s.ctx,
+      ...(leftBehind ? { attempts: sql`${researchRuns.attempts} + ${leftBehind}`, error: "A search took too long and was stopped" } : {}),
     })
-    .where(eq(researchRuns.id, runId));
-
-  const after = await getRunRow(db, runId);
-  if (after.leadsCompleted >= after.leadTarget) {
+    .where(eq(researchRuns.id, runId))
+    .returning();
+  if (after!.leadsCompleted >= after!.leadTarget) {
     await finish(db, runId, "completed");
     return { done: true };
   }
   return { done: false };
 }
+
+/** One lead at a time, for scripts and evals that look at every attempt. */
+export const researchNextLead = (db: Db, runId: string, deps: ResearchDeps) => researchWave(db, runId, deps, 1);
+
+type StoredLead = { leadId: string; person: Person; knownPages: { url: string; quote: string | null }[]; leftUsd: number };
 
 /** Validates a researched lead against the guardrails, enriches the email, and stores it. */
 async function storeLead(
@@ -294,22 +422,25 @@ async function storeLead(
   ctx: RunContext,
   deps: ResearchDeps,
   now: Date,
-  budget: { leftUsd: number; profileUsd: number },
-): Promise<({ ok: true } | { ok: false; why: string }) & { costUsd: number }> {
+  budgetUsd: number,
+  wave: Wave,
+): Promise<({ ok: true } & StoredLead) | { ok: false; why: string }> {
   const seen = new Set(searchResults.map((r) => normalizeUrl(r.url)));
   const fromSearch = (u: string | null | undefined) => !!u && seen.has(normalizeUrl(u));
 
   // R3: exclusions, checked again here whatever the model returned.
   const domain = normalizeDomain(lead.website);
-  if (!domain) return { ok: false, why: `no usable website for ${lead.company}`, costUsd: 0 };
-  const companyKey = lead.company.trim().toLowerCase();
-  if (ctx.excludedDomains.includes(domain) || ctx.excludedCompanies.includes(companyKey)) {
-    return { ok: false, why: `${lead.company} is excluded`, costUsd: 0 };
-  }
-  const dup = await db.query.leads.findFirst({
-    where: and(eq(leads.userId, run.userId), sql`(lower(${leads.company}) = ${companyKey} or ${leads.domain} = ${domain})`),
-  });
-  if (dup) return { ok: false, why: `${lead.company} is already a lead`, costUsd: 0 };
+  const name = lead.company.trim().toLowerCase();
+  const key = companyKey(name);
+  const excluded = (!!domain && ctx.excludedDomains.includes(domain)) || ctx.excludedCompanies.some((c) => c === name || (!!key && companyKey(c) === key));
+  if (excluded) return { ok: false, why: `${lead.company} is excluded` };
+  // Taken before the first wait, so two searches side by side never go on with the same company.
+  ctx.excludedCompanies.push(name);
+  if (!domain) return { ok: false, why: `no usable website for ${lead.company}` };
+  ctx.excludedDomains.push(domain);
+  const sameCompany = and(eq(leads.userId, run.userId), sql`(lower(${leads.company}) = ${name} or ${leads.domain} = ${domain})`);
+  const alreadyLead = { ok: false as const, why: `${lead.company} is already a lead` };
+  if (await db.query.leads.findFirst({ where: sameCompany, columns: { id: true } })) return alreadyLead;
 
   // Each claim needs a URL from the search results; the reason link must resolve.
   const evidenceRows = lead.evidence.filter((e) => fromSearch(e.url));
@@ -322,7 +453,7 @@ async function storeLead(
       break;
     }
   }
-  if (!reasonUrl) return { ok: false, why: `no reachable source for the reason at ${lead.company}`, costUsd: 0 };
+  if (!reasonUrl) return { ok: false, why: `no reachable source for the reason at ${lead.company}` };
   const reasonDate =
     reasonUrl === lead.reasonUrl
       ? validDate(lead.reasonDate)
@@ -333,13 +464,14 @@ async function storeLead(
   const quotes = evidenceRows.map((e) => e.quote ?? "");
   const claims = splitClaims(correctReason(lead.reason.trim(), isoDate(now), quotes));
   const reason = claims.fact ?? quoteAt(reasonUrl);
-  if (!reason) return { ok: false, why: `the reason for ${lead.company} was a guess, with nothing quoted from its source`, costUsd: 0 };
+  if (!reason) return { ok: false, why: `the reason for ${lead.company} was a guess, with nothing quoted from its source` };
   const reasonGuess = [claims.guess, lead.whyItMatters?.trim()].filter(Boolean).join(" ") || null;
 
+  const tooLate = { ok: false as const, why: `${lead.company} took too long to check` };
+  if (wave.over) return tooLate;
   // R5: every lead needs a LinkedIn profile, so look for it before spending more on the lead.
   const person = { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain };
-  const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budget.leftUsd);
-  let costUsd = lookup.costUsd;
+  const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budgetUsd);
   let linkedinUrl = lookup.hit?.linkedinUrl ?? null;
   let linkedinSource = lookup.hit?.linkedinSource ?? null;
   const replaced = lookup.hit?.replaced ?? false;
@@ -375,26 +507,18 @@ async function storeLead(
       }
     }
   }
-  if (!linkedinUrl) return { ok: false, why: `no LinkedIn profile found for ${person.name} at ${person.company}`, costUsd };
-
-  // R2: a short About from public pages, left out when it would not fit under the run's cost cap.
-  const left = budget.leftUsd - costUsd;
-  const profile = left < budget.profileUsd ? { about: [], costUsd: 0 } : await profilePerson(
-    db,
-    { userId: run.userId, runId: run.id, today: isoDate(now) },
-    { ...person, name: stakeholderName, title },
-    searchResults,
-    evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
-    left,
-  );
-  costUsd += profile.costUsd;
+  if (!linkedinUrl) return { ok: false, why: `no LinkedIn profile found for ${person.name} at ${person.company}` };
 
   // R6
   const cutoff = new Date(now.getTime() - NO_RECENT_SIGNAL_DAYS * 86_400_000);
   const noRecentSignal = !reasonDate || new Date(reasonDate) < cutoff;
 
   const website = /^https?:\/\//.test(lead.website) ? lead.website : `https://${domain}`;
-  await db.transaction(async (tx) => {
+  if (wave.over) return tooLate;
+  const leadId = await db.transaction(async (tx) => {
+    // Another run of the same user may have stored this company since the first look. One lead is stored at a time.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, run.userId)).for("no key update");
+    if (await tx.query.leads.findFirst({ where: sameCompany, columns: { id: true } })) return null;
     const [row] = await tx
       .insert(leads)
       .values({
@@ -409,7 +533,6 @@ async function storeLead(
         emailSource,
         linkedinUrl,
         linkedinSource,
-        about: profile.about,
         reason,
         reasonGuess,
         reasonUrl,
@@ -431,11 +554,6 @@ async function storeLead(
     if (!rows.some((r) => normalizeUrl(r.url) === normalizeUrl(reasonUrl!))) {
       rows.unshift({ userId: run.userId, leadId: row!.id, url: reasonUrl!, publishedOn: reasonDate, quote: null, kind: "reason" });
     }
-    // R2: sourced About lines are evidence too, so drafts may use them and the quality check can verify them.
-    for (const line of profile.about) {
-      if (line.guess || !line.url || rows.some((r) => normalizeUrl(r.url) === normalizeUrl(line.url!))) continue;
-      rows.push({ userId: run.userId, leadId: row!.id, url: line.url, publishedOn: line.date, quote: line.text, kind: "stakeholder" });
-    }
     if (email && emailSource && emailSource.startsWith("http") && !rows.some((r) => r.url === emailSource)) {
       rows.push({ userId: run.userId, leadId: row!.id, url: emailSource, publishedOn: null, quote: email, kind: "email" });
     }
@@ -443,22 +561,45 @@ async function storeLead(
       rows.push({ userId: run.userId, leadId: row!.id, url: linkedinUrl!, publishedOn: null, quote: `${stakeholderName}, ${title}`, kind: "linkedin" });
     }
     await tx.insert(evidence).values(rows);
+    return row!.id;
   });
-  ctx.excludedDomains.push(domain);
-  ctx.excludedCompanies.push(companyKey);
-  return { ok: true, costUsd };
+  if (!leadId) return alreadyLead;
+  return {
+    ok: true,
+    leadId,
+    person: { ...person, name: stakeholderName, title },
+    knownPages: evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
+    leftUsd: budgetUsd - lookup.costUsd,
+  };
 }
 
-/** Runs a whole research job in one process (inline mode and tests). Inngest runs the same steps durably. */
-export async function executeRun(db: Db, runId: string, deps: ResearchDeps) {
+/** R2: a short About from public pages. It takes a while, so the lead is on the user's page by then without it. */
+async function addAbout(db: Db, run: Run, lead: StoredLead, searchResults: SearchResult[], now: Date) {
+  const { about } = await profilePerson(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, lead.person, searchResults, lead.knownPages, lead.leftUsd);
+  await db.update(leads).set({ about }).where(and(eq(leads.userId, run.userId), eq(leads.id, lead.leadId)));
+  // Sourced lines are evidence too, so drafts may use them and the quality check can verify them.
+  const known = await db.select({ url: evidence.url }).from(evidence).where(and(eq(evidence.userId, run.userId), eq(evidence.leadId, lead.leadId)));
+  const seen = new Set(known.map((e) => normalizeUrl(e.url)));
+  const rows = about.flatMap((line) => {
+    if (line.guess || !line.url || seen.has(normalizeUrl(line.url))) return [];
+    seen.add(normalizeUrl(line.url));
+    return [{ userId: run.userId, leadId: lead.leadId, url: line.url, publishedOn: line.date, quote: line.text, kind: "stakeholder" as const }];
+  });
+  if (rows.length) await db.insert(evidence).values(rows);
+}
+
+export const failRun = (db: Db, runId: string, why: string) => finish(db, runId, "failed", why.slice(0, 500));
+
+/** Runs a whole research job in one process (inline mode and tests). Inngest runs the same waves durably. */
+export async function executeRun(db: Db, runId: string, deps: ResearchDeps, hooks: WaveHooks = {}) {
   try {
     await prepareRun(db, runId, deps);
-    for (let i = 0; i < MAX_LEADS * 3; i++) {
-      const { done } = await researchNextLead(db, runId, deps);
+    for (let i = 0; i < MAX_WAVES; i++) {
+      const { done } = await researchWave(db, runId, deps, LEADS_AT_ONCE, hooks);
       if (done) break;
     }
   } catch (e) {
-    await finish(db, runId, "failed", (e as Error).message.slice(0, 500));
+    await failRun(db, runId, (e as Error).message);
     throw e;
   }
 }
