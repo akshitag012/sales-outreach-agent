@@ -204,7 +204,7 @@ export function StartScreen({
         <p className="qs-already" data-testid="has-list">
           <span>
             {view.clients.length > 0 ? `This company already has a list of ${view.clients.length} ${view.clients.length === 1 ? "company" : "companies"}.` : "This company is already set up."}{" "}
-            Building again adds new companies and keeps the ones you changed. Who to look for is written again around the lines you wrote, so check it after.
+            Building again adds to it and keeps what you changed.
           </span>
           <Link href={OUTREACH_PROFILE}>See the list</Link>
         </p>

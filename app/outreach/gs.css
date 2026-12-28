@@ -211,7 +211,7 @@
 .gs .like[data-strength="partial"] .like-tag { background: var(--white); border-color: var(--k); }
 .gs .like-how { font-size: 12px; color: var(--label); }
 .gs .line > .person { font-size: 13px; color: var(--label); }
-.gs .person span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs .person span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .gs .line > .stand { padding-right: 4px; gap: 1px; }
 .gs .stand b { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--label); }
 .gs .stand b::before { content: ""; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0; border: 1px solid var(--line-2); background: none; }
