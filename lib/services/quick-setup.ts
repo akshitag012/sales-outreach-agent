@@ -103,9 +103,13 @@ export async function setupView(db: Db, userId: string, now = new Date()): Promi
   };
 }
 
-/** Whether the leads page has anything to show. If not, the user goes to the quick setup first. */
+/**
+ * Whether the user has nothing yet, not even a client list. They go to the first setup screen then. With a list, the
+ * leads page opens and says that the search is still to be started: sent back to the first screen, they would be stuck.
+ */
 export async function needsSetup(db: Db, userId: string): Promise<boolean> {
-  if (await getCurrentIcp(db, userId)) return false;
+  if ((await getCurrentIcp(db, userId)) ?? (await getDraft(db, userId))) return false;
+  if ((await clientList(db, userId)).length) return false;
   return !(await db.query.leads.findFirst({ where: eq(leads.userId, userId), columns: { id: true } }));
 }
 

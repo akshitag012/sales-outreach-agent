@@ -52,6 +52,21 @@ test("Quick setup: a document and a few notes become a client list, and the list
   await expect(page.getByTestId("contact").first()).toBeVisible();
   await shot(page, "quick-profile");
 
+  // Until a search has run, Leads says what is left to do and leads back here. So does the first screen.
+  const leadsLink = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Leads" });
+  await leadsLink.click();
+  await expect(page).toHaveURL(/\/outreach$/);
+  await expect(page.getByTestId("leads-empty")).toContainText("then press Find leads");
+  await shot(page, "quick-leads-before-search");
+  await page.getByTestId("leads-empty").getByRole("link", { name: "Check the list" }).click();
+  await expect(page).toHaveURL(/\/outreach\/profile$/);
+  await page.goto("/outreach/start");
+  await expect(page.getByTestId("has-list")).toContainText("The list is ready");
+  await shot(page, "quick-start-ready");
+  await page.getByTestId("check-list").click();
+  await expect(page).toHaveURL(/\/outreach\/profile$/);
+  await expect(page.getByTestId("find-leads")).toBeEnabled();
+
   // Editing a row saves at once. It moves to its new group when the editor closes.
   await client("current", "Acme Burgers").getByRole("button", { name: "Edit Acme Burgers" }).click();
   const editor = page.getByTestId("client-editor");
