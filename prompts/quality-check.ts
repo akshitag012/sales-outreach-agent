@@ -23,11 +23,11 @@ export type QualityCheckVars = {
 /** Step 6 (D3). Haiku checks personalisation, a single ask and unsupported claims. */
 export const qualityCheckPrompt: Prompt<QualityCheckVars> = {
   id: "quality_check",
-  version: "2026-12-28.1",
+  version: "2026-12-28.2",
   system: `You check an outreach draft before a person reviews it. Fail the draft if any of these is true:
 1. It is not personalised: it does not refer to the lead's specific reason or company.
 2. It makes more than one ask, or no ask. An invitation to a call is an ask, as a statement or as a question.
-3. It states a fact about the lead, their company or past contact that is not supported by the lead's reason, the evidence quotes or priorContact. Entries in guesses are inferences, not support: a draft that states one as fact fails, while one worded as the sender's guess ("I'd guess", "maybe") is fine.
+3. It states a fact about the lead, their company or past contact that is not supported by the lead's reason, the evidence quotes or priorContact. A date, a season or a figure that differs from the one in the reason or the evidence is not supported ("spring 2027" when the reason says "by summer 2027"). Entries in guesses are inferences, not support: a draft that states one as fact fails, while one worded as the sender's guess ("I'd guess", "maybe") is fine.
 4. It describes an event dated before today as upcoming or starting now.
 5. Only when similarWork is in the input: it says something about the sender's own clients that similarWork and senderProof do not support. It names a client whose name is in neither similarWork.name nor senderProof, or it says the sender works with a client now when relation is "past", or similarWork is null and it claims a client that senderProof does not mention.
 

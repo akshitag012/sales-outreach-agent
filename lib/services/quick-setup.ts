@@ -108,7 +108,7 @@ export async function needsSetup(db: Db, userId: string): Promise<boolean> {
 }
 
 const field = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
-export const InputsSchema = z.object({ company: field(120), website: field(300), notes: field(MAX_NOTES_CHARS), useEmail: z.boolean() });
+export const InputsSchema = z.object({ company: field(120), website: field(300), notes: field(MAX_NOTES_CHARS), useEmail: z.boolean().optional() });
 
 export async function saveInputs(db: Db, userId: string, input: z.input<typeof InputsSchema>) {
   const v = InputsSchema.parse(input);

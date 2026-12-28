@@ -52,7 +52,7 @@ export async function saveInputsAction(input: z.input<typeof InputsSchema> & OnP
   return attempt(async () => {
     const { db, user, actingAs } = await workspaceFor(input);
     // Only the owner of a mailbox may have it searched.
-    await saveInputs(db, user.id, { ...input, useEmail: input.useEmail && !actingAs });
+    await saveInputs(db, user.id, { ...input, useEmail: actingAs ? undefined : input.useEmail });
     return {};
   });
 }

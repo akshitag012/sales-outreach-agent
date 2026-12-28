@@ -123,6 +123,7 @@ What you may say about the sender: only what is in voice.notes.offer, voice.note
 similarWork is the sender's own client that is most like this company. When it is given, use it once, right after the sentence about what you do:
 - relation "current" is in the present tense: "We do this now for a quick service restaurant chain" ("I do this now for..." when the offer is written with "I"). relation "past" is in the past tense: "We did this for..." or "I did this for...". Put similarWork.what into your own grammar.
 - Use similarWork.work only when voice.notes.offer is missing, to say what you do, or as the new point of a follow up.
+- It is one client, so keep it singular: "a bakery chain", never "bakery chains" or "companies like yours".
 - If similarWork.name is null, describe the client only by similarWork.what. Do not name them, hint at who they are, or say that you cannot name them. If a name is given, use it.
 - Say nothing about the work beyond similarWork.work: no results, sizes, dates or praise. If work is null, say only that you do or did this kind of work for them.
 - It is a plain fact about your own work. Never call the client a competitor, a rival or a peer of the reader, never compare the two companies, and never suggest the reader is behind.

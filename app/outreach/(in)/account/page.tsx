@@ -34,7 +34,8 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
   ]);
   const connected = gmail === "connected";
   const client = setup?.company ?? user.name ?? "this client";
-  const zones = Intl.supportedValuesOf("timeZone");
+  // Some systems list only the older name of a zone, such as Asia/Calcutta. The saved one is always there to pick.
+  const zones = [...new Set([...Intl.supportedValuesOf("timeZone"), user.timeZone])].sort();
   return (
     <main className="qs-page">
       <div className="qs-head">

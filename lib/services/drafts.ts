@@ -12,6 +12,7 @@ import { evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
+import { hasNoSignIn } from "@/lib/services/workspaces";
 import { getAccessToken, GoogleNotConnectedError } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
 import { gate, type Gate } from "@/lib/gate";
@@ -235,7 +236,7 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   const { offer, proof } = voiceVars.notes;
   const vars = {
     today,
-    sender: { name: user?.name ?? null, email: user?.email ?? "" },
+    sender: { name: user?.name ?? null, email: user && !hasNoSignIn(user.email) ? user.email : "" },
     lead: {
       company: lead.company,
       website: lead.website,
@@ -377,6 +378,8 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
           guesses: [ctx.lead.reasonGuess, ...ctx.lead.about.filter((a) => a.guess).map((a) => a.text)].filter((g): g is string => !!g),
           evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
           priorContact: checkPrior,
+          similarWork: ctx.similarWork ?? null,
+          senderProof: ctx.voice.notes.proof ?? null,
         },
       });
       const msg = await db.transaction(async (tx) => {
@@ -576,7 +579,8 @@ export async function approveMessage(
   messageId: string,
   edits: { subject?: string | null; body?: string },
   deps: DraftDeps,
-  o: { saveToGmail?: boolean } = {},
+  /** Without Gmail the user copies an approved email and sends it from their own email app. */
+  opts: { saveToGmail?: boolean } = {},
 ) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
@@ -593,7 +597,7 @@ export async function approveMessage(
   let gmail: { draftId: string; messageId: string; threadId: string } | null = null;
   const to = msg.channel === "email" ? (msg.toEmail ?? lead.email) : null;
   if (msg.channel === "email" && !to) throw new DraftError("This lead has no email address");
-  if (to && o.saveToGmail !== false) {
+  if (to && opts.saveToGmail !== false) {
     const token = await getAccessToken(db, userId, deps.google);
     let replyTo: { threadId?: string; inReplyTo?: string } = {};
     if (msg.stepNumber > 0) {

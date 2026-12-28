@@ -35,7 +35,7 @@ export function listClients(db: Db, userId: string) {
 
 /** I2: the user removes (or restores) a client before the ICP is drafted. */
 export async function setClientKept(db: Db, userId: string, clientId: string, kept: boolean) {
-  await db.update(clients).set({ kept }).where(and(eq(clients.userId, userId), eq(clients.id, clientId)));
+  await db.update(clients).set({ kept, edited: true }).where(and(eq(clients.userId, userId), eq(clients.id, clientId)));
 }
 
 export function getDraft(db: Db, userId: string) {
