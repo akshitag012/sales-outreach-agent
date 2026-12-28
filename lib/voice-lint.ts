@@ -5,7 +5,7 @@ import { BANNED_WORDS } from "@/prompts/baseline-voice";
  * (the LinkedIn sign off is " - FirstName", which would otherwise count as a dash).
  * Each problem is one short sentence the writer can fix on its retry.
  */
-export function voiceProblems(subject: string | null, body: string, extraAvoid: string[] = [], o: { hook?: boolean } = {}): string[] {
+export function voiceProblems(subject: string | null, body: string, extraAvoid: string[] = [], o: { hook?: boolean; company?: string | null } = {}): string[] {
   const text = `${subject ?? ""}\n${body}`;
   const lower = text.toLowerCase().replace(/[‘’]/g, "'");
   const out: string[] = [];
@@ -21,7 +21,9 @@ export function voiceProblems(subject: string | null, body: string, extraAvoid: 
   }
 
   if (/[—–]|\s-\s|\s--\s/.test(text)) out.push("Use no dashes as punctuation. Use a comma, a full stop or brackets.");
-  if (text.includes("!")) out.push("Remove the exclamation marks.");
+  // A company may have one in its name ("Yum! Foods"), and the draft may use only that part of it.
+  const own = o.company?.includes("!") ? [o.company, ...o.company.split(/\s+/).filter((w) => w.includes("!"))] : [];
+  if (own.reduce((t, name) => t.replaceAll(name, ""), text).includes("!")) out.push("Remove the exclamation marks.");
   if (/\p{Extended_Pictographic}/u.test(text)) out.push("Remove the emojis.");
   if (/\*\*|^\s*[-*•]\s/m.test(body)) out.push("Plain text only: no bold and no bullet points.");
   // Only the clear forms: "it's not X, it's Y", "not just X, but Y", "X isn't about Y". "Not sure, but" is fine.

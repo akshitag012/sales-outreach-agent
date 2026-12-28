@@ -494,7 +494,7 @@ async function storeLead(
   let linkedinSource = lookup.hit?.linkedinSource ?? null;
   const replaced = lookup.hit?.replaced ?? false;
   const stakeholderName = lookup.hit?.name ?? person.name;
-  const title = lookup.hit?.title ?? person.title;
+  const title = tidy(lookup.hit?.title ?? person.title);
 
   // R4: email only with its source. Public page first, then the user's enrichment provider.
   let email: string | null = null;

@@ -54,7 +54,8 @@ export function checkCompany(raw: z.infer<typeof Reply>, sources: { url: string;
   const printed = new Set(figures(text));
   const backed = (s: string) => figures(s).every((n) => printed.has(n));
   const summary = tidy(raw.summary)
-    .split(/(?<=[.!?])\s+(?=[A-Z0-9])/)
+    // Not at "!", which stands inside some company names.
+    .split(/(?<=[.?])\s+(?=[A-Z0-9])/)
     .filter(backed)
     .slice(0, 2)
     .join(" ");

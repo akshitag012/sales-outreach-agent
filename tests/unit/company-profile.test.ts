@@ -36,6 +36,11 @@ describe("What may be said about a company", () => {
     expect(checkCompany({ ...said, summary: "It has 900 restaurants." }, [page], "Acme Burgers")).toBeNull();
   });
 
+  it("does not cut the text at an exclamation mark in a name", () => {
+    const summary = "Zing! Noodles runs noodle bars in India, alongside Zing! Kitchens and two other brands.";
+    expect(checkCompany({ ...said, summary }, [page], "Zing! Noodles")!.summary).toBe(summary);
+  });
+
   it("drops a place that is not printed, a size without a figure, and a link that was not read", () => {
     const got = checkCompany({ ...said, place: "Mumbai, India", size: "Large", url: "https://elsewhere.test" }, [page], "Acme Burgers")!;
     expect(got).toMatchObject({ place: null, size: null, url: page.url });

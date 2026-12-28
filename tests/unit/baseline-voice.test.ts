@@ -5,7 +5,8 @@ import * as s from "@/db/schema";
 import { extractJson, readInput } from "@/lib/llm";
 import { fixtureLog, fixtureTransport } from "@/lib/llm/fixture";
 import { fixtureGoogle, resetFixtureMailboxes } from "@/lib/google/fixture";
-import { draftLeadMessages } from "@/lib/services/drafts";
+import { draftLeadMessages, wholeAsk } from "@/lib/services/drafts";
+import { LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { confirmedNotes, currentNotes, getVoiceProfile, saveHook, saveVoiceNotes } from "@/lib/services/voice";
 import { voiceProblems } from "@/lib/voice-lint";
 import { draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
@@ -120,7 +121,16 @@ describe("Stored copies of an earlier baseline", () => {
     const used = (await voiceUsed(user.id)).notes;
     expect(used).toEqual({ ...BASELINE_VOICE, offer: "I run two hour AI workshops." });
     const [msg] = await db.select().from(s.messages).where(eq(s.messages.userId, user.id));
-    expect(msg!.generatedText).toContain(DISCOVERY_ASK_SHORT);
+    expect(msg!.generatedText).toContain(DISCOVERY_ASK_SHORT.slice(0, -1));
+  });
+
+  it("a LinkedIn note gets the whole closing line when it fits, and the short form when it does not", () => {
+    const note = (news: string) => `Hi Devika, ${news} ${DISCOVERY_ASK_SHORT} - Sam`;
+    expect(wholeAsk(note("saw Solstice is opening three hotels."))).toBe(`Hi Devika, saw Solstice is opening three hotels. ${DISCOVERY_ASK} - Sam`);
+    const long = note(`saw Solstice is opening three hotels. ${"We train duty managers on site. ".repeat(5)}`);
+    expect(long.length).toBeLessThan(LINKEDIN_MAX_CHARS);
+    expect(wholeAsk(long)).toBe(long);
+    expect(wholeAsk("Hi Devika, one more idea.")).toBe("Hi Devika, one more idea.");
   });
 });
 

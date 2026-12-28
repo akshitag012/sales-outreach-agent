@@ -28,6 +28,10 @@ describe("Baseline voice checks in code", () => {
     expect(voiceProblems(null, "We place nurses - fast.")).toContainEqual(expect.stringContaining("dashes"));
     expect(voiceProblems(null, "A two-hour session for 12 people.")).toEqual([]);
     expect(voiceProblems(null, "Great news!")).toContainEqual(expect.stringContaining("exclamation"));
+    // One in the company's own name is part of the name.
+    const named = { company: "Zing! Noodles" };
+    expect(voiceProblems("Zing! Noodles in Pune", "Saw Zing! Noodles is opening in Pune. Zing! has 40 outlets.", [], named)).toEqual([]);
+    expect(voiceProblems(null, "Saw Zing! Noodles is opening in Pune!", [], named)).toContainEqual(expect.stringContaining("exclamation"));
     expect(voiceProblems(null, "Great news \u{1F680}")).toContainEqual(expect.stringContaining("emojis"));
     expect(voiceProblems(null, "We offer:\n- nurses\n- physios")).toContainEqual(expect.stringContaining("bullet"));
   });

@@ -26,7 +26,7 @@ import { NOT_KNOWN, type ClientMatch, type ContactLine, type QualityResult } fro
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
-import { BASELINE_VOICE } from "@/prompts/baseline-voice";
+import { BASELINE_VOICE, DISCOVERY_ASK, DISCOVERY_ASK_SHORT } from "@/prompts/baseline-voice";
 import { voiceProblems } from "@/lib/voice-lint";
 import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
@@ -162,6 +162,12 @@ const namedIn = (text: string, o: Unnamed) => o.clients.filter((c) => (c.example
  * D3: writes, checks, and rewrites once with the problems found. Returns the last attempt and
  * its quality result; a draft that fails twice comes back with pass false and is flagged.
  */
+/** LinkedIn notes end with the short form of the ask, so they fit. Where the whole sentence fits too, it is used. */
+export function wholeAsk(body: string): string {
+  const whole = body.replace(DISCOVERY_ASK_SHORT, DISCOVERY_ASK);
+  return whole.length < LINKEDIN_MAX_CHARS ? whole : body;
+}
+
 export async function writeChecked(
   db: Db,
   userId: string,
@@ -186,8 +192,9 @@ export async function writeChecked(
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
     // Baseline voice checks run on the model's own text, before the app adds the sign off.
-    const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook });
+    const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook, company: o.checkVars.lead.company });
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
+    if (o.channel === "linkedin") written = { ...written, body: wholeAsk(written.body) };
     const { today, lead, evidence } = o.checkVars;
     reasons = [
       ...voice,
