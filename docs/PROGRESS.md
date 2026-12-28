@@ -550,3 +550,9 @@ Checks (28 Dec 2026)
 Not tried
 - The email scan of the quick setup on a real mailbox, files saved by Microsoft Office, Safari, and the build as an Inngest job on a real server.
 - PDFs over 100 pages, and scans over about 45 pages, are refused.
+
+## The Leads link before the first search (branch `leads-next-step`)
+
+- With a client list and no search yet, the Leads link sent people back to the first setup screen without a word. It now opens the leads page, which says how many companies are on the list and that "Find leads" starts the search. Only a user with nothing at all goes to the first screen (`needsSetup`).
+- The first screen shows "The list is ready" with a button to the second screen until a search has run. The build button there says "Build the list again".
+- Checks: 559 unit tests and 24 browser tests. The quick setup browser test follows the Leads link between the build and the search.
