@@ -41,6 +41,8 @@ export async function seedUserGraph(db: Db, userId: string) {
       },
     })
     .returning();
+  await db.insert(s.quickSetups).values({ userId, company: "Acme", notes: "We work with Acme" });
+  await db.insert(s.setupDocuments).values({ userId, name: "Proposal.docx", kind: "word", sizeBytes: 10, text: "A proposal for Acme" });
   await db.insert(s.voiceProfiles).values({ userId, mode: "hook", hookText: "A quiz" });
   await db.insert(s.sequenceSteps).values({ userId, stepNumber: 1, purpose: "Social proof", delayDays: 3 });
   const [run] = await db

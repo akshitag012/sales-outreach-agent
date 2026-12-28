@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -13,6 +14,10 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   AboutLine,
+  BuildStep,
+  ClientMatch,
+  CompanyProfile,
+  DocumentFindings,
   RunContext,
   GapQuestion,
   IcpRevision,
@@ -22,6 +27,8 @@ import type {
   VoiceExample,
   VoiceNotes,
 } from "@/lib/types";
+import { SIGNALS } from "@/lib/signals";
+import { CLIENT_EVIDENCE, CLIENT_RELATIONS, DOCUMENT_KINDS } from "@/lib/types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const createdAt = () =>
@@ -67,6 +74,8 @@ export const users = pgTable("users", {
   /** What the user said to look for in their mail, such as one line of business among several. */
   discoveryFocus: text("discovery_focus"),
   discoveredAt: timestamp("discovered_at", { withTimezone: true }),
+  /** Set on a workspace an admin made for a client who has not signed in: the admin's user ID. */
+  createdBy: uuid("created_by"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -98,18 +107,77 @@ export const clients = pgTable(
     userId: userId(),
     company: text("company").notNull(),
     domain: text("domain"),
-    evidenceType: text("evidence_type", {
-      enum: ["proposal", "invoice", "signed_document", "repeat_meetings", "other"],
-    }).notNull(),
-    /** Gmail message ID or Calendar event ID. */
+    /** The first five come from the email scan, the rest from the quick setup. */
+    evidenceType: text("evidence_type", { enum: CLIENT_EVIDENCE }).notNull(),
+    /** Gmail message ID or Calendar event ID, a setup_documents ID, or "notes", "website", "user", "suggested". */
     evidenceRef: text("evidence_ref").notNull(),
     evidenceUrl: text("evidence_url"),
+    /** What the evidence shows. From a document or notes, the words themselves. */
     evidenceNote: text("evidence_note"),
     kept: boolean("kept").notNull().default(true),
+    /** Works with them now, is in talks, did in the past, or "example": the kind of company to find more of. */
+    relation: text("relation", { enum: CLIENT_RELATIONS }).notNull().default("current"),
+    /** What the company is, in a few words: "Quick service restaurant chain". Safe to use in a message without the name. */
+    about: text("about"),
+    /** What the user does or did for them. */
+    work: text("work"),
+    /** Drafts may name this client. Off until the user says so. */
+    nameable: boolean("nameable").notNull().default(false),
+    /** The user typed or changed this row, so a new scan or build leaves it as it is. */
+    edited: boolean("edited").notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index("clients_user_idx").on(t.userId)],
+);
+
+/** The quick setup (/outreach/start): what the user put in, and how far the build of the client list and profile is. */
+export const quickSetups = pgTable(
+  "quick_setups",
+  {
+    id: id(),
+    userId: userId(),
+    /** The company the leads are for. */
+    company: text("company"),
+    website: text("website"),
+    /** Free text: discussions, clients, anything the user knows. */
+    notes: text("notes"),
+    /** Also look for clients in the connected Gmail and Calendar. */
+    useEmail: boolean("use_email").notNull().default(false),
+    status: text("status", { enum: ["idle", "building", "ready", "failed"] }).notNull().default("idle"),
+    progress: jsonb("progress").$type<BuildStep[]>().notNull().default([]),
+    error: text("error"),
+    /** What the company sells, in one sentence. Copied to the voice notes when the user starts the search. */
+    offer: text("offer"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }),
+    builtAt: timestamp("built_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("quick_setups_user_idx").on(t.userId)],
+);
+
+const bytea = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });
+
+/** Files added in the quick setup. Office files and text arrive as text; a PDF's bytes are dropped once it is read. */
+export const setupDocuments = pgTable(
+  "setup_documents",
+  {
+    id: id(),
+    userId: userId(),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: DOCUMENT_KINDS }).notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    text: text("text"),
+    data: bytea("data"),
+    status: text("status", { enum: ["uploading", "ready", "reading", "read", "failed"] }).notNull().default("ready"),
+    /** What the model read in it. */
+    found: jsonb("found").$type<DocumentFindings>(),
+    error: text("error"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("setup_documents_user_idx").on(t.userId)],
 );
 
 /** Six ICP sections with evidence references (I3, I4, I6). */
@@ -121,7 +189,7 @@ export const icpVersions = pgTable(
     version: integer("version").notNull(),
     sections: jsonb("sections").$type<IcpSections>().notNull(),
     gapQuestions: jsonb("gap_questions").$type<GapQuestion[]>().notNull().default([]),
-    source: text("source", { enum: ["discovery", "questionnaire"] }).notNull(),
+    source: text("source", { enum: ["discovery", "questionnaire", "setup"] }).notNull(),
     /** A draft is the unsaved output of the ICP step (version 0, at most one per user). */
     status: text("status", { enum: ["draft", "saved"] }).notNull().default("saved"),
     isCurrent: boolean("is_current").notNull().default(false),
@@ -237,8 +305,18 @@ export const leads = pgTable(
     linkedinSource: text("linkedin_source"),
     /** R2: "About {name}", 2 to 4 lines with sources. Null when the profile step has not run (older leads). */
     about: jsonb("about").$type<AboutLine[]>(),
+    /** What the company does. Null until the lookup has run, or when it found nothing. */
+    companyProfile: jsonb("company_profile").$type<CompanyProfile>(),
+    /** Set while the company lookup is queued or running; cleared when it finishes. */
+    companyRequestedAt: timestamp("company_requested_at", { withTimezone: true }),
+    /** When the lookup last finished, with or without a result. */
+    companyCheckedAt: timestamp("company_checked_at", { withTimezone: true }),
     /** What the source at reasonUrl reported. */
     reason: text("reason"),
+    /** The kind of news the reason is, named by the company lookup. Null: read it from the words (lib/signals.ts). */
+    reasonKind: text("reason_kind", { enum: SIGNALS }),
+    /** Why this company suits this user: the client it is like. Null until it has been compared with the client list. */
+    clientMatch: jsonb("client_match").$type<ClientMatch>(),
     /** What the app concluded from it. Shown as Guess and never stated as fact in a draft. */
     reasonGuess: text("reason_guess"),
     reasonUrl: text("reason_url"),
@@ -422,6 +500,8 @@ export const userOwnedTables = [
   voiceProfiles,
   icpVersions,
   clients,
+  setupDocuments,
+  quickSetups,
   googleConnections,
 ] as const;
 

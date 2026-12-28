@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { importConnectionsAction } from "../actions";
+import { tried } from "../tried";
 
 export function ConnectionsUpload({ count }: { count: number }) {
   const router = useRouter();
@@ -12,7 +13,7 @@ export function ConnectionsUpload({ count }: { count: number }) {
     <form
       action={(fd) =>
         start(async () => {
-          const r = await importConnectionsAction(fd);
+          const r = await tried(() => importConnectionsAction(fd));
           if (r.error !== undefined) setStatus({ ok: false, text: r.error });
           else {
             setStatus({ ok: true, text: `Added ${r.count.toLocaleString("en-IN")} connections. Each lead now shows who you know there.` });
@@ -21,13 +22,13 @@ export function ConnectionsUpload({ count }: { count: number }) {
         })
       }
       className="notice"
-      style={{ marginTop: 32 }}
+      style={{ marginTop: 16, maxWidth: 680, boxSizing: "border-box", alignItems: "flex-end" }}
     >
       <div style={{ flex: 1, minWidth: 260 }}>
-        <label className="lbl mono-sm" htmlFor="conn-file">
+        <label className="lbl" htmlFor="conn-file">
           {count ? `${count.toLocaleString("en-IN")} connections saved. Upload a newer file to replace them.` : "Connections.csv"}
         </label>
-        <input id="conn-file" name="file" type="file" accept=".csv,text/csv" className="field" style={{ padding: 10, fontSize: 14 }} data-testid="conn-file" />
+        <input id="conn-file" name="file" type="file" accept=".csv,text/csv" className="field" data-testid="conn-file" />
       </div>
       <button className="btn btn-primary" disabled={pending} data-testid="conn-upload">
         {pending ? "Reading the file" : "Upload"}

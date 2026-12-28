@@ -50,6 +50,7 @@ describe("Past events written as still to come", () => {
     "Atomberg pulled in Rs 596 crore on 10 December 2026, days before its IPO opened, so the workforce is about to expand.",
     "I read that Creme Castle raised its Series A on 15 December and will open stores in Delhi.",
     "The store opens on 5 January.",
+    "Pepper Lane said on 9 December it will open 45 stores by June 2027.",
   ])("leaves correct wording alone: %s", (text) => {
     expect(timingProblems(text, TODAY)).toEqual([]);
   });

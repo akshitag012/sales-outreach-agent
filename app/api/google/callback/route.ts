@@ -4,7 +4,7 @@ import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { track } from "@/lib/analytics";
 import { getGoogle } from "@/lib/google";
-import { OUTREACH_HOME } from "@/lib/roles";
+import { OUTREACH_HOME, OUTREACH_START } from "@/lib/roles";
 import { saveConnection } from "@/lib/google/tokens";
 import { exportToSheet, SHEET_FAILED, SheetPermissionError } from "@/lib/services/sheet-export";
 import { users } from "@/db/schema";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const state = req.nextUrl.searchParams.get("state");
   // Base64url never holds a dot, so what follows one says why the user was sent to Google.
   const [expected, purpose] = (req.cookies.get("g_connect_state")?.value ?? "").split(".");
-  const home = purpose === "sheet" ? "/leads" : purpose === "outreach" ? `${OUTREACH_HOME}/account` : "/connect";
+  const home = purpose === "sheet" ? "/leads" : purpose === "outreach" ? `${OUTREACH_HOME}/account` : purpose === "start" ? OUTREACH_START : "/connect";
   if (!code || !state || !expected || state !== expected) {
     return NextResponse.redirect(new URL(`${home}?error=${purpose === "sheet" ? encodeURIComponent("Google did not complete the connection. Please try again.") : "state"}`, req.url));
   }
@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
     console.error("Google connect failed", (e as Error).message);
     return NextResponse.redirect(new URL(`${home}?error=${purpose === "sheet" ? encodeURIComponent("Google did not complete the connection. Please try again.") : "exchange"}`, req.url));
   }
-  let next = purpose === "outreach" ? OUTREACH_HOME : "/setup";
+  let next = purpose === "outreach" ? OUTREACH_HOME : purpose === "start" ? `${OUTREACH_START}?gmail=connected` : "/setup";
   if (purpose === "sheet") {
     try {
       await exportToSheet(db, user.id, google);

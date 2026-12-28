@@ -19,7 +19,7 @@ The site runs on Vercel, with one Postgres database on Neon shared by all users 
    - `https://<app address>/api/auth/callback/google`
    - `https://<app address>/api/google/callback`
 3. **Vercel.** Import the GitHub repository. The first build stops, because the settings are not there yet. Add the environment variables below for Production only, so preview builds never hold the real keys.
-4. **Inngest.** Create an app, install its Vercel integration, which adds its two keys, and check that it lists 5 functions after the next deploy. If the project has Vercel Deployment Protection on, Inngest must be let through.
+4. **Inngest.** Create an app, install its Vercel integration, which adds its two keys, and check that it lists 8 functions after the next deploy. If the project has Vercel Deployment Protection on, Inngest must be let through.
 5. **Deploy.** The build checks the settings, applies the migrations, then builds. It stops with a list of what is missing.
 6. **Check.** Sign in, connect Gmail, save an ICP, run 5 leads, approve one email, and confirm the draft is in Gmail and nothing was sent.
 

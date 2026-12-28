@@ -1,4 +1,5 @@
 /** Default fixture handlers, one per pipeline step. They stand in for the model in tests and demos. */
+import { signalOf } from "@/lib/signals";
 import { readInput } from "./index";
 import { registerDefaultHandler } from "./fixture";
 import type { ClientDiscoveryVars } from "@/prompts/client-discovery";
@@ -8,6 +9,7 @@ import type { IcpSamplesVars } from "@/prompts/icp-samples";
 import type { DraftWriterVars } from "@/prompts/draft-writer";
 import type { QualityCheckVars } from "@/prompts/quality-check";
 import type { FollowUpWriterVars } from "@/prompts/follow-up-writer";
+import { DISCOVERY_ASK, DISCOVERY_ASK_SHORT } from "@/prompts/baseline-voice";
 
 const has = (s: string, words: string[]) => words.some((w) => s.toLowerCase().includes(w));
 const titleCase = (domain: string) =>
@@ -139,7 +141,7 @@ registerDefaultHandler("voice_profile", (req) => {
       opening: `Greets by first name ("${firstLine.slice(0, 30)}"), then names something specific about the company.`,
       length: `About ${avg} words in 2 or 3 short paragraphs.`,
       tone: "Friendly and direct, no jargon.",
-      ask: "Asks for a 15 minute call with a suggested week.",
+      ask: "Invites them to a 20 minute call, as a statement at the end.",
       avoid: ["I hope this email finds you well", "Long introductions about us"],
     },
   };
@@ -186,9 +188,12 @@ registerDefaultHandler("lead_research", (req) => {
     excludedCompanies: string[];
     excludedDomains: string[];
     foundThisRun: string[];
+    sideBySide?: { search: number } | null;
   }>(req.user);
   const taken = new Set([...v.excludedCompanies, ...v.foundThisRun].map((c) => c.toLowerCase()));
-  const pick = RESEARCH_POOL.find((p) => !taken.has(p.company.toLowerCase()) && !v.excludedDomains.includes(p.domain));
+  // Searches that run side by side each take the next one in line, as they would each find another company.
+  const free = RESEARCH_POOL.filter((p) => !taken.has(p.company.toLowerCase()) && !v.excludedDomains.includes(p.domain));
+  const pick = free[(v.sideBySide?.search ?? 1) - 1];
   if (!pick) return { json: { none: true, why: "no more companies in the fixture pool" } };
   return { json: fixtureLeadJson(pick, v.today), searchResults: fixtureSearchResults(pick), webSearches: 3 };
 });
@@ -233,6 +238,13 @@ export function fixtureSearchResults(p: PoolEntry) {
 
 /* ---------- Draft writer and quality check ---------- */
 
+/** "We do this now for a hotel chain." The name only when the user allowed it. */
+function similarWorkLine(w: DraftWriterVars["similarWork"]) {
+  if (!w) return "";
+  const kind = /^(an?|the) /i.test(w.what) ? w.what : `${/^[aeiou]/i.test(w.what) ? "an" : "a"} ${w.what.charAt(0).toLowerCase()}${w.what.slice(1)}`;
+  return `${w.relation === "current" ? "We do this now for" : "We have done this for"} ${w.name ?? kind}.`;
+}
+
 registerDefaultHandler("draft_writer", (req) => {
   const v = readInput<DraftWriterVars>(req.user);
   const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
@@ -241,8 +253,8 @@ registerDefaultHandler("draft_writer", (req) => {
   const noGreeting = notes.includes("greeting");
   const prior = v.priorContact[0];
   const offer = v.whatWeSell[0]?.toLowerCase() ?? "teams like yours";
-  const ask = "Would a 20 minute call next week be useful?";
   if (v.channel === "linkedin") {
+    const ask = DISCOVERY_ASK_SHORT;
     const body = `${noGreeting ? "" : `Hi ${first}, `}saw that ${v.lead.reason} ${ask}`.trim();
     return { json: { subject: null, body } };
   }
@@ -251,7 +263,8 @@ registerDefaultHandler("draft_writer", (req) => {
     prior ? `It has been a while since we last spoke (${prior.subject}, ${prior.date.slice(0, 7)}).` : "",
     v.personaCaresAbout ? `Teams at that stage often worry about ${v.personaCaresAbout.toLowerCase()}.` : "",
     shorter ? "" : `We work with ${offer}, and ${v.voice.hookText ? v.voice.hookText : "we keep it simple for your side"}.`,
-    ask,
+    similarWorkLine(v.similarWork),
+    DISCOVERY_ASK,
   ].filter(Boolean);
   const body = `${noGreeting ? "" : `Hi ${first},\n\n`}${lines.join(" ")}`;
   return { json: { subject: `${v.lead.company} and a quick idea`, body } };
@@ -270,7 +283,7 @@ registerDefaultHandler("follow_up_writer", (req) => {
   const v = readInput<FollowUpWriterVars>(req.user);
   const first = (v.lead.stakeholderName ?? "there").split(" ")[0];
   const point = v.stepPurpose.split(/[:.]/)[0]!.toLowerCase();
-  const ask = "Would a 20 minute call next week be useful?";
+  const ask = "The 20 minute call is still on offer, whenever suits you.";
   if (v.channel === "linkedin") {
     return { json: { subject: null, body: `Hi ${first}, following up on my note about ${v.lead.company}. One more thought: ${point}. ${ask}` } };
   }
@@ -319,6 +332,24 @@ registerDefaultHandler("person_profile", (req) => {
   };
 });
 
+/* ---------- What the company does ---------- */
+
+registerDefaultHandler("company_profile", (req) => {
+  const v = readInput<{ company: string; pages: { url: string }[]; reason: string | null }>(req.user);
+  const does: Record<string, [string, string, string]> = {
+    "Helio Health": ["Runs diagnostic centres in Karnataka", "runs diagnostic centres and home sample collection for hospitals and families.", "Diagnostics"],
+    KiteKart: ["Same day delivery for online shops", "delivers parcels the same day for online shops.", "Logistics"],
+    "Ridgeline Learning": ["Online certificates for working engineers", "sells online certificate courses to working engineers and their employers.", "Education"],
+    "Copperleaf Bank": ["Private bank for small businesses", "lends to small businesses and runs their current accounts and payroll.", "Banking"],
+  };
+  const [short, text, industry] = does[v.company] ?? ["Business software for factories", "makes software that factories use to plan shifts and maintenance.", "Software"];
+  const url = v.pages[0]?.url ?? "https://news.example.test/profile";
+  return {
+    json: { short, summary: `${v.company} ${text}`, industry, size: v.pages.length ? "400 staff" : null, place: v.pages.length ? "Pune, India" : null, url, reasonKind: signalOf(v.reason) },
+    ...(v.pages.length ? {} : { searchResults: [{ url, title: v.company, excerpt: `${v.company} ${text}` }], webSearches: 1 }),
+  };
+});
+
 /* ---------- Email lookup (R4), on request for one lead ---------- */
 
 registerDefaultHandler("email_lookup", (req) => {
@@ -329,3 +360,8 @@ registerDefaultHandler("email_lookup", (req) => {
   if (v.domain === "helio-health.test") return { json: { email: null, kind: null, sourceUrl: null }, searchResults: [page], webSearches: 3 };
   return { json: { email: `${first}.${last}@${v.domain}`, kind: "person", sourceUrl: page.url }, searchResults: [page], webSearches: 1 };
 });
+
+/* ---------- Quick setup and client matching ---------- */
+
+import "./fixture-intake";
+import "./fixture-match";

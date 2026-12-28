@@ -8,20 +8,25 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/db";
 import { getCurrentIcp } from "@/db/queries/scoped";
-import { evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
+import { clients, evidence, feedbackNotes, leads, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { runStep } from "@/lib/llm";
 import { domainOf } from "@/lib/domains";
-import { getAccessToken } from "@/lib/google/tokens";
+import { hasNoSignIn } from "@/lib/services/workspaces";
+import { getAccessToken, GoogleNotConnectedError, withAccessToken } from "@/lib/google/tokens";
 import type { GoogleApi } from "@/lib/google/types";
+import { gate, type Gate } from "@/lib/gate";
+import { givesAway, hintsAt, namesCompany, withoutName } from "@/lib/client-names";
+import type { Client } from "@/lib/services/clients";
+import { companyKey } from "@/lib/services/connections";
 import { confirmedNotes, EDIT_TO_LEARN, getVoiceProfile, learnFromEdit } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
 import { editDistance, wordCount } from "@/lib/text";
-import type { ContactLine, QualityResult } from "@/lib/types";
+import { NOT_KNOWN, type ClientMatch, type ContactLine, type QualityResult } from "@/lib/types";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
-import { BASELINE_VOICE } from "@/prompts/baseline-voice";
+import { BASELINE_VOICE, DISCOVERY_ASK, DISCOVERY_ASK_SHORT } from "@/prompts/baseline-voice";
 import { voiceProblems } from "@/lib/voice-lint";
 import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
@@ -92,11 +97,17 @@ export async function recentFeedback(db: Db, userId: string, limit = FEEDBACK_NO
   return rows.map((r) => r.text);
 }
 
-/** D2: earlier emails and meetings with the lead's company, from Gmail and Calendar. Headers only. */
+/** D2: earlier emails and meetings with the lead's company, from Gmail and Calendar. Headers only. None without a Google connection. */
 export async function priorContact(db: Db, userId: string, lead: Lead, deps: DraftDeps): Promise<PriorContact> {
   const domain = lead.domain ?? (lead.website ? domainOf(lead.website) : null);
   if (!domain) return [];
-  const token = await getAccessToken(db, userId, deps.google);
+  let token: string;
+  try {
+    token = await getAccessToken(db, userId, deps.google);
+  } catch (e) {
+    if (e instanceof GoogleNotConnectedError) return [];
+    throw e;
+  }
   const [from, to] = await Promise.all([
     deps.google.searchMessages(token, `from:@${domain} newer_than:2y`, 5),
     deps.google.searchMessages(token, `to:@${domain} newer_than:2y`, 5),
@@ -119,9 +130,44 @@ export async function priorContact(db: Db, userId: string, lead: Lead, deps: Dra
 }
 
 /**
+ * The user's own work for the client this lead is like, for the message. Only for a client they work with or worked with,
+ * and without its name unless the user allowed that. Null when what is known would give the client away.
+ */
+export function similarWorkFor(match: ClientMatch | null, list: Client[]): DraftWriterVars["similarWork"] {
+  if (!match?.client || match.strength === "none") return null;
+  // The list may have changed since the lead was compared, so it decides, not the stored match.
+  const key = companyKey(match.client);
+  const c = list.find((x) => companyKey(x.company) === key);
+  if (!c?.about || (c.relation !== "current" && c.relation !== "past") || givesAway(c.about, c.company, c.domain)) return null;
+  const work = c.work && (c.nameable ? c.work : withoutName(c.work, c.company, c.domain));
+  return { what: c.about, relation: c.relation, work: work || null, name: c.nameable ? c.company : null };
+}
+
+/** Client names to keep out of a message, and the words that may stand in it all the same. */
+export type Unnamed = { clients: { company: string; example: boolean }[]; known: string };
+
+/**
+ * Clients the user has not allowed in messages, except where their own words for messages, or the lead's news, name
+ * them. A client taken off the list counts too: the profile may still mention it.
+ */
+function unnamed(all: Client[], allowed: (string | null | undefined)[]): Unnamed {
+  const known = allowed.filter(Boolean).join("\n");
+  return { clients: all.filter((c) => !c.nameable && !namesCompany(known, c.company)).map((c) => ({ company: c.company, example: c.relation === "example" })), known };
+}
+
+/** The clients a text names, or gives away with a part of their name. Of an example only the whole name counts. */
+const namedIn = (text: string, o: Unnamed) => o.clients.filter((c) => (c.example ? namesCompany(text, c.company) : hintsAt(text, c.company, o.known))).map((c) => c.company);
+
+/**
  * D3: writes, checks, and rewrites once with the problems found. Returns the last attempt and
  * its quality result; a draft that fails twice comes back with pass false and is flagged.
  */
+/** LinkedIn notes end with the short form of the ask, so they fit. Where the whole sentence fits too, it is used. */
+export function wholeAsk(body: string): string {
+  const whole = body.replace(DISCOVERY_ASK_SHORT, DISCOVERY_ASK);
+  return whole.length < LINKEDIN_MAX_CHARS ? whole : body;
+}
+
 export async function writeChecked(
   db: Db,
   userId: string,
@@ -135,6 +181,8 @@ export async function writeChecked(
     avoid?: string[];
     /** The user's hook. It wins over the baseline, so a quiz may ask several questions. */
     hook?: boolean;
+    /** Clients the message must not name. */
+    unnamed?: Unnamed;
     checkVars: Omit<QualityCheckVars, "channel" | "subject" | "body">;
   },
 ): Promise<{ written: Written; quality: QualityResult }> {
@@ -144,12 +192,14 @@ export async function writeChecked(
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
     // Baseline voice checks run on the model's own text, before the app adds the sign off.
-    const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook });
+    const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook, company: o.checkVars.lead.company });
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
+    if (o.channel === "linkedin") written = { ...written, body: wholeAsk(written.body) };
     const { today, lead, evidence } = o.checkVars;
     reasons = [
       ...voice,
       ...limitProblems(o.channel, written),
+      ...(o.unnamed ? namedIn(`${written.subject ?? ""}\n${written.body}`, o.unnamed) : []).map((c) => `It names ${c}, a client you have not allowed in messages. Describe them without the name.`),
       ...timingProblems(`${written.subject ?? ""}\n${written.body}`, today, [lead.reason ?? "", ...evidence.map((e) => e.quote ?? "")]),
     ];
     if (reasons.length === 0) {
@@ -178,13 +228,14 @@ async function leadEvidence(db: Db, userId: string, leadId: string) {
 }
 
 async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps, withPrior: boolean) {
-  const [user, icp, voice, notes, ev, prior] = await Promise.all([
+  const [user, icp, voice, notes, ev, prior, all] = await Promise.all([
     db.query.users.findFirst({ where: eq(users.id, userId) }),
     getCurrentIcp(db, userId),
     getVoiceProfile(db, userId),
     recentFeedback(db, userId),
     leadEvidence(db, userId, lead.id),
     withPrior ? priorContact(db, userId, lead, deps) : Promise.resolve([] as PriorContact),
+    db.query.clients.findMany({ where: eq(clients.userId, userId) }),
   ]);
   const persona = icp?.sections.whoToContact.find(
     (c: ContactLine) => c.subPersona.toLowerCase() === (lead.subPersona ?? "").toLowerCase(),
@@ -198,9 +249,14 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
   };
   const today = (deps.now?.() ?? new Date()).toISOString().slice(0, 10);
   const { fact, guess } = reasonOf(lead);
-  return {
+  const { offer, proof } = voiceVars.notes;
+  // What the user wrote for messages, and the news with a source, may name a client. Feedback ("never mention Acme"),
+  // example emails and the app's guesses are no permission.
+  const quiet = unnamed(all, [offer, proof, voiceVars.hookText, lead.warmIntro, lead.company, lead.stakeholderName, fact, ...ev.map((e) => e.quote)]);
+  const clean = (text: string | null) => !text || namedIn(text, quiet).length === 0;
+  const vars = {
     today,
-    sender: { name: user?.name ?? null, email: user?.email ?? "" },
+    sender: { name: user?.name ?? null, email: user && !hasNoSignIn(user.email) ? user.email : "" },
     lead: {
       company: lead.company,
       website: lead.website,
@@ -209,19 +265,21 @@ async function writerContext(db: Db, userId: string, lead: Lead, deps: DraftDeps
       subPersona: lead.subPersona,
       // The date may have passed since the lead was researched.
       reason: fact && correctReason(fact, today, ev.map((e) => e.quote ?? "")),
-      reasonGuess: guess,
+      reasonGuess: clean(guess) ? guess : null,
       reasonUrl: lead.reasonUrl,
       reasonDate: lead.reasonDate,
-      about: lead.about ?? [],
+      about: (lead.about ?? []).filter((a) => !a.guess || clean(a.text)),
     },
-    personaCaresAbout: persona?.caresAbout ?? null,
+    personaCaresAbout: persona && persona.caresAbout !== NOT_KNOWN ? persona.caresAbout : null,
     whatWeSell: icp?.sections.whoWeSellTo.map((l) => l.text) ?? [],
     evidence: ev,
     voice: voiceVars,
     priorContact: prior,
     feedbackNotes: notes,
     warmIntro: lead.warmIntro ?? null,
+    similarWork: similarWorkFor(lead.clientMatch, all.filter((c) => c.kept)),
   };
+  return { vars, unnamed: quiet };
 }
 
 const MAX_STEP = 3;
@@ -282,7 +340,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
     return [];
   }
   try {
-    const ctx = await writerContext(db, userId, lead, deps, step === 0);
+    const { vars: ctx, unnamed } = await writerContext(db, userId, lead, deps, step === 0);
     const strategy = step > 0 ? await getStrategyOrDefault(db, userId) : null;
     const out: Message[] = [];
     for (const channel of missing) {
@@ -333,12 +391,15 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
         company: lead.company,
         avoid: ctx.voice.notes.avoid,
         hook: !!ctx.voice.hookText,
+        unnamed,
         checkVars: {
           today: ctx.today,
           lead: { company: lead.company, stakeholderName: lead.stakeholderName, reason: ctx.lead.reason },
           guesses: [ctx.lead.reasonGuess, ...ctx.lead.about.filter((a) => a.guess).map((a) => a.text)].filter((g): g is string => !!g),
           evidence: ctx.evidence.map((e) => ({ url: e.url, quote: e.quote })),
           priorContact: checkPrior,
+          similarWork: ctx.similarWork ?? null,
+          senderProof: ctx.voice.notes.proof ?? null,
         },
       });
       const msg = await db.transaction(async (tx) => {
@@ -424,16 +485,35 @@ export async function requestDrafts(db: Db, userId: string, leadIds?: string[], 
   return rows.map((r) => r.id);
 }
 
-/** Runs queued drafts one lead at a time; one lead's failure does not stop the others. */
-export async function draftLeads(db: Db, userId: string, leadIds: string[], deps: DraftDeps) {
+/** Leads whose drafts are written side by side. */
+export const DRAFTS_AT_ONCE = 3;
+
+/**
+ * Runs queued drafts, a few leads at once; one lead's failure does not stop the others. Callers that hand over leads as
+ * they come in share one gate. `before` runs ahead of each lead's own draft.
+ */
+export async function draftLeads(
+  db: Db,
+  userId: string,
+  leadIds: string[],
+  deps: DraftDeps,
+  o: { gate?: Gate; before?: (leadId: string) => Promise<unknown> } = {},
+) {
+  const through = o.gate ?? gate(DRAFTS_AT_ONCE);
   let ok = 0;
-  for (const id of leadIds) {
-    try {
-      ok += (await draftLeadMessages(db, userId, id, deps)).length;
-    } catch (e) {
-      console.error(`Draft for lead ${id} failed`, (e as Error).message);
-    }
-  }
+  await Promise.all(
+    leadIds.map(async (id) => {
+      try {
+        const written = await through(async () => {
+          await o.before?.(id);
+          return draftLeadMessages(db, userId, id, deps);
+        });
+        ok += written.length;
+      } catch (e) {
+        console.error(`Draft for lead ${id} failed`, (e as Error).message);
+      }
+    }),
+  );
   return { drafted: ok };
 }
 
@@ -511,6 +591,7 @@ async function activeMessage(db: Db, userId: string, messageId: string) {
 /**
  * D4, D5, D7: approves a draft, optionally edited. An email becomes a Gmail draft addressed to
  * the lead (drafts.create); nothing is sent. A LinkedIn message is stored for Copy and open.
+ * With saveToGmail false an email is stored the same way, for a user who copies it and sends it themselves.
  */
 export async function approveMessage(
   db: Db,
@@ -518,6 +599,8 @@ export async function approveMessage(
   messageId: string,
   edits: { subject?: string | null; body?: string },
   deps: DraftDeps,
+  /** Without Gmail the user copies an approved email and sends it from their own email app. */
+  opts: { saveToGmail?: boolean } = {},
 ) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (!ACTIVE.includes(msg.status)) throw new DraftError("This draft is no longer waiting for approval");
@@ -532,28 +615,23 @@ export async function approveMessage(
   const distance = editDistance(msg.generatedText, body) + (subject !== null ? editDistance(msg.subject ?? "", subject) : 0);
 
   let gmail: { draftId: string; messageId: string; threadId: string } | null = null;
-  if (msg.channel === "email") {
-    const to = msg.toEmail ?? lead.email;
-    if (!to) throw new DraftError("This lead has no email address");
-    const token = await getAccessToken(db, userId, deps.google);
-    let replyTo: { threadId?: string; inReplyTo?: string } = {};
-    if (msg.stepNumber > 0) {
-      const first = await db.query.messages.findFirst({
-        where: and(
-          eq(messages.userId, userId),
-          eq(messages.leadId, lead.id),
-          eq(messages.stepNumber, 0),
-          eq(messages.channel, "email"),
-          eq(messages.status, "sent"),
-        ),
-      });
-      if (first?.gmailThreadId) {
-        // Reply in the same Gmail thread, after the latest message in it.
-        const thread = await deps.google.getThread(token, first.gmailThreadId);
-        replyTo = { threadId: first.gmailThreadId, inReplyTo: thread.at(-1)?.rfcMessageId };
-      }
-    }
-    gmail = await deps.google.createDraft(token, { to, subject: subject!, body, ...replyTo });
+  const to = msg.channel === "email" ? (msg.toEmail ?? lead.email) : null;
+  if (msg.channel === "email" && !to) throw new DraftError("This lead has no email address");
+  if (to && opts.saveToGmail !== false) {
+    const first =
+      msg.stepNumber > 0
+        ? await db.query.messages.findFirst({
+            where: and(eq(messages.userId, userId), eq(messages.leadId, lead.id), eq(messages.stepNumber, 0), eq(messages.channel, "email"), eq(messages.status, "sent")),
+          })
+        : null;
+    gmail = await withAccessToken(db, userId, deps.google, async (token) => {
+      // A follow up replies in the same Gmail thread, after the latest message in it.
+      const threadId = first?.gmailThreadId;
+      const replyTo = threadId ? { threadId, inReplyTo: (await deps.google.getThread(token, threadId)).at(-1)?.rfcMessageId } : {};
+      return deps.google.createDraft(token, { to, subject: subject!, body, ...replyTo });
+    }).catch((e) => {
+      throw e instanceof GoogleNotConnectedError ? new DraftError("The app can no longer reach your Gmail, so the email was not saved there. Connect Gmail again, then approve it once more.") : e;
+    });
   }
 
   const [updated] = await db
@@ -703,7 +781,7 @@ export async function nextTouchAfter(db: Db, userId: string, leadId: string, ste
   return new Date(Math.max(start.getTime() + next.delayDays * day, at.getTime() + day));
 }
 
-/** T4: the user marks a message as sent (LinkedIn), or Gmail sync finds it sent (T1). */
+/** T4: the user marks a message they sent themselves, or Gmail sync finds it sent (T1). */
 export async function markMessageSent(db: Db, userId: string, messageId: string, at = new Date(), gmailMessageId?: string) {
   const { msg, lead } = await activeMessage(db, userId, messageId);
   if (msg.status !== "approved") throw new DraftError("Only an approved message can be marked as sent");
@@ -721,5 +799,5 @@ export async function markMessageSent(db: Db, userId: string, messageId: string,
       .set({ outreachStatus: "sent", currentStep: step, lastOutreachAt: at, nextTouchAt })
       .where(and(eq(leads.userId, userId), eq(leads.id, lead.id)));
   }
-  await track(db, userId, "message_sent_detected", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, manual: msg.channel === "linkedin" });
+  await track(db, userId, "message_sent_detected", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, manual: !gmailMessageId });
 }

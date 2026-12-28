@@ -60,6 +60,20 @@ export async function getAccessToken(db: Db, userId: string, google: GoogleApi):
   return fresh.accessToken;
 }
 
+/**
+ * Runs a call with the user's token. After access is removed, the stored token looks valid for up to an hour while Google
+ * answers 401. The token is then renewed once, which fails with GoogleNotConnectedError when access has really ended.
+ */
+export async function withAccessToken<T>(db: Db, userId: string, google: GoogleApi, call: (token: string) => Promise<T>): Promise<T> {
+  try {
+    return await call(await getAccessToken(db, userId, google));
+  } catch (e) {
+    if ((e as { status?: number }).status !== 401) throw e;
+    await db.update(googleConnections).set({ expiresAt: null }).where(eq(googleConnections.userId, userId));
+    return call(await getAccessToken(db, userId, google));
+  }
+}
+
 /** The Gmail address the user connected, or null. */
 export async function connectedEmail(db: Db, userId: string) {
   return (await db.query.googleConnections.findFirst({ where: eq(googleConnections.userId, userId) }))?.googleEmail ?? null;

@@ -185,13 +185,13 @@ const HOME_HEALTH: SampleBusiness = {
     {
       name: "Ritika", title: "CHRO", company: "Halcyon Software", domain: "halcyon-software.test",
       subject: "Parents of Halcyon's new joiners in Noida",
-      body: "Hi Ritika,\n\nSaw Halcyon added about 600 people in Noida this year. Many of them have parents in other cities, and a parent's illness is one of the biggest reasons people take long leave.\n\nWe run a parent care benefit: nurses, physiotherapists and doctor visits at home for employees' parents, with a care manager for each family. Veridian rolled it out to 4,200 people last year.\n\nWorth 20 minutes next week to see if it fits your benefits plan?\n\nAtishay",
+      body: "Hi Ritika,\n\nSaw Halcyon added about 600 people in Noida this year. Many of them have parents in other cities, and a parent's illness is one of the biggest reasons people take long leave.\n\nWe run a parent care benefit: nurses, physiotherapists and doctor visits at home for employees' parents, with a care manager for each family. Veridian rolled it out to 4,200 people last year.\n\nWould love to do a 20 minute discovery call to understand where you are with the benefits plan and find ways to work together.\n\nAtishay",
       reply: "Hi Atishay, this is timely, we are redoing our benefits for April. Can you do Thursday 4pm?", daysAgo: 30,
     },
     {
       name: "Vivek", title: "Head of Total Rewards", company: "Saffire Logistics", domain: "saffire-logistics.test",
       subject: "Elder care for Saffire's warehouse managers",
-      body: "Hi Vivek,\n\nYour warehouse managers in Bhiwandi and Hosur work long shifts far from home. When a parent falls ill, they often have no one on the ground.\n\nWe arrange nursing, physiotherapy and lab tests at home for their parents, booked through one care manager. Lotus Lane started a pilot for 900 store managers in October.\n\nOpen to a short call to see if a pilot makes sense for Saffire?\n\nAtishay",
+      body: "Hi Vivek,\n\nYour warehouse managers in Bhiwandi and Hosur work long shifts far from home. When a parent falls ill, they often have no one on the ground.\n\nWe arrange nursing, physiotherapy and lab tests at home for their parents, booked through one care manager. Lotus Lane started a pilot for 900 store managers in October.\n\nI'd love to do a 20 minute call to understand where you are and see if a pilot makes sense for Saffire.\n\nAtishay",
       reply: "Yes, please send a note I can share with our CFO, and let's speak next week.", daysAgo: 42,
     },
     {
@@ -215,7 +215,7 @@ const HOME_HEALTH: SampleBusiness = {
     {
       name: "Manish", title: "VP, HR", company: "Brightwater Engineering", domain: "brightwater-eng.test",
       subject: "Health camps and lab tests at Brightwater's plants",
-      body: "Hi Manish,\n\nWe run annual health camps and on-site lab tests for manufacturing teams, like Ridgeway Pharma's 1,800 workers in Hyderabad and Vizag. Reports go to each worker on their phone, and HR gets a summary.\n\nWorth a quick call before you plan next year's camps?\n\nAtishay",
+      body: "Hi Manish,\n\nWe run annual health camps and on-site lab tests for manufacturing teams, like Ridgeway Pharma's 1,800 workers in Hyderabad and Vizag. Reports go to each worker on their phone, and HR gets a summary.\n\nWould love to do a 20 minute call to understand where you are with next year's camps.\n\nAtishay",
       reply: "Sure, send me some dates in the first week of next month.", daysAgo: 90,
     },
   ],
@@ -357,13 +357,13 @@ const AI_COACHING: SampleBusiness = {
     {
       name: "Smita", title: "Head of L&D", company: "Northgate Insurance", domain: "northgate-insurance.test",
       subject: "Gen AI for Northgate's branch heads",
-      body: "Hi Smita,\n\nSaw Northgate announced an AI first claims process. The branch heads who have to make it work usually get the least time to learn it.\n\nI run a one day workshop for leaders: what changes in their team's work, use cases built from your own reports, and a 30 day plan. Ashoka Ridge ran it for 35 leaders last quarter.\n\nWorth 20 minutes to see if it fits your Q1 calendar?\n\nAtishay",
+      body: "Hi Smita,\n\nSaw Northgate announced an AI first claims process. The branch heads who have to make it work usually get the least time to learn it.\n\nI run a one day workshop for leaders: what changes in their team's work, use cases built from your own reports, and a 30 day plan. Ashoka Ridge ran it for 35 leaders last quarter.\n\nWould love to do a 20 minute discovery call to understand where you are with the branch heads and find ways to work together.\n\nAtishay",
       reply: "Hi Atishay, yes, this is on our list for Q1. Does Friday 11am work?", daysAgo: 28,
     },
     {
       name: "Rohit", title: "CHRO", company: "Peregrine Pharma", domain: "peregrine-pharma.test",
       subject: "AI fluency for Peregrine's medical reps managers",
-      body: "Hi Rohit,\n\nYour field managers write call notes, plans and reports every week, which is where AI saves the most time first.\n\nI ran a 3 session AI fluency programme for 60 sales and marketing leaders at Marigold, with an adoption plan per team. Happy to share what changed after 30 days.\n\nOpen to a short call next week?\n\nAtishay",
+      body: "Hi Rohit,\n\nYour field managers write call notes, plans and reports every week, which is where AI saves the most time first.\n\nI ran a 3 session AI fluency programme for 60 sales and marketing leaders at Marigold, with an adoption plan per team. Happy to share what changed after 30 days.\n\nI'd love to do a 20 minute call to understand where you are and find ways to work together.\n\nAtishay",
       reply: "Interesting. Please share the Marigold outcomes and let's talk Tuesday.", daysAgo: 40,
     },
     {
@@ -375,13 +375,13 @@ const AI_COACHING: SampleBusiness = {
     {
       name: "Tanvi", title: "Founder", company: "Launchpad Collective", domain: "launchpad-collective.test",
       subject: "AI sprints for Launchpad's next cohort",
-      body: "Hi Tanvi,\n\nCongrats on the new cohort. Founders get the most out of AI when they build with it on their own product in week one, not in theory.\n\nI run a 4 part AI sprint series for founder cohorts, like Foundry Ninety's 24 founders in Bengaluru. Could we find 15 minutes to see if it fits your calendar?\n\nAtishay",
+      body: "Hi Tanvi,\n\nCongrats on the new cohort. Founders get the most out of AI when they build with it on their own product in week one, not in theory.\n\nI run a 4 part AI sprint series for founder cohorts, like Foundry Ninety's 24 founders in Bengaluru. Would love to do a 20 minute call to understand where you are with the cohort calendar.\n\nAtishay",
       reply: "Yes, would love this for the January cohort. Calling you tomorrow.", daysAgo: 66,
     },
     {
       name: "Harish", title: "VP, Operations", company: "Kingfisher Freight", domain: "kingfisher-freight.test",
       subject: "AI for Kingfisher's hub managers",
-      body: "Hi Harish,\n\nHub managers spend hours on shift plans and exception reports. A half day workshop on AI in operations helped Lakeshore's 40 hub managers in Chennai cut that time.\n\nWould a short call to see if it applies to your hubs be useful?\n\nAtishay",
+      body: "Hi Harish,\n\nHub managers spend hours on shift plans and exception reports. A half day workshop on AI in operations helped Lakeshore's 40 hub managers in Chennai cut that time.\n\nWould love to do a 20 minute discovery call to understand where you are with the hubs and find ways to work together.\n\nAtishay",
       reply: "Sure, send me a couple of slots next week.", daysAgo: 81,
     },
   ],

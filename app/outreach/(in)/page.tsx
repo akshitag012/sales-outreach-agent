@@ -1,27 +1,52 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
-import { canSetUp, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { reasonOf } from "@/lib/claims";
+import { isAway } from "@/lib/ooo";
+import { OUTREACH_PROFILE, OUTREACH_SIGN_IN, OUTREACH_START } from "@/lib/roles";
+import { needsSetup } from "@/lib/services/quick-setup";
 import { LEADS_SHOWN, userView, type LeadRow } from "@/lib/services/user-view";
 import { localParts } from "@/lib/today";
-import type { CardMessage, LeadProps } from "./lead-detail";
+import type { ClientRelation } from "@/lib/types";
+import { DescribeCompanies } from "./describe";
 import { LeadList } from "./lead-list";
+import type { CardMessage, LeadProps } from "./lead-parts";
 import { RefreshWhile } from "./refresh";
+import { SearchStrip, stripFor } from "./search-strip";
 
 export const metadata = { title: "Leads" };
 
 const dateOf = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
+const day = (iso: string) => dateOf(iso, { day: "numeric", month: "short" });
+/** The year matters more than the day once it is not this one. */
+const newsDay = (iso: string, today: string) => (iso.slice(0, 4) === today.slice(0, 4) ? day(iso) : dateOf(iso, { month: "short", year: "numeric" }));
+
+/** The stored text is written for the logs. */
+function draftProblem(error: string | null): string | null {
+  if (!error) return null;
+  if (/gmail draft was deleted/i.test(error)) return "The Gmail draft was deleted before it was sent. You can have a new one written.";
+  if (/no email or linkedin/i.test(error)) return "There is no email address or LinkedIn profile for this person. Add an email under Contact details, then try again.";
+  if (/not connected/i.test(error)) return "Gmail is not connected, so the app could not check for earlier emails with them. Connect Gmail, then try again.";
+  return "Something went wrong while it was being written. Nothing was sent.";
+}
 
 /** Only what the page shows goes to the browser. */
-function propsFor(r: LeadRow, tz: string): LeadProps {
+function propsFor(r: LeadRow, today: string, tz: string): LeadProps {
   const l = r.lead;
+  const { fact, guess } = reasonOf(l);
+  const thread = r.sent.findLast((m) => m.channel === "email" && m.gmailThreadId)?.gmailThreadId;
   return {
     isNew: r.isNew,
-    added: dateOf(r.added, { day: "numeric", month: "short" }),
+    added: day(r.added),
     state: r.state,
     drafting: r.drafting,
     status: r.status,
+    act: r.act,
+    fresh: r.fresh,
     lists: r.lists,
     skipped: r.skipped,
+    askReply: r.askReply,
+    reply: r.reply && { on: r.reply.on && day(r.reply.on), answered: r.reply.answered, url: thread ? `https://mail.google.com/mail/u/0/#all/${thread}` : null },
     lead: {
       id: l.id,
       company: l.company,
@@ -32,15 +57,20 @@ function propsFor(r: LeadRow, tz: string): LeadProps {
       emailSource: l.emailSource,
       linkedinUrl: l.linkedinUrl,
       about: l.about,
-      reason: l.reason,
-      reasonGuess: l.reasonGuess,
+      fact,
+      guess,
       reasonUrl: l.reasonUrl,
-      reasonDate: l.reasonDate,
+      reasonOn: l.reasonDate ? { short: newsDay(l.reasonDate, today), long: dateOf(l.reasonDate, { day: "numeric", month: "long", year: "numeric" }) } : null,
       // Turning down a lead on the setup pages is the same verdict.
       fitFeedback: l.outreachStatus === "rejected" ? "bad" : l.fitFeedback,
       fitNote: l.fitNote ?? l.rejectedReason,
       warmIntro: l.warmIntro,
-      draftError: l.draftError,
+      draftProblem: draftProblem(l.draftError),
+      companyProfile: l.companyProfile,
+      match: r.match && { why: r.match.why, client: r.match.client, relation: r.match.relation, strength: r.match.strength },
+      kind: r.kind,
+      looking: r.looking,
+      awayUntil: isAway(l.oooUntil, today) ? day(l.oooUntil!) : null,
     },
     messages: r.messages.map(
       (m): CardMessage => ({
@@ -49,7 +79,9 @@ function propsFor(r: LeadRow, tz: string): LeadProps {
         stepNumber: m.stepNumber,
         subject: m.subject,
         body: m.approvedText ?? m.generatedText,
+        to: m.toEmail ?? l.email,
         status: m.status as CardMessage["status"],
+        inGmail: m.status === "approved" && !!m.gmailDraftId,
         flagged: m.status === "flagged" ? (m.quality?.reasons ?? []) : [],
       }),
     ),
@@ -59,83 +91,114 @@ function propsFor(r: LeadRow, tz: string): LeadProps {
       stepNumber: m.stepNumber,
       subject: m.subject,
       body: m.approvedText ?? m.generatedText,
-      on: m.sentAt ? dateOf(localParts(m.sentAt, tz).date, { day: "numeric", month: "short" }) : null,
+      on: m.sentAt ? day(localParts(m.sentAt, tz).date) : null,
     })),
-    warm: r.warm,
+    warm: r.warm.map((c) => ({ fullName: c.fullName, position: c.position, connectedOn: c.connectedOn })),
   };
 }
 
-/** Outreach AI: every lead on one page, collapsed. Opening one shows its details, drafts and the verdict buttons. */
+const leads = (n: number, what = "") => `${n} ${what}${n === 1 ? "lead" : "leads"}`;
+
+function headline({ newToday, counts }: { newToday: number; counts: { all: number; todo: number } }, searching: boolean, drafting: boolean) {
+  if (!counts.all) return searching ? "Finding your first leads" : "No leads yet";
+  if (newToday && counts.todo) return `${leads(newToday, "new ")} today, ${counts.todo} waiting for you`;
+  if (counts.todo) return `${leads(counts.todo)} waiting for you`;
+  if (newToday) return `${leads(newToday, "new ")} today${searching || drafting ? "" : ", none waiting for you"}`;
+  return "Nothing is waiting for you";
+}
+
+/** The clients the leads are compared with, the ones the user knows best first. */
+function MatchedOn({ clients }: { clients: { company: string; relation: ClientRelation }[] }) {
+  const of = (...r: ClientRelation[]) => clients.filter((c) => r.includes(c.relation));
+  const worked = of("current", "past");
+  const [lead, list] = worked.length
+    ? ["Matched on your work with", [...worked, ...of("talking")]]
+    : of("talking").length
+      ? ["Matched on your talks with", of("talking")]
+      : ["Matched on companies like", clients];
+  if (!list.length) {
+    return (
+      <p data-testid="matched-on">
+        <Link href={OUTREACH_PROFILE}>Add the companies you work with</Link>, so each lead can say which one it is like.
+      </p>
+    );
+  }
+  const names = list.slice(0, 2).map((c) => c.company);
+  const more = list.length - names.length;
+  return (
+    <p data-testid="matched-on">
+      {lead} <b>{names[0]}</b>
+      {names[1] && (
+        <>
+          {more ? ", " : " and "}
+          <b>{names[1]}</b>
+        </>
+      )}
+      {more > 0 && ` and ${more} more`}. <Link href={OUTREACH_PROFILE}>Edit</Link>
+    </p>
+  );
+}
+
+/** Outreach AI: every lead on one page, collapsed. Opening one shows why it was picked, its drafts and the verdict buttons. */
 export default async function LeadsPage(props: PageProps<"/outreach">) {
-  const { db, user, role, actingAs } = await requireUser(OUTREACH_SIGN_IN);
+  const { db, user, actingAs } = await requireUser(OUTREACH_SIGN_IN);
   const showAll = (await props.searchParams).all === "1";
   const v = await userView(db, user.id, { limit: showAll ? undefined : LEADS_SHOWN });
-  const first = (user.name ?? "").split(" ")[0];
-  const n = v.newToday || v.counts.todo;
+  const searching = !!v.search?.running;
+  if (!searching && !v.counts.all && (await needsSetup(db, user.id))) redirect(OUTREACH_START);
+
+  const drafting = v.rows.filter((r) => r.drafting).length;
+  const found = searching ? v.rows.filter((r) => r.fresh) : [];
+  const latest = found.reduce<LeadRow | null>((a, r) => (!a || r.lead.createdAt > a.lead.createdAt ? r : a), null);
+  const strip = stripFor(v.search, { latest: latest?.lead.company ?? null, drafting });
   return (
     <>
-      <RefreshWhile on={v.rows.some((r) => r.drafting)} />
+      <RefreshWhile on={searching || drafting > 0 || v.rows.some((r) => r.looking)} />
+      <DescribeCompanies count={v.undescribed} searching={searching} />
       <section className="head pad">
-        <p className="mono muted">{dateOf(v.today, { weekday: "long", day: "numeric", month: "long" })}</p>
-        <h1>
-          {first ? `${first}, ` : ""}
-          {n > 0 ? (
-            <>
-              <span className="blue">
-                {n} {v.newToday ? "new " : ""}
-                {n === 1 ? "lead" : "leads"}
-              </span>{" "}
-              {v.newToday ? "today" : "waiting for you"}
-            </>
-          ) : (
-            "you're all caught up"
+        <div className="head-row">
+          <h1>{headline(v, searching, drafting > 0)}</h1>
+          <p className="muted">{dateOf(v.today, { weekday: "long", day: "numeric", month: "long" })}. Nothing is sent without you.</p>
+        </div>
+        <div className="head-row small">
+          <MatchedOn clients={v.clients} />
+          {!v.gmailConnected && !actingAs && (
+            <p data-testid="connect-gmail">
+              <a href="/api/google/connect?for=outreach">Connect Gmail</a> to save approved emails as drafts and see replies here.
+            </p>
           )}
-        </h1>
-        <p className="body lede">Open a lead to see why to write now, say if it is a good fit, and approve the draft. Nothing is sent without you.</p>
+        </div>
       </section>
-
-      {!v.gmailConnected && !actingAs && (
-        <div className="pad" style={{ paddingBottom: 32 }}>
-          <div className="notice" data-testid="connect-gmail">
-            <p className="body">Connect Gmail so approved emails land in your drafts and the app can see replies. It never sends email for you.</p>
-            <a className="btn btn-primary" href="/api/google/connect?for=outreach">
-              Connect Gmail
-            </a>
-          </div>
-        </div>
-      )}
-
-      {v.counts.all === 0 ? (
-        <div className="empty" data-testid="leads-empty">
-          <h2>No leads yet</h2>
-          <p className="body">
-            {user.dailyRunEnabled ? (
-              "New leads arrive at 9 every weekday morning."
-            ) : canSetUp(role) ? (
-              <>
-                The daily search is off. <Link href="/setup">Finish setting up</Link> to get leads.
-              </>
-            ) : (
-              "Your daily search has not started yet. The person who set up your account can switch it on."
-            )}{" "}
-            You can add your LinkedIn connections in the meantime, so each lead shows who you know there.
-          </p>
-          <Link className="btn btn-soft" style={{ marginTop: 24 }} href="/outreach/warm">
-            Add LinkedIn connections
-          </Link>
-        </div>
-      ) : (
+      {strip && <SearchStrip strip={{ ...strip, fix: strip.fix && v.counts.all > 0 }} />}
+      {v.counts.all > 0 || searching ? (
         <LeadList
-          rows={v.rows.map((r) => propsFor(r, user.timeZone))}
+          rows={v.rows.map((r) => propsFor(r, v.today, user.timeZone))}
           counts={v.counts}
+          searching={searching}
+          toFind={searching ? Math.max(0, v.search!.target - v.search!.found) : 0}
           hasConnections={v.connections > 0}
+          hasClients={v.clients.length > 0}
           gmailConnected={v.gmailConnected}
           actingAs={actingAs}
         />
+      ) : (
+        <div className="empty" data-testid="leads-empty">
+          <h2>{v.search?.broke ? "Start the search again" : v.search ? "Try a wider search" : "Your leads show up here"}</h2>
+          <p>
+            {v.search?.broke
+              ? "The search stopped because of a fault on our side. What you set up is still there."
+              : v.search
+              ? "Add another kind of company, or a second job title to write to, then search again."
+              : `Check who to look for, then start a search.${user.dailyRunEnabled ? " New leads also arrive at 9 every weekday morning." : ""}`}
+          </p>
+          <Link className="btn btn-primary" href={OUTREACH_PROFILE}>
+            {v.search && !v.search.broke ? "Change who to look for" : "Check who to look for"}
+          </Link>
+        </div>
       )}
-      {user.dailyRunEnabled && (
-        <footer className="foot pad mono-sm">
-          <span>New leads arrive at 9 every weekday morning in your time zone</span>
+      {user.dailyRunEnabled && v.counts.all > 0 && (
+        <footer className="foot pad">
+          <span>New leads arrive at 9 every weekday morning in your time zone.</span>
         </footer>
       )}
     </>

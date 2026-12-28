@@ -6,7 +6,7 @@
 import { readInput } from "./index";
 import type { LlmRequest, LlmResponse, LlmTransport, SearchResult } from "./types";
 
-export type FixtureReply = { json: unknown; searchResults?: SearchResult[]; webSearches?: number } | { text: string };
+export type FixtureReply = { json: unknown; searchResults?: SearchResult[]; webSearches?: number; /** What was read out of a PDF. */ documentText?: string } | { text: string };
 export type FixtureHandler = (req: LlmRequest) => FixtureReply | Promise<FixtureReply>;
 
 const g = globalThis as unknown as { __llmHandlers?: Map<string, FixtureHandler>; __llmLog?: LlmRequest[]; __llmDelays?: Map<string, number> };
@@ -49,6 +49,7 @@ export const fixtureTransport: LlmTransport = {
       outputTokens: Math.ceil(text.length / 4),
       webSearches: "text" in reply ? 0 : (reply.webSearches ?? 0),
       searchResults: "text" in reply ? [] : (reply.searchResults ?? []),
+      ...("documentText" in reply ? { documentText: reply.documentText } : {}),
     };
     return res;
   },

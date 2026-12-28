@@ -1,9 +1,10 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Db } from "@/db";
 import { googleConnections, userOwnedTables, users } from "@/db/schema";
 import { decrypt } from "@/lib/crypto";
 import type { GoogleApi } from "@/lib/google";
 import { track } from "@/lib/analytics";
+import { clientHasSignedIn, hasNoSignIn } from "@/lib/services/workspaces";
 
 /** A1: sign in creates one workspace (users row) per Google account. */
 export async function upsertUserOnSignIn(
@@ -12,7 +13,12 @@ export async function upsertUserOnSignIn(
 ): Promise<{ id: string; isNew: boolean }> {
   const email = input.email.trim().toLowerCase();
   const existing = await db.query.users.findFirst({ where: eq(users.email, email) });
-  if (existing) return { id: existing.id, isNew: false };
+  if (existing) {
+    // An admin made this workspace ahead of the first sign in. From now on it belongs to this person.
+    if (existing.createdBy && !(await clientHasSignedIn(db, existing.id))) await track(db, existing.id, "signed_up", {});
+    if (!existing.name && input.name) await db.update(users).set({ name: input.name }).where(eq(users.id, existing.id));
+    return { id: existing.id, isNew: false };
+  }
   const [row] = await db
     .insert(users)
     .values({ email, name: input.name ?? null })
@@ -51,13 +57,18 @@ export async function disconnectGoogle(db: Db, userId: string, google: GoogleApi
   await track(db, userId, "google_disconnected", {});
 }
 
-/** A3: Delete all my data revokes the Google token and removes every row for the user. */
+/**
+ * A3: Delete all my data revokes the Google token and removes every row for the user. Workspaces they made for clients
+ * without a sign in address go too: nobody else could ever open or delete those.
+ */
 export async function deleteAllUserData(db: Db, userId: string, google: GoogleApi) {
   await revokeConnection(db, userId, google);
+  const made = (await db.query.users.findMany({ where: eq(users.createdBy, userId), columns: { id: true, email: true } })).filter((w) => hasNoSignIn(w.email));
+  const gone = [userId, ...made.map((w) => w.id)];
   await db.transaction(async (tx) => {
     for (const table of userOwnedTables) {
-      await tx.delete(table).where(eq(table.userId, userId));
+      await tx.delete(table).where(inArray(table.userId, gone));
     }
-    await tx.delete(users).where(eq(users.id, userId));
+    await tx.delete(users).where(inArray(users.id, gone));
   });
 }

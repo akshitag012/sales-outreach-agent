@@ -35,7 +35,7 @@ export function listClients(db: Db, userId: string) {
 
 /** I2: the user removes (or restores) a client before the ICP is drafted. */
 export async function setClientKept(db: Db, userId: string, clientId: string, kept: boolean) {
-  await db.update(clients).set({ kept }).where(and(eq(clients.userId, userId), eq(clients.id, clientId)));
+  await db.update(clients).set({ kept, edited: true }).where(and(eq(clients.userId, userId), eq(clients.id, clientId)));
 }
 
 export function getDraft(db: Db, userId: string) {
@@ -56,12 +56,15 @@ export function sanitizeEvidence(
   sections: IcpSections,
   clientIds: Map<string, string>,
   answerIds: Set<string>,
+  /** Documents, notes and pages of the quick setup a line may cite. */
+  sourceIds: Map<string, string> = new Map(),
 ): IcpSections {
   const fix = <T extends IcpLine>(line: T): T => {
     const e = line.evidence;
     if (e.type === "client" && (!e.ref || !clientIds.has(e.ref))) return { ...line, evidence: { type: "guess" } };
     if (e.type === "client") return { ...line, evidence: { ...e, label: clientIds.get(e.ref!) } };
     if (e.type === "answer" && e.ref && !answerIds.has(e.ref)) return { ...line, evidence: { type: "guess" } };
+    if (e.type === "source") return e.ref && sourceIds.has(e.ref) ? { ...line, evidence: { ...e, label: sourceIds.get(e.ref) } } : { ...line, evidence: { type: "guess" } };
     return line;
   };
   return {
@@ -83,7 +86,8 @@ const DraftSchema = z.object({
 export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = []) {
   const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!user) throw new Error("User not found");
-  const kept = (await listClients(db, userId)).filter((c) => c.kept);
+  // Examples are companies the app suggested, or the user would like as clients.
+  const kept = (await listClients(db, userId)).filter((c) => c.kept && c.relation !== "example");
   if (kept.length < MIN_CLIENTS_FOR_DRAFT) {
     throw new Error(`At least ${MIN_CLIENTS_FOR_DRAFT} clients are needed to draft an ICP`);
   }
@@ -94,7 +98,7 @@ export async function draftIcp(db: Db, userId: string, answers: GapQuestion[] = 
     vars: {
       userDomain: domainOf(user.email),
       focus: user.discoveryFocus,
-      clients: kept.map((c) => ({ id: c.id, company: c.company, domain: c.domain, evidenceType: c.evidenceType, note: c.evidenceNote })),
+      clients: kept.map((c) => ({ id: c.id, company: c.company, domain: c.domain, relation: c.relation, evidenceType: c.evidenceType, note: c.evidenceNote })),
       answers: answered.map((a) => ({ id: a.id, question: a.question, answer: a.answer! })),
     },
     schema: DraftSchema,
@@ -129,7 +133,7 @@ export function countEditedLines(before: IcpSections | null, after: IcpSections)
 export const SaveIcpSchema = z.object({
   sections: IcpSectionsSchema,
   gapQuestions: z.array(GapQuestionSchema).max(MAX_GAP_QUESTIONS).default([]),
-  source: z.enum(["discovery", "questionnaire"]),
+  source: z.enum(["discovery", "questionnaire", "setup"]),
 });
 
 /** I6: saving creates a new current version. */
@@ -172,7 +176,7 @@ export async function saveIcp(db: Db, userId: string, input: z.input<typeof Save
 /** Every line has evidence or the Guess label (I4). Used by tests and the editor. */
 export function everyLineHasEvidence(s: IcpSections) {
   return SECTION_KEYS.every((k) =>
-    s[k].every((l) => ["client", "answer", "guess"].includes(l.evidence.type) && (l.evidence.type !== "client" || !!l.evidence.ref)),
+    s[k].every((l) => ["client", "answer", "source", "guess"].includes(l.evidence.type) && (l.evidence.type !== "client" || !!l.evidence.ref)),
   );
 }
 
@@ -278,7 +282,11 @@ export async function reviseIcp(db: Db, userId: string, input: z.input<typeof Re
     ...feedback.map((f) => f.id),
     ...(icp.source === "questionnaire" ? SECTION_KEYS : []),
   ]);
-  const sections = sanitizeEvidence(data.sections, new Map(kept.map((c) => [c.id, c.company])), answerIds);
+  // A line that came from a document of the quick setup keeps saying so.
+  const sources = new Map(
+    SECTION_KEYS.flatMap((k) => icp.sections[k].map((l) => l.evidence)).flatMap((e) => (e.type === "source" && e.ref ? [[e.ref, e.label ?? "Your documents"] as const] : [])),
+  );
+  const sections = sanitizeEvidence(data.sections, new Map(kept.map((c) => [c.id, c.company])), answerIds, sources);
   for (const k of SECTION_KEYS) {
     for (const l of sections[k]) if (l.evidence.type === "answer" && l.evidence.ref?.startsWith("f-")) l.evidence.label = "Your feedback";
   }

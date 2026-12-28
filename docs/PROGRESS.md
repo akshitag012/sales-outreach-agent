@@ -72,7 +72,7 @@ Covers R1 to R8 and E1.
 
 Built:
 - Research runs (R1): 10 leads by default, 5 to 25 from Settings, at most 3 runs a day, a saved ICP required. Each run records the ICP version it used.
-- The job runs one lead per step (Inngest when `INNGEST_EVENT_KEY` or `INNGEST_DEV` is set, otherwise in process after the response), so the progress page at `/runs/[id]` updates as each lead lands and a failure costs one lead.
+- The job runs one wave of up to 4 leads per step since 28 Dec 2026, one lead per step before that (Inngest when `INNGEST_EVENT_KEY` or `INNGEST_DEV` is set, otherwise in process after the response), so the progress page at `/runs/[id]` updates as each lead lands and a failure costs one lead.
 - Lead research step (R2): Sonnet with web search. Every lead has company, website, stakeholder, title, email, LinkedIn URL, reason with link and date, sub persona, fit score and sources.
 - Exclusions (R3): More like this companies, existing leads and domains the user emailed in the last 90 days are passed to the prompt and also enforced in code after the model replies.
 - Evidence: every source must be a URL the web search actually returned, and the reason link must return HTTP 200 to a GET before the lead is stored. LinkedIn URLs are never fetched.
@@ -510,3 +510,43 @@ Checks
 
 Open, there before this branch
 - The daily digest email links to Settings to turn it off, which people who only have Outreach AI cannot open.
+
+## Quick setup, leads matched on the client list, a new closing line (branch `outreach-ai-look`)
+
+Requested by Atishay on 28 Dec 2026: a setup of one or two screens that is easy to demo (documents, notes, an email scan if the client is comfortable with it), a reason for each lead that names the client it is like, what each company does, normal type sizes and more colour, and their own closing line in the drafts. The original setup stays at `/setup`, with a small button each way.
+
+Quick setup (`/outreach/start`, `/outreach/profile`)
+- Screen 1 takes the company and website, documents, notes and, with Gmail connected, the email scan. None of the three is required. Someone with no profile and no leads is sent here from `/outreach`.
+- Word, PowerPoint, Excel, CSV and text files are opened in the browser and only their words are sent (`lib/setup`). A PDF goes up in parts (`/api/setup/documents`) and is read by the model provider (`OPENROUTER_PDF_ENGINE`); its bytes are deleted once it is read. No new dependency.
+- The build (`lib/services/quick-setup-build.ts`) reads every source at the same time, then one step writes the client list and the profile. Code checks names and quotes against the text. Notes win over documents, documents over email. With fewer than 3 real companies it adds examples, marked as suggestions.
+- Screen 2 shows the client list by relation (working with now, in talks, worked with before, example) and who to look for. A row the user changed or removed stays that way after a new build or email scan. A client is named in a message only when the user ticks it, and never one in talks.
+- An admin can make a workspace per client (`lib/services/workspaces.ts`), switch between them in the header, and delete one they made.
+
+Leads
+- Research gets the client list and looks for companies like those clients. Up to 4 leads are researched side by side, and each gets its description, its match and its drafts while the search goes on. The cost cap is shared out before each wave.
+- `lib/services/client-match.ts` says which client a lead is like and why it suits the user. The client, its relation, figures and claims of past work are checked in code. A changed client list or profile makes the page ask for the comparison again.
+- `lib/services/company-profile.ts` says what the company does, from its own website. Lookups and comparisons stop at USD 1 per user per day.
+- The page shows the kind of news, the company, the client it is like, the person and the next step on each line. "About" the person is behind a click.
+- Without Gmail, drafts are still written, and "Approve and copy" replaces the Gmail draft.
+
+Drafts
+- The baseline closing line is "Would love to do a 20 minute discovery call to understand where you are and find ways to work together." `lib/voice-lint.ts` sends back the stock lines ("Would 20 minutes next week be useful").
+- Stored voice notes that equal an earlier baseline word for word use today's. Notes the user wrote or learned are left alone.
+- A first message may mention one similar client, without the name unless the user allowed it.
+- A LinkedIn note uses the whole closing line when it fits in 300 characters, and the short form when it does not.
+- Code checks that a client who may not be named is not named: the full name, or a part of it that gives the client away. Feedback notes, guesses and example emails are no permission.
+
+Without Gmail, and when something fails
+- The page asks whether people replied ("They replied"), because the app cannot see it. An email saved in Gmail before Gmail was disconnected is handed back as something to send by hand.
+- A search that cannot reach the model ends as failed after 3 broken searches, says so, and does not count towards the 3 searches a day.
+- A build keeps the companies of a source it could not read, and the lines and offer the user wrote.
+- Clients typed under "More like this" in the original setup are on the list as examples. Migration 0015 adds the new tables and columns, and sets two of the new columns on existing client rows.
+
+Checks (28 Dec 2026)
+- 558 unit tests and 24 browser tests. Pages looked at in Chrome at 1280, 820 and 390 pixels wide.
+- Two live trials with a made up company, three files and notes, no Gmail, on OpenRouter. In the second, the files were read in 3 s and the list was ready 6 s after Build. The first lead came after 40 s, and all 5 were matched and drafted after 161 s. It cost USD 0.43.
+- A review of the branch found 44 points, of which 42 were real. They are fixed, most with a test.
+
+Not tried
+- The email scan of the quick setup on a real mailbox, files saved by Microsoft Office, Safari, and the build as an Inngest job on a real server.
+- PDFs over 100 pages, and scans over about 45 pages, are refused.

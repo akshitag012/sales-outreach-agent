@@ -1,11 +1,12 @@
 import { inputBlock } from "@/lib/llm";
 import type { Prompt } from "@/lib/llm/types";
+import type { ClientRelation } from "@/lib/types";
 
 export type IcpDraftVars = {
   userDomain: string;
   /** The user's own words on which line of business this ICP is for. */
   focus?: string | null;
-  clients: { id: string; company: string; domain: string | null; evidenceType: string; note: string | null }[];
+  clients: { id: string; company: string; domain: string | null; /** "talking": no paid work yet. */ relation?: ClientRelation; evidenceType: string; note: string | null }[];
   answers: { id: string; question: string; answer: string }[];
   previous?: unknown;
 };
@@ -13,8 +14,8 @@ export type IcpDraftVars = {
 /** Step 2. Adapted from the workshop ICP doc prompt (six sections, evidence or guess on every line). */
 export const icpDraftPrompt: Prompt<IcpDraftVars> = {
   id: "icp_draft",
-  version: "2026-12-22.1",
-  system: `You draft an ideal customer profile (ICP) for a B2B business from the clients it has done paid work for.
+  version: "2026-12-28.1",
+  system: `You draft an ideal customer profile (ICP) for a B2B business from the clients it has done paid work for. A client with "relation": "talking" is only in talks with them: it shows who is interested, and it has not paid for work yet.
 
 Write six sections:
 1. whoWeSellTo: the company types, sizes and sectors the clients have in common.

@@ -9,8 +9,9 @@ import { approveMessage, draftLeadMessages, listQueue, markMessageSent, rejectDr
 import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
 import { checkFound, findLeadEmail, LOOKUPS_PER_DAY, setLeadEmail } from "@/lib/services/lead-email";
 import { buildRunContext } from "@/lib/services/research";
-import { advanceSequences, buildDigest, syncGmail } from "@/lib/services/tracking";
-import { userView } from "@/lib/services/user-view";
+import { advanceSequences, buildDigest, markReplied, syncGmail } from "@/lib/services/tracking";
+import { markAnswered, userView, whyItEnded } from "@/lib/services/user-view";
+import { arrange, type Place } from "@/app/outreach/(in)/lead-order";
 import { createUser, testDb, userWithIcp } from "../helpers";
 
 let db: Db;
@@ -50,13 +51,13 @@ describe("Every lead on one page", () => {
 
     const v = await userView(db, user.id, { now: new Date("2026-12-28T08:00:00Z") });
     expect(v.rows.map((r) => r.lead.company).sort()).toEqual(["Answered", "Fresh", "Liked", "Turned Down", "Written To"]);
-    expect(v.counts).toEqual({ all: 5, todo: 1, good: 2, bad: 1, contacted: 2 });
+    expect(v.counts).toEqual({ all: 5, todo: 2, good: 2, bad: 1, contacted: 2 });
     const by = Object.fromEntries(v.rows.map((r) => [r.lead.company, r]));
-    expect(by["Fresh"]).toMatchObject({ state: "not_drafted", status: "No drafts yet" });
+    expect(by["Fresh"]).toMatchObject({ state: "not_drafted", status: "Write drafts", act: true });
     expect(by["Turned Down"]).toMatchObject({ state: "idle", status: null, lists: ["all", "bad"] });
-    expect(by["Written To"]).toMatchObject({ state: "idle", status: "Sent 24 Dec", lists: ["all", "good", "contacted"] });
+    expect(by["Written To"]).toMatchObject({ state: "idle", status: "Sent 24 Dec", act: false, lists: ["all", "good", "contacted"] });
     expect(by["Written To"]!.sent).toHaveLength(1);
-    expect(by["Answered"]!.status).toBe("Replied");
+    expect(by["Answered"]).toMatchObject({ status: "Answer Nisha", act: true, lists: ["all", "todo", "contacted"] });
   });
 
   it("counts every lead even when the page loads only the newest", async () => {
@@ -66,8 +67,8 @@ describe("Every lead on one page", () => {
     await message(user.id, waiting.id, { status: "drafted" });
     for (let i = 1; i < 4; i++) await old(i, { outreachStatus: "sent", fitFeedback: "good" });
     const v = await userView(db, user.id, { limit: 2 });
-    // The oldest lead still has a draft to review, so it is there whatever its age.
-    expect(v.rows.map((r) => r.lead.company)).toEqual(["Company 3", "Company 2", "Company 0"]);
+    // The oldest lead still has a draft to review, so it is there whatever its age, and comes first.
+    expect(v.rows.map((r) => r.lead.company)).toEqual(["Company 0", "Company 3", "Company 2"]);
     expect(v.counts).toMatchObject({ all: 4, todo: 1, good: 4 });
   });
 
@@ -96,7 +97,7 @@ describe("Every lead on one page", () => {
     const l = await lead(user.id, "Halden Software", { outreachStatus: "approved", draftError: "Drafting failed: no answer" });
     await message(user.id, l.id, { status: "approved" });
     const row = async () => (await userView(db, user.id)).rows[0]!;
-    expect(await row()).toMatchObject({ state: "approved", status: "Draft failed", lists: ["all", "todo"] });
+    expect(await row()).toMatchObject({ state: "approved", status: "Try the draft again", lists: ["all", "todo"] });
     expect((await row()).messages).toHaveLength(1);
     await db.update(s.leads).set({ draftError: null, outreachStatus: "sent", lastOutreachAt: new Date("2026-12-10T08:00:00Z") });
     await db.update(s.messages).set({ status: "sent", sentAt: new Date("2026-12-07T08:00:00Z") });
@@ -111,6 +112,156 @@ describe("Every lead on one page", () => {
   });
 });
 
+describe("What the page says about each lead", () => {
+  const NOW = new Date("2026-12-28T08:00:00Z");
+  const view = (userId: string) => userView(db, userId, { now: NOW });
+  const client = (userId: string, company: string, relation: "current" | "past" = "current") =>
+    db.insert(s.clients).values({ userId, company, relation, evidenceType: "user", evidenceRef: "user" }).returning();
+
+  it("puts replies first, then what is ready to send, drafts to review, leads without drafts and the rest", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const at = (h: number) => new Date(Date.UTC(2026, 11, 27, h));
+    await lead(user.id, "Turned Down", { createdAt: at(9), outreachStatus: "rejected" });
+    await lead(user.id, "No Drafts", { createdAt: at(8) });
+    for (const [name, h] of [["Old Draft", 1], ["New Draft", 7]] as const) {
+      const l = await lead(user.id, name, { createdAt: at(h), outreachStatus: "drafted" });
+      await message(user.id, l.id, { status: "drafted" });
+    }
+    await lead(user.id, "Being Written", { createdAt: at(4), draftRequestedAt: NOW });
+    const send = await lead(user.id, "To Send", { createdAt: at(3), outreachStatus: "approved" });
+    await message(user.id, send.id, { status: "approved" });
+    await lead(user.id, "Wrote Back", { createdAt: at(2), outreachStatus: "replied" });
+    const v = await view(user.id);
+    expect(v.rows.map((r) => `${r.lead.company}: ${r.status}`)).toEqual([
+      "Wrote Back: Answer Nisha",
+      "To Send: Send on LinkedIn",
+      "New Draft: Review 1 draft",
+      "Being Written: Writing drafts",
+      "Old Draft: Review 1 draft",
+      "No Drafts: Write drafts",
+      "Turned Down: null",
+    ]);
+    // A lead whose drafts are being written has nothing for the user yet.
+    expect(v.counts.todo).toBe(5);
+    expect(v.rows.filter((r) => r.act)).toHaveLength(5);
+  });
+
+  it("counts a reply as something to do until the user says they answered, and again when another one comes", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const other = await createUser(db, "b@acme.test");
+    const l = await lead(user.id, "Halden Software", { outreachStatus: "replied" });
+    const reply = (at: string) => db.insert(s.events).values({ userId: user.id, type: "reply_detected", payload: { leadId: l.id, at } });
+    await reply("2026-12-22T06:00:00Z");
+    expect(await view(user.id)).toMatchObject({ counts: { todo: 1 }, rows: [{ reply: { on: "2026-12-22", answered: false }, act: true }] });
+    await expect(markAnswered(db, other.id, l.id)).rejects.toThrow(/not found/);
+    await markAnswered(db, user.id, l.id);
+    expect(await view(user.id)).toMatchObject({ counts: { todo: 0 }, rows: [{ status: "You answered", act: false }] });
+    await reply("2026-12-27T06:00:00Z");
+    expect(await view(user.id)).toMatchObject({ counts: { todo: 1 }, rows: [{ status: "Answer Nisha", reply: { on: "2026-12-27" } }] });
+    const fresh = await lead(user.id, "Not Written To");
+    await expect(markAnswered(db, user.id, fresh.id)).rejects.toThrow(/not replied/);
+  });
+
+  it("asks the user to send an email approved without Gmail, and leaves one in Gmail drafts alone", async () => {
+    const { user } = await userWithIcp(db);
+    const make = async (company: string) => {
+      const l = await lead(user.id, company, { email: "nisha@halden-software.test", outreachStatus: "drafted", fitFeedback: "good" });
+      const [m] = await message(user.id, l.id, { channel: "email", toEmail: l.email, subject: "Hello", generatedText: "Hi Nisha, open to a call?", status: "drafted" }).returning();
+      return m!;
+    };
+    const google = fixtureGoogle();
+    const createDraft = vi.spyOn(google, "createDraft");
+    const byHand = await make("By Hand");
+    const approved = await approveMessage(db, user.id, byHand.id, { body: "Hi Nisha, free for a call on Monday?" }, { google }, { saveToGmail: false });
+    expect(createDraft).not.toHaveBeenCalled();
+    expect(approved).toMatchObject({ status: "approved", gmailDraftId: null, approvedText: "Hi Nisha, free for a call on Monday?" });
+    await make("In Gmail");
+    await db.update(s.messages).set({ status: "approved", gmailDraftId: "draft-1" }).where(and(eq(s.messages.userId, user.id), eq(s.messages.status, "drafted")));
+    await db.update(s.leads).set({ outreachStatus: "approved" });
+    const v = await view(user.id);
+    expect(Object.fromEntries(v.rows.map((r) => [r.lead.company, [r.status, r.act]]))).toEqual({ "By Hand": ["Send the email", true], "In Gmail": ["In Gmail drafts", false] });
+    expect(v.counts.todo).toBe(1);
+    await markMessageSent(db, user.id, byHand.id, NOW);
+    expect((await view(user.id)).counts).toMatchObject({ todo: 0, contacted: 1 });
+  });
+
+  it("shows which client a lead is like only while that client is on the list as it was", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const [acme] = await client(user.id, "Acme Burgers");
+    const match = { why: "You work with Acme Burgers now.", client: "Acme Burgers", relation: "current" as const, strength: "close" as const, key: "k" };
+    await lead(user.id, "Tandoor Trail", { clientMatch: match, companyCheckedAt: NOW });
+    const row = async () => (await view(user.id)).rows[0]!;
+    expect(await row()).toMatchObject({ match: { client: "Acme Burgers" }, looking: false });
+    await db.update(s.clients).set({ relation: "past" }).where(eq(s.clients.id, acme!.id));
+    expect(await row()).toMatchObject({ match: null, looking: true });
+    // With nobody on the list there is nothing to compare with.
+    await db.delete(s.clients);
+    expect(await row()).toMatchObject({ match: null, looking: false });
+  });
+});
+
+describe("The search on the page", () => {
+  const NOW = new Date("2026-12-28T08:00:00Z");
+  const minutesAgo = (n: number) => new Date(NOW.getTime() - n * 60_000);
+  const run = async (userId: string, v: Partial<typeof s.researchRuns.$inferInsert>) =>
+    (await db.insert(s.researchRuns).values({ userId, leadTarget: 5, createdAt: minutesAgo(2), ...v }).returning())[0]!;
+  const search = async (userId: string) => (await userView(db, userId, { now: NOW })).search;
+
+  it("shows how far it is, and its leads wait for their drafts until it ends", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const r = await run(user.id, { status: "running", leadsCompleted: 1 });
+    await lead(user.id, "Just Found", { runId: r.id });
+    const v = await userView(db, user.id, { now: NOW });
+    expect(v.search).toMatchObject({ running: true, found: 1, target: 5, why: null });
+    expect(v.rows[0]).toMatchObject({ fresh: true, state: "next", status: "Drafts come next", act: false, looking: true });
+    expect(v.counts.todo).toBe(0);
+  });
+
+  it("says why it ended early in plain words, for half an hour", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const r = await run(user.id, { status: "completed", leadsCompleted: 2, finishedAt: minutesAgo(1), error: "Last: x failed validation: reasonUrl missing" });
+    const s1 = (await search(user.id))!;
+    expect(s1.running).toBe(false);
+    expect(s1.why).toBe("The other companies it looked at had no recent news with a source, or no right person to write to.");
+    await db.update(s.researchRuns).set({ finishedAt: minutesAgo(31) }).where(eq(s.researchRuns.id, r.id));
+    expect(await search(user.id)).toBeNull();
+  });
+
+  it("does not call a search running once it has died", async () => {
+    const user = await createUser(db, "a@acme.test");
+    await run(user.id, { status: "running", createdAt: minutesAgo(50) });
+    expect(await search(user.id)).toMatchObject({ running: false, why: expect.stringContaining("stopped early") });
+  });
+
+  it("never shows the text written for the logs", () => {
+    for (const note of [null, "TypeError: fetch failed", "Acme is already a lead", "Acme is excluded", "no LinkedIn profile", "529 overloaded_error"])
+      for (const status of ["completed", "failed", "stopped_cost_cap"])
+        for (const found of [0, 2]) expect(whyItEnded({ status, found, target: 5, note })).not.toMatch(/Error|\d{3}|_|Acme/);
+    expect(whyItEnded({ status: "completed", found: 5, target: 5, note: null })).toBeNull();
+  });
+});
+
+describe("Places on the page", () => {
+  const row = (id: string, first = true, fresh = false) => ({ id, first, fresh });
+  const ids = (p: Place[]) => p.map((x) => x.id).join(" ");
+
+  it("a lead that is done or no longer waits stays where it is", () => {
+    const was = arrange([], [row("a"), row("b"), row("c", false)]);
+    expect(ids(was)).toBe("a b c");
+    expect(arrange(was, [row("b"), row("a", false), row("c")])).toBe(was);
+  });
+
+  it("new finds go above the rest, each below the one found before it", () => {
+    const was = arrange([], [row("old"), row("done", false)]);
+    const one = arrange(was, [row("n1", true, true), row("old"), row("done", false)]);
+    expect(ids(one)).toBe("n1 old done");
+    const more = arrange(one, [row("n3", true, true), row("n2", true, true), row("n1", true, true), row("old"), row("done", false)]);
+    expect(ids(more)).toBe("n1 n2 n3 old done");
+    // A lead that is gone gives up its place.
+    expect(ids(arrange(more, [row("n3", true, true), row("n1", true, true), row("old"), row("done", false)]))).toBe("n1 n3 old done");
+  });
+});
+
 describe("Changing a verdict", () => {
   it("a lead turned down by mistake comes back with its drafts, and its reason no longer steers research", async () => {
     const { user, google } = await userWithIcp(db);
@@ -121,7 +272,7 @@ describe("Changing a verdict", () => {
 
     await markGoodFit(db, user.id, l.id, "Right size after all");
     expect(await get(l.id)).toMatchObject({ outreachStatus: "drafted", fitFeedback: "good", fitNote: "Right size after all", rejectedReason: null });
-    expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", status: "Draft to review" });
+    expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", status: "Review 1 draft" });
     const ctx = await buildRunContext(db, user.id, { google: fixtureGoogle(), checkUrl: async () => true });
     expect(ctx.rejectionReasons).toEqual([]);
     expect(ctx.likedLeads).toEqual(["Halden Software: Right size after all"]);
@@ -293,7 +444,7 @@ describe("An email for a lead that has none", () => {
     // The LinkedIn draft is still there to review while the email is being written, so the page keeps refreshing.
     expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", drafting: true });
     const [draft] = await draftLeadMessages(db, user.id, l.id, { google });
-    expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", status: "Drafts to review", drafting: false });
+    expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", status: "Review 2 drafts", drafting: false });
     expect(draft).toMatchObject({ channel: "email", toEmail: "nisha@halden-software.test" });
 
     // A corrected address moves the waiting draft too, and does not ask for a second one.
@@ -333,7 +484,7 @@ describe("Choosing not to send on a channel", () => {
     const l = await lead(user.id, "Halden Software");
     const [m] = await draftLeadMessages(db, user.id, l.id, { google });
     await skipMessage(db, user.id, m!.id);
-    expect((await userView(db, user.id)).rows[0]).toMatchObject({ messages: [], skipped: ["linkedin"], status: "No drafts left" });
+    expect((await userView(db, user.id)).rows[0]).toMatchObject({ messages: [], skipped: ["linkedin"], status: "Say if it fits" });
     expect(await restoreSkipped(db, user.id, l.id, "linkedin")).toMatchObject({ id: m!.id, status: "drafted" });
     expect((await userView(db, user.id)).rows[0]).toMatchObject({ state: "ready", skipped: [] });
     expect(await restoreSkipped(db, user.id, l.id, "linkedin")).toBeNull();
@@ -372,5 +523,44 @@ describe("Another user's lead", () => {
     await expect(setLeadEmail(db, b.id, l.id, { email: "x@y.test" })).rejects.toThrow(/not found/);
     await expect(restoreSkipped(db, b.id, l.id, "linkedin")).rejects.toThrow(/not found/);
     expect(await get(l.id)).toMatchObject({ outreachStatus: "rejected", email: null, fitFeedback: null });
+  });
+});
+
+describe("What the app cannot see in Gmail", () => {
+  const SENT = { status: "sent" as const, sentAt: new Date("2026-12-24T08:00:00Z") };
+  const rowOf = async (userId: string) => (await userView(db, userId, { now: new Date("2026-12-28T08:00:00Z") })).rows[0]!;
+
+  it("asks about replies to messages the user sent, and records one", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "sent" });
+    await message(user.id, l.id, { ...SENT, channel: "email" });
+    expect(await rowOf(user.id)).toMatchObject({ askReply: true });
+    expect(await markReplied(db, user.id, l.id, new Date(), "manual")).toBe(true);
+    expect(await rowOf(user.id)).toMatchObject({ askReply: false, status: "Answer Nisha", act: true });
+  });
+
+  it("does not say there was no reply when it could not know, and takes a late one", async () => {
+    const user = await createUser(db, "a@acme.test");
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "closed" });
+    await message(user.id, l.id, SENT);
+    expect(await rowOf(user.id)).toMatchObject({ status: "Closed", askReply: true });
+    expect(await markReplied(db, user.id, l.id, new Date(), "gmail")).toBe(false);
+    expect(await markReplied(db, user.id, l.id, new Date(), "manual")).toBe(true);
+  });
+
+  it("does not ask while Gmail shows every reply", async () => {
+    const { user } = await userWithIcp(db);
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "closed" });
+    await message(user.id, l.id, { ...SENT, channel: "email", gmailThreadId: "t1" });
+    expect(await rowOf(user.id)).toMatchObject({ status: "Closed, no reply", askReply: false });
+  });
+
+  it("hands an email in Gmail drafts back to the user once Gmail is disconnected", async () => {
+    const { user } = await userWithIcp(db);
+    const l = await lead(user.id, "Mosaic Coffee", { outreachStatus: "approved" });
+    await message(user.id, l.id, { channel: "email", status: "approved", gmailDraftId: "d1", gmailThreadId: "t1" });
+    expect(await rowOf(user.id)).toMatchObject({ status: "In Gmail drafts", act: false, lists: ["all"] });
+    await db.delete(s.googleConnections).where(eq(s.googleConnections.userId, user.id));
+    expect(await rowOf(user.id)).toMatchObject({ status: "Send the email", act: true, lists: ["all", "todo"] });
   });
 });

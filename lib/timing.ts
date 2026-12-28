@@ -48,7 +48,11 @@ const ABOUT_NOW = new RegExp(
 );
 const EVENT = /inaugurat|\bstart|\bbeg[iau]n|commenc|orientation|kick|\bevent\b|summit|conference|cohort|\bbatch\b/i;
 
+/** "It said on 9 December it will open 45 stores": the date is when it was said, and the event is still to come. */
+const SAID_ON = /\b(?:said|announced|reported|confirmed|revealed|told|wrote|posted|published)\b[^,.;!?]{0,40}$/i;
+
 const treatsAsAhead = (d: Found) => {
+  if (SAID_ON.test(d.before)) return false;
   const lead = AHEAD.exec(d.before);
   return (!!lead && lead[1]!.length <= 70 && !DONE.test(lead[1]!)) || (AHEAD_AFTER.test(d.after) && !/\band\b/i.test(d.after.slice(0, 40)) && !DONE.test(d.after.slice(0, 40)));
 };

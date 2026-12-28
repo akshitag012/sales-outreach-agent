@@ -45,7 +45,7 @@ export async function draftIcpAction(answers: GapQuestion[] = []): Promise<{ err
 export async function saveIcpAction(input: {
   sections: IcpSections;
   gapQuestions: GapQuestion[];
-  source: "discovery" | "questionnaire";
+  source: "discovery" | "questionnaire" | "setup";
 }): Promise<{ error?: string }> {
   const { db, user } = await requireUser();
   try {

@@ -21,12 +21,20 @@ const TOKENS_PER_SEARCH = { anthropic: 30_000, openrouter: 50_000 } as const;
 /** OpenRouter applies max_tokens to each step of a search loop, not to the whole request. */
 const OUTPUT_FACTOR = { anthropic: 1, openrouter: 3 } as const;
 
+/**
+ * Tokens one PDF page adds. Claude reads the text (up to 3,000) and a picture of the page (up to 1,568); OpenRouter's
+ * engines pass on text only.
+ */
+const TOKENS_PER_PDF_PAGE = { anthropic: 4_600, openrouter: 3_000 } as const;
+/** USD per page OpenRouter's mistral-ocr engine reads. The text engine is free. */
+export const OCR_PRICE = 2 / 1000;
+
 /** The most one request should cost. The run cap is enforced against this, not against an average. */
-export function ceilingUsd(provider: "anthropic" | "openrouter", model: string, o: { promptChars: number; maxTokens: number; searches: number }) {
+export function ceilingUsd(provider: "anthropic" | "openrouter", model: string, o: { promptChars: number; maxTokens: number; searches: number; pdfPages?: number; ocr?: boolean }) {
   // 3 characters per token is on the high side for English and JSON.
-  const input = Math.ceil(o.promptChars / 3) + o.searches * TOKENS_PER_SEARCH[provider];
+  const input = Math.ceil(o.promptChars / 3) + o.searches * TOKENS_PER_SEARCH[provider] + (o.pdfPages ?? 0) * TOKENS_PER_PDF_PAGE[provider];
   const output = o.maxTokens * (o.searches > 0 ? OUTPUT_FACTOR[provider] : 1);
-  return costUsd(model, input, output, o.searches);
+  return costUsd(model, input, output, o.searches) + (o.ocr ? (o.pdfPages ?? 0) * OCR_PRICE : 0);
 }
 
 /** USD per web search request. */

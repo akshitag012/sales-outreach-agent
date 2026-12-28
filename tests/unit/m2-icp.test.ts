@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
@@ -56,6 +56,16 @@ describe("M2 acceptance: client discovery (I1)", () => {
     expect(await discoverClients(db, user.id, google)).toBe(0);
   });
 
+  it("a client the user removed does not come back with the next scan", async () => {
+    const { user, google } = await connectedUser(db, "founder@acme.test");
+    await discoverClients(db, user.id, google);
+    const [removed] = await listClients(db, user.id);
+    await setClientKept(db, user.id, removed!.id, false);
+    await discoverClients(db, user.id, google);
+    const same = (await listClients(db, user.id)).filter((c) => c.company === removed!.company);
+    expect(same.map((c) => c.kept)).toEqual([false]);
+  });
+
   it("with an empty inbox finds no clients, so the questionnaire path applies (I5)", async () => {
     const { user, google } = await connectedUser(db, "empty@acme.test");
     const n = await discoverClients(db, user.id, google);
@@ -65,6 +75,18 @@ describe("M2 acceptance: client discovery (I1)", () => {
 });
 
 describe("M2 acceptance: ICP draft and versions (I2 to I6)", () => {
+  it("drafts from clients only, never from companies the quick setup suggested", async () => {
+    const { user, google } = await connectedUser(db, "founder@acme.test");
+    await discoverClients(db, user.id, google);
+    await db.insert(s.clients).values({ userId: user.id, company: "Saffron Table", relation: "example", evidenceType: "suggested", evidenceRef: "suggested" });
+    const draft = await draftIcp(db, user.id);
+    expect(JSON.stringify(draft.sections)).not.toContain("Saffron Table");
+    const [one, ...rest] = (await listClients(db, user.id)).filter((c) => c.relation !== "example");
+    await db.update(s.clients).set({ relation: "example" }).where(inArray(s.clients.id, rest.map((c) => c.id)));
+    expect(one).toBeTruthy();
+    await expect(draftIcp(db, user.id)).rejects.toThrow(/At least 5 clients/);
+  });
+
   it("the saved ICP has evidence or Guess on every line, and saving makes versions", async () => {
     const { user, google } = await connectedUser(db, "founder@acme.test");
     await discoverClients(db, user.id, google);

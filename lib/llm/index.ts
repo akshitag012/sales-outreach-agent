@@ -9,10 +9,11 @@ import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "@/db";
 import { llmCalls } from "@/db/schema";
+import { pdfPages } from "./pdf";
 import { ceilingUsd, costUsd } from "./pricing";
-import type { LlmRequest, LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
+import type { LlmDocument, LlmRequest, LlmResponse, LlmTransport, ModelTier, Prompt, Provider } from "./types";
 import { BilledError, liveTransport } from "./anthropic";
-import { openRouterTransport } from "./openrouter";
+import { OCR_ENGINE, openRouterTransport, pdfEngine } from "./openrouter";
 
 export type * from "./types";
 
@@ -66,8 +67,9 @@ export class LlmStepError extends Error {
     message: string,
     /** What the failed attempts cost. Callers that track spend must count it. */
     public costUsd = 0,
+    options?: ErrorOptions,
   ) {
-    super(`${step}: ${message}`);
+    super(`${step}: ${message}`, options);
   }
 }
 
@@ -106,12 +108,19 @@ export async function runStep<V, S extends z.ZodType>(
     tier: ModelTier;
     maxTokens?: number;
     webSearch?: LlmRequest["webSearch"];
+    /** PDFs to read with the prompt. */
+    documents?: LlmDocument[];
+    quick?: LlmRequest["quick"];
+    /** Give up after this long, retry included. */
+    timeoutMs?: number;
     /** Money left for this step. No request is sent, first try or retry, whose highest cost is more than what is left. */
     budgetUsd?: number;
   },
 ): Promise<StepResult<z.infer<S>>> {
   const { provider, model, fallbacks } = modelFor(opts.tier, opts.prompt.id);
   const t = await transport(provider);
+  const pages = pdfPages(opts.documents);
+  const signal = opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined;
   let total = 0;
   let lastError = "";
   let fix = "";
@@ -128,6 +137,8 @@ export async function runStep<V, S extends z.ZodType>(
             promptChars: opts.prompt.system.length + render().length,
             maxTokens: opts.maxTokens ?? 8000,
             searches: webSearch?.maxUses ?? 0,
+            pdfPages: pages,
+            ocr: provider === "openrouter" && pdfEngine() === OCR_ENGINE,
           }),
         ),
       );
@@ -165,16 +176,20 @@ export async function runStep<V, S extends z.ZodType>(
         user: render(),
         maxTokens: opts.maxTokens ?? 8000,
         webSearch,
+        ...(opts.documents?.length ? { documents: opts.documents } : {}),
+        ...(signal ? { signal } : {}),
+        ...(opts.quick ? { quick: true } : {}),
         budgetUsd: left,
       });
     } catch (e) {
       lastError = (e as Error).message;
-      const lost = dropped(e);
-      const cost = lost ? reserved : e instanceof BilledError ? e.costUsd : 0;
+      const late = !!signal?.aborted;
+      const lost = late || dropped(e);
+      const cost = e instanceof BilledError ? e.costUsd : lost ? reserved : 0;
       total += cost;
       await settle({ costUsd: cost, error: `${lastError}${lost ? " (counted at its highest cost)" : ""}`.slice(0, 2000) });
-      if (lost) continue;
-      throw new LlmStepError(opts.prompt.id, lastError, total);
+      if (lost && !late) continue;
+      throw new LlmStepError(opts.prompt.id, lastError, total, { cause: e });
     }
     const cost = response.costUsd ?? costUsd(response.model, response.inputTokens, response.outputTokens, response.webSearches);
     total += cost;
