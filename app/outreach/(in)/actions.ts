@@ -7,7 +7,7 @@ import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
 import { problemOf } from "@/lib/log";
 import { OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
-import { countRewrite, draftTomorrow, RewritesUsedError } from "@/lib/services/client-link";
+import { countDrafts } from "@/lib/services/client-link";
 import { leadsToMatch } from "@/lib/services/client-match";
 import { companiesWaiting } from "@/lib/services/company-profile";
 import { importConnections, inboxContactsAt, setWarmIntro, type InboxContact } from "@/lib/services/connections";
@@ -29,12 +29,6 @@ async function attempt<T extends object>(fn: () => Promise<T>): Promise<Result<T
     return { error: problemOf(e) };
   }
 }
-
-/** For a client who has used the day's drafts: what they typed is saved, and null says that nothing is written for it today. */
-const noneLeft = (e: unknown) => {
-  if (e instanceof RewritesUsedError) return null;
-  throw e;
-};
 
 /** A good fit: liked leads, with the note, steer the next research run toward similar companies. */
 export async function likeLeadAction(input: { leadId: string; note: string }) {
@@ -92,7 +86,7 @@ export async function writeDraftsAction(input: { leadId: string }) {
   return attempt(async () => {
     const { db, user, visitor } = await requireOutreach();
     const ask = () => requestDrafts(db, user.id, [input.leadId]);
-    const leadIds = visitor ? await countRewrite(db, user.id, ask) : await ask();
+    const leadIds = visitor ? await countDrafts(db, user.id, "rewrite", ask) : await ask();
     if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
     refresh();
     return {};
@@ -113,12 +107,14 @@ export async function restoreDraftAction(input: { leadId: string; channel: "emai
 export async function warmIntroAction(input: { leadId: string; name: string }) {
   return attempt(async () => {
     const { db, user, visitor } = await requireOutreach();
-    await setWarmIntro(db, user.id, input.leadId, input.name);
-    const ask = () => redraftLead(db, user.id, input.leadId);
-    const leadIds = visitor ? await countRewrite(db, user.id, ask).catch(noneLeft) : await ask();
-    if (leadIds?.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
+    const save = async () => {
+      await setWarmIntro(db, user.id, input.leadId, input.name);
+      return redraftLead(db, user.id, input.leadId);
+    };
+    const leadIds = visitor ? await countDrafts(db, user.id, "rewrite", save) : await save();
+    if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
     refresh();
-    return { redrafting: !!leadIds?.length, noneLeft: !leadIds };
+    return { redrafting: leadIds.length > 0 };
   });
 }
 
@@ -126,13 +122,11 @@ export async function warmIntroAction(input: { leadId: string; name: string }) {
 export async function setEmailAction(input: { leadId: string; email: string; source?: string }) {
   return attempt(async () => {
     const { db, user, visitor } = await requireOutreach();
-    // The address is saved first. Only the draft that may follow counts.
-    const counted: typeof requestDrafts = (...a) => countRewrite(db, user.id, () => requestDrafts(...a));
-    const leadIds = await setLeadEmail(db, user.id, input.leadId, input, new Date(), visitor ? counted : requestDrafts).catch(noneLeft);
-    if (!leadIds) await draftTomorrow(db, user.id, input.leadId);
-    if (leadIds?.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
+    const save = () => setLeadEmail(db, user.id, input.leadId, input);
+    const leadIds = visitor ? await countDrafts(db, user.id, "address", save) : await save();
+    if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
     refresh();
-    return { drafting: !!leadIds?.length, noneLeft: !leadIds };
+    return { drafting: leadIds.length > 0 };
   });
 }
 

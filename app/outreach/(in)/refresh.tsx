@@ -14,12 +14,17 @@ export function RefreshWhile({ on, waiting = false }: { on: boolean; waiting?: b
   const router = useRouter();
   useEffect(() => {
     if (!on && !waiting) return;
-    const until = on ? Date.now() + STOP_AFTER_MS : Infinity;
+    const start = Date.now();
+    let last = start;
     const t = setInterval(() => {
-      if (Date.now() > until) return clearInterval(t);
+      const now = Date.now();
+      const slow = !on || now - start > STOP_AFTER_MS;
+      if (slow && !waiting) return clearInterval(t);
       // A tab in the background catches up once it is looked at again.
-      if (!document.hidden) router.refresh();
-    }, on ? EVERY_MS : WAIT_MS);
+      if (document.hidden || (slow && now - last < WAIT_MS)) return;
+      last = now;
+      router.refresh();
+    }, EVERY_MS);
     return () => clearInterval(t);
   }, [on, waiting, router]);
   return null;

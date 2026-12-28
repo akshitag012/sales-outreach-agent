@@ -128,7 +128,7 @@ export function LeadEmail({ lead, fixed, contacted }: { lead: CardLead; fixed: b
       setForm(false);
       setFound(null);
       // A lead already past its first message stays on the channel that message used.
-      setMsg({ kind: "note", text: r.noneLeft ? "Saved. Today's drafts are used up, so have the email written tomorrow." : contacted && !r.drafting && !fixed ? "Saved. Follow ups for this lead stay on LinkedIn." : "Saved." });
+      setMsg({ kind: "note", text: contacted && !r.drafting && !fixed ? "Saved. Follow ups for this lead stay on LinkedIn." : "Saved." });
       router.refresh();
     });
   const find = () =>

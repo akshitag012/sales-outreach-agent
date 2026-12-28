@@ -46,7 +46,7 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
   const connected = gmail === "connected";
   const deletable = role === "admin" && actingAs && (await mayDeleteWorkspace(db, realUser.id, user));
   const mine = role === "admin" && actingAs && user.createdBy === realUser.id;
-  const shareable = role === "admin" && actingAs && (await canShare(db, realUser.id, user));
+  const shareable = role === "admin" && actingAs && (await canShare(db, user));
   const link = shareable ? await linkOf(db, user.id) : null;
   // Clients without a sign in address: nobody else can open or delete those workspaces.
   const made = actingAs ? 0 : (await workspacesOf(db, realUser.id)).filter((w) => !w.email).length;

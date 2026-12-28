@@ -9,7 +9,7 @@
 import { createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { clientLinks, events, leads, quickSetups, users } from "@/db/schema";
+import { clientLinks, events, quickSetups, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { LOOKUPS_PER_DAY, LOOKUPS_USED, MIN_PASSWORD } from "@/lib/limits";
 import { clientHasSignedIn } from "@/lib/services/workspaces";
@@ -19,6 +19,8 @@ export const LOCK_MINUTES = 15;
 export const VISIT_DAYS = 30;
 /** Each one is a paid call to the model, on the admin's account. */
 export const REWRITES_PER_DAY = 40;
+/** The first email to a lead that had no address, which is a paid call too. */
+export const ADDRESSES_PER_DAY = 40;
 const MAX_PASSWORD = 200;
 
 /** Without letters and digits that look alike. */
@@ -72,12 +74,11 @@ export async function linkOf(db: Db, workspaceId: string, now = new Date()): Pro
 }
 
 /**
- * Whether an admin who has this workspace open can share it: make a link for a client of their own who has no sign in, or
- * change and end a link that is there. Any admin can do the second, so a link never outlives the admin who made it.
+ * Whether an admin who has this workspace open can share it: an admin made it, and the client has no sign in of their own.
+ * That is any admin, so a link can still be changed or ended after the one who made it has left.
  */
-export async function canShare(db: Db, adminId: string, workspace: { id: string; createdBy: string | null }): Promise<boolean> {
-  if (await linkOf(db, workspace.id)) return true;
-  return workspace.createdBy === adminId && !(await clientHasSignedIn(db, workspace.id));
+export async function canShare(db: Db, workspace: { id: string; createdBy: string | null }): Promise<boolean> {
+  return !!workspace.createdBy && !(await clientHasSignedIn(db, workspace.id));
 }
 
 /** Makes the link, or gives the one there is a new password. Either way every open visit ends. */
@@ -201,29 +202,26 @@ async function takeOne(db: Db, workspaceId: string, type: string, perDay: number
   return id === null ? null : () => db.delete(events).where(and(eq(events.userId, workspaceId), eq(events.id, id)));
 }
 
-export class RewritesUsedError extends Error {
-  constructor() {
-    super(`Drafts can be written again ${REWRITES_PER_DAY} times a day. Change the text yourself, or try again tomorrow.`);
-  }
-}
+const USED = {
+  client_link_rewrite: `Drafts can be written again ${REWRITES_PER_DAY} times a day. Change the text yourself, or try again tomorrow.`,
+  client_link_address: `You can add ${ADDRESSES_PER_DAY} new addresses a day. Try again tomorrow.`,
+};
 
-/** Asks for drafts for a client on a private link, within the day's number. It only counts when a draft is to be written. */
-export async function countRewrite(db: Db, workspaceId: string, ask: () => Promise<string[]>, now = new Date()): Promise<string[]> {
-  const giveBack = await takeOne(db, workspaceId, "client_link_rewrite", REWRITES_PER_DAY, now);
-  if (!giveBack) throw new RewritesUsedError();
+/**
+ * Makes a change that has drafts written, for a client on a private link, within the day's number. It only counts when a
+ * draft is to be written. Once the number is used nothing is changed.
+ */
+export async function countDrafts(db: Db, workspaceId: string, what: "rewrite" | "address", change: () => Promise<string[]>, now = new Date()): Promise<string[]> {
+  const type = `client_link_${what}` as const;
+  const giveBack = await takeOne(db, workspaceId, type, what === "rewrite" ? REWRITES_PER_DAY : ADDRESSES_PER_DAY, now);
+  if (!giveBack) throw new Error(USED[type]);
   let leadIds: string[] = [];
   try {
-    leadIds = await ask();
+    leadIds = await change();
     return leadIds;
   } finally {
     if (!leadIds.length) await giveBack();
   }
-}
-
-/** The lead then says why it has no email draft, with a button to try again. */
-export const DAY_USED = "The drafts for the day are used up";
-export async function draftTomorrow(db: Db, workspaceId: string, leadId: string): Promise<void> {
-  await db.update(leads).set({ draftError: DAY_USED }).where(and(eq(leads.userId, workspaceId), eq(leads.id, leadId)));
 }
 
 /** Looks for an email address for a client on a private link. Unlike the limit on web searches, this counts Apollo and Hunter too. */

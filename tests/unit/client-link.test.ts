@@ -7,7 +7,7 @@ import { clientLinks, events, quickSetups, users } from "@/db/schema";
 import { deleteAllUserData, upsertUserOnSignIn } from "@/db/queries/users";
 import { LOOKUPS_PER_DAY } from "@/lib/limits";
 import { problemOf } from "@/lib/log";
-import { canShare, countLookup, countRewrite, enterLink, hashPassword, linkBySlug, linkOf, LOCK_MINUTES, newPassword, noteVisit, passwordMatches, removeLink, REWRITES_PER_DAY, setLink, slugFor, visitOf, VISIT_DAYS, WRONG_BEFORE_LOCK } from "@/lib/services/client-link";
+import { ADDRESSES_PER_DAY, canShare, countDrafts, countLookup, enterLink, hashPassword, linkBySlug, linkOf, LOCK_MINUTES, newPassword, noteVisit, passwordMatches, removeLink, REWRITES_PER_DAY, setLink, slugFor, visitOf, VISIT_DAYS, WRONG_BEFORE_LOCK } from "@/lib/services/client-link";
 import { createWorkspace } from "@/lib/services/workspaces";
 import { track } from "@/lib/analytics";
 import { createUser, testDb } from "../helpers";
@@ -191,16 +191,17 @@ describe("the rest", () => {
     expect(await linkOf(db, id)).toBeNull();
   });
 
-  it("can be made by the admin of the client, and ended by any admin who has it open", async () => {
+  it("can be shared by any admin until the client has a sign in, and only when an admin made the workspace", async () => {
+    const own = await createUser(db, `own${++n}@example.com`);
     const other = (await createUser(db, `other${++n}@example.com`)).id;
     const id = await createWorkspace(db, adminId, { company: "Pebble Freight", email: null });
-    const workspace = { id, createdBy: adminId };
-    expect([await canShare(db, adminId, workspace), await canShare(db, other, workspace)]).toEqual([true, false]);
+    expect(await canShare(db, { id: own.id, createdBy: null })).toBe(false);
+    expect(await canShare(db, { id, createdBy: adminId })).toBe(true);
     await setLink(db, adminId, id, PASSWORD);
-    expect(await canShare(db, other, workspace)).toBe(true);
-    await track(db, id, "signed_up", {});
     await removeLink(db, other, id);
-    expect([await canShare(db, adminId, workspace), await canShare(db, other, workspace)]).toEqual([false, false]);
+    await setLink(db, other, id, PASSWORD);
+    await track(db, id, "signed_up", {});
+    expect(await canShare(db, { id, createdBy: adminId })).toBe(false);
   });
 
   it("ends when the admin who made it deletes their data, also where the client has an email", async () => {
@@ -217,20 +218,24 @@ describe("the rest", () => {
     const [a, b] = [await shared(), await shared()];
     const [one, none] = [async () => ["a lead"], async () => []];
     await db.insert(events).values(Array.from({ length: REWRITES_PER_DAY - 1 }, () => ({ userId: a.id, type: "client_link_rewrite", payload: {}, createdAt: NOW })));
-    expect(await countRewrite(db, a.id, none, later(1))).toEqual([]);
-    await expect(countRewrite(db, a.id, () => Promise.reject(new Error("Lead not found")), later(1))).rejects.toThrow("Lead not found");
-    expect(await countRewrite(db, a.id, one, later(1))).toEqual(["a lead"]);
+    expect(await countDrafts(db, a.id, "rewrite", none, later(1))).toEqual([]);
+    await expect(countDrafts(db, a.id, "rewrite", () => Promise.reject(new Error("Lead not found")), later(1))).rejects.toThrow("Lead not found");
+    expect(await countDrafts(db, a.id, "rewrite", one, later(1))).toEqual(["a lead"]);
     const asked = vi.fn(one);
-    await expect(countRewrite(db, a.id, asked, later(1))).rejects.toThrow("40 times a day");
+    await expect(countDrafts(db, a.id, "rewrite", asked, later(1))).rejects.toThrow("40 times a day");
     expect(asked).not.toHaveBeenCalled();
-    await countRewrite(db, b.id, one, later(1));
-    expect(await countRewrite(db, a.id, one, later(24 * 60 + 2))).toEqual(["a lead"]);
+    await countDrafts(db, b.id, "rewrite", one, later(1));
+    expect(await countDrafts(db, a.id, "rewrite", one, later(24 * 60 + 2))).toEqual(["a lead"]);
+    // New addresses have a number of their own, so rewrites do not use it up.
+    for (let i = 0; i < ADDRESSES_PER_DAY; i++) await countDrafts(db, a.id, "address", one, later(1));
+    await expect(countDrafts(db, a.id, "address", asked, later(1))).rejects.toThrow("40 new addresses a day");
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it("keeps to the day's number when everything is asked for at once", async () => {
     const a = await shared();
     const paid = vi.fn(async () => ["a lead"]);
-    const all = await Promise.allSettled(Array.from({ length: REWRITES_PER_DAY + 25 }, () => countRewrite(db, a.id, paid, NOW)));
+    const all = await Promise.allSettled(Array.from({ length: REWRITES_PER_DAY + 25 }, () => countDrafts(db, a.id, "rewrite", paid, NOW)));
     expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(REWRITES_PER_DAY);
     expect(paid).toHaveBeenCalledTimes(REWRITES_PER_DAY);
 
@@ -245,7 +250,7 @@ describe("the rest", () => {
     const a = await shared();
     await removeLink(db, adminId, a.id);
     const paid = vi.fn(async () => ["a lead"]);
-    await expect(countRewrite(db, a.id, paid, NOW)).rejects.toThrow("no longer works");
+    await expect(countDrafts(db, a.id, "rewrite", paid, NOW)).rejects.toThrow("no longer works");
     expect(paid).not.toHaveBeenCalled();
   });
 
@@ -253,6 +258,8 @@ describe("the rest", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const e = await db.query.users.findFirst({ where: eq(users.id, "x") }).catch((err: unknown) => err);
     expect(problemOf(e)).toBe("This could not be saved. Try again in a minute.");
+    // The same error from a second copy of Drizzle, which a production build can hold.
+    expect(problemOf(Object.assign(new Error("Failed query: select ..."), { query: "select ...", params: ["x"] }))).toBe("This could not be saved. Try again in a minute.");
     expect(problemOf(new Error("Lead not found"))).toBe("Lead not found");
   });
 

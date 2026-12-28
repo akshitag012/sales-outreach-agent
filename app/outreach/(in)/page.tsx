@@ -5,7 +5,7 @@ import { reasonOf } from "@/lib/claims";
 import { shortNews } from "@/lib/headline";
 import { isAway } from "@/lib/ooo";
 import { OUTREACH_PROFILE, OUTREACH_START } from "@/lib/roles";
-import { DAY_USED, noteVisit } from "@/lib/services/client-link";
+import { noteVisit } from "@/lib/services/client-link";
 import { needsSetup } from "@/lib/services/quick-setup";
 import { LEADS_SHOWN, userView, type LeadRow } from "@/lib/services/user-view";
 import { localParts } from "@/lib/today";
@@ -28,7 +28,6 @@ function draftProblem(error: string | null): string | null {
   if (!error) return null;
   if (/gmail draft was deleted/i.test(error)) return "The Gmail draft was deleted before it was sent. You can have a new one written.";
   if (/no email or linkedin/i.test(error)) return "There is no email address or LinkedIn profile for this person. Add an email under Contact details, then try again.";
-  if (error === DAY_USED) return "Today's drafts are used up. Try again tomorrow.";
   if (/not connected/i.test(error)) return "Gmail is not connected, so the app could not check for earlier emails with them. Connect Gmail, then try again.";
   return "Something went wrong while it was being written. Nothing was sent.";
 }

@@ -27,7 +27,8 @@ export function ClientLink({ workspace, client, link, opened, locked, suggested 
     const el = next.current && box.current?.querySelector<HTMLElement>(`[data-at="${next.current}"]`);
     if (!el) return;
     next.current = null;
-    el.focus();
+    // Not when they have gone on to another field in the meantime.
+    if (!document.activeElement || document.activeElement === document.body || box.current!.contains(document.activeElement)) el.focus();
   });
   const go = (to: typeof next.current) => {
     next.current = to;

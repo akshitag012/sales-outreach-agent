@@ -176,6 +176,11 @@ test("Client link: a client opens their leads with a password, works on them, an
   await client.getByRole("button", { name: "Sign in as test user" }).click();
   await expect(client).not.toHaveURL(/sign-in/);
   await expect(client.getByTestId("visitor-header")).toHaveCount(0);
+  for (const width of [644, 700, 768]) {
+    await client.setViewportSize({ width, height: 800 });
+    await noSideways(client, width);
+  }
+  await client.setViewportSize({ width: 1280, height: 720 });
   await client.goto(again);
   await expect(client.getByTestId("door-signed-in")).toContainText("someone-else@example.com");
   await shot(client, "link-7-own-account");

@@ -33,8 +33,8 @@
 /* Inside the bar, where nothing cuts it off. */
 .gs .hd-nav a:focus-visible { outline-offset: -4px; }
 .gs .hd-nav a[aria-current] { color: var(--blue); font-weight: 500; border-bottom-color: var(--blue); }
-.gs .hd-end { margin-left: auto; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
-.gs .hd-email { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12.5px; color: var(--label); }
+.gs .hd-end { min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.gs .hd-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12.5px; color: var(--label); }
 /* Whose leads these are, for a client on their private link. */
 .gs .hd-for { min-width: 0; padding-left: 20px; border-left: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
 .gs .hd-old { min-height: 28px; box-sizing: border-box; padding: 3px 10px; border: 1px solid var(--line); background: var(--white); color: var(--body); font-size: 13px; text-decoration: none; }

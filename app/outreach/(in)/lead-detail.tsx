@@ -422,7 +422,7 @@ function WarmPaths({
           start(async () => {
             const r = await tried(() => warmIntroAction({ leadId: lead.id, name }));
             if (r.error !== undefined) return setStatus(r.error);
-            setStatus(!name.trim() ? "Removed." : r.noneLeft ? `Saved. Today's rewrites are used up. Drafts written from tomorrow mention ${name.trim()}.` : r.redrafting ? "Saved." : `Saved. New drafts will mention ${name.trim()}.`);
+            setStatus(!name.trim() ? "Removed." : r.redrafting ? "Saved." : `Saved. New drafts will mention ${name.trim()}.`);
             router.refresh();
           })
         }

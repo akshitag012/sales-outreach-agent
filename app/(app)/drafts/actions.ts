@@ -5,7 +5,7 @@ import { requireOutreach, requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
 import { problemOf } from "@/lib/log";
-import { countRewrite } from "@/lib/services/client-link";
+import { countDrafts } from "@/lib/services/client-link";
 import { addFeedback, approveMessage, markMessageSent, rejectDraft, requestDrafts, skipMessage } from "@/lib/services/drafts";
 
 // `requireOutreach`: a client who came through their private link can do this too. `requireUser`: only someone signed in.
@@ -28,7 +28,7 @@ export async function feedbackAction(input: { messageId: string; text: string })
   const { db, user, visitor } = await requireOutreach("/");
   try {
     const ask = () => addFeedback(db, user.id, input.messageId, input.text);
-    const leadIds = visitor ? await countRewrite(db, user.id, ask) : await ask();
+    const leadIds = visitor ? await countDrafts(db, user.id, "rewrite", ask) : await ask();
     if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
   } catch (e) {
     return { error: problemOf(e) };

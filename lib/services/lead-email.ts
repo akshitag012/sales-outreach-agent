@@ -134,10 +134,9 @@ const DRAFT_ON_NEW_EMAIL = ["not_contacted", "drafted", "approved", "sent"];
 
 /**
  * Saves the address the user chose and asks for an email draft when the lead has none. `source` is where it is from:
- * a page's URL, "apollo", "hunter", or nothing when the user typed the address in. Returns the leads to draft. `ask` asks
- * for the drafts, once the address is saved.
+ * a page's URL, "apollo", "hunter", or nothing when the user typed the address in. Returns the leads to draft.
  */
-export async function setLeadEmail(db: Db, userId: string, leadId: string, input: { email: string; source?: string | null }, now = new Date(), ask = requestDrafts) {
+export async function setLeadEmail(db: Db, userId: string, leadId: string, input: { email: string; source?: string | null }, now = new Date()) {
   const lead = await own(db, userId, leadId);
   const email = input.email.trim().toLowerCase();
   if (email.length > 254 || !EMAIL_RE.test(email)) throw new Error("That does not look like an email address");
@@ -161,5 +160,5 @@ export async function setLeadEmail(db: Db, userId: string, leadId: string, input
   if (has || !atFirstMessage(lead, msgs)) return [];
   // An email skipped earlier, perhaps because the address was wrong, comes back for the new one.
   if (await restoreSkipped(db, userId, leadId, "email")) return [];
-  return ask(db, userId, [leadId], now);
+  return requestDrafts(db, userId, [leadId], now);
 }

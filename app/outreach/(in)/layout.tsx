@@ -47,7 +47,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
     );
   }
   const admin = role === "admin";
-  const share = admin && actingAs && (await canShare(db, realUser.id, user));
+  const share = admin && actingAs && (await canShare(db, user));
   const workspaces = admin ? await workspacesOf(db, realUser.id) : [];
   const email = hasNoSignIn(user.email) ? null : user.email;
   // A workspace opened from the admin page was made by its own user, so it is not in the list.
