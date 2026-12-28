@@ -8,6 +8,7 @@ import { events, leads, messages, researchRuns, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { isConnected } from "@/lib/google/tokens";
 import { isAway } from "@/lib/ooo";
+import { lacksHeadline } from "@/lib/services/client-match";
 import { clientList, matchKey } from "@/lib/services/clients";
 import { signalOf, type Signal } from "@/lib/signals";
 import { CLAIM_MINUTES } from "@/lib/services/company-profile";
@@ -370,7 +371,7 @@ export async function userView(db: Db, userId: string, opts: { now?: Date; limit
       (r) =>
         r.lead.outreachStatus !== "rejected" &&
         !claimed(r.lead, now) &&
-        (r.lead.companyProfile || r.lead.companyCheckedAt ? clients.length > 0 && r.lead.clientMatch?.key !== key : true),
+        (r.lead.companyProfile || r.lead.companyCheckedAt ? clients.length > 0 && (r.lead.clientMatch?.key !== key || lacksHeadline(r.lead)) : true),
     ).length,
   };
 }

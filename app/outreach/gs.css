@@ -204,13 +204,14 @@
 .gs .line > .kind { width: 36px; height: 36px; align-items: center; background: var(--kt); color: var(--k); }
 .gs .line > .co { margin-left: -10px; }
 .gs .co-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.gs .co-name b, .gs .line .sub, .gs .news-top, .gs .person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs .co-name b, .gs .line .sub, .gs .person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gs .co-name b { font-size: 15px; letter-spacing: -0.01em; }
 .gs .new { flex: none; font-size: 12px; font-weight: 500; color: var(--blue); }
 .gs .line .sub { font-size: 13px; line-height: 19px; color: var(--label); }
-.gs .news-top { color: var(--body); }
+/* Most headlines take one line. A longer one takes two, so no figure is cut in half. */
+.gs .news-top { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--body); }
 .gs .news-top .guess { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 12px; line-height: 16px; }
-.gs .on { margin-right: 12px; }
+.gs .on { margin-right: 8px; }
 .gs .like-name { color: var(--body); font-weight: 500; }
 .gs .person-name { color: var(--body); }
 .gs .stand b { display: block; font-weight: 400; color: var(--label); }
@@ -218,7 +219,7 @@
 .gs .stand small { display: block; font-size: 13px; line-height: 19px; color: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gs .stand small.fits { display: flex; align-items: center; gap: 5px; }
 .gs .stand small.fits .icon { width: 12px; height: 12px; stroke-width: 2; }
-.gs .line > .sign { align-items: center; color: var(--line-2); }
+.gs .line > .sign { align-items: center; color: var(--unsure); }
 .gs .line:hover .sign, .gs .line[aria-expanded="true"] .sign { color: var(--ink); }
 .gs .sign .icon { transition: transform 0.15s; }
 .gs .line[aria-expanded="true"] .sign .icon { transform: rotate(180deg); }
@@ -239,7 +240,7 @@
 .gs .item.open .line { background: var(--kt); }
 .gs .item.open .kind { background: var(--k); color: var(--white); }
 .gs .item.open .co-name b { white-space: normal; }
-.gs .item.open .person .sub { white-space: normal; }
+.gs .item.open .person-name, .gs .item.open .person .sub { white-space: normal; }
 .gs .item.open .line .sub, .gs .item.open .stand b, .gs .item.open .stand small, .gs .item.open .sign { color: var(--body); }
 .gs .item.open .stand.act b { color: var(--blue); }
 
@@ -442,13 +443,12 @@
 .gs .foot { padding-top: 14px; padding-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--label); }
 
 @media (max-width: 1100px) {
-  /* Tablets: the news goes below the company and the person, on one line. An open lead is one column. */
+  /* Tablets: the news goes below the company and the person. An open lead is one column. */
   .gs .line { grid-template-columns: 36px minmax(0, 11fr) minmax(0, 9fr) 124px 16px; column-gap: 24px; row-gap: 10px; }
   .gs .line > .kind { grid-row: 1 / 3; align-self: start; }
   .gs .line > .co { grid-column: 2; grid-row: 1; margin-left: -6px; }
   .gs .line > .person { grid-column: 3; grid-row: 1; }
-  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; flex-direction: row; justify-content: flex-start; align-items: baseline; gap: 16px; margin-left: -6px; }
-  .gs .news .under { flex: none; max-width: 50%; }
+  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; margin-left: -6px; }
   .gs .line > .stand { grid-column: 4; grid-row: 1 / 3; }
   .gs .line > .sign { grid-column: 5; grid-row: 1 / 3; }
   .gs .line.place { min-height: 112px; }
@@ -483,10 +483,9 @@
   .gs .line > .kind { grid-row: 1; width: 32px; height: 32px; margin-top: 3px; }
   .gs .line > .co { margin-left: 0; }
   .gs .line > .sign { grid-column: 3; grid-row: 1; align-self: start; margin-top: 4px; }
-  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; flex-direction: column; align-items: stretch; gap: 3px; margin-left: 0; }
-  .gs .news .under { max-width: 100%; }
-  .gs .co-name b, .gs .news-top { white-space: normal; }
-  .gs .news-top, .gs .co > .sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
+  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; margin-left: 0; }
+  .gs .co-name b { white-space: normal; }
+  .gs .co > .sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
   .gs .line > .person { grid-column: 2 / 4; grid-row: 3; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gs .person-name + .sub::before { content: ",\00a0"; }
   .gs .item.open .line > .person { white-space: normal; }

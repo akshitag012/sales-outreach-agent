@@ -556,16 +556,31 @@ Not tried
 Closing line
 - The baseline closing line is "I'd love to spend 20 mins with you learning about your journey and seeing how we can help." The short form for LinkedIn and the follow up line say the same in fewer words.
 - The stock line kept showing because drafts keep the text they were written with, and because a draft that used it twice in a row was still shown, with a warning. `lib/closing-line.ts` now replaces it in code, in every new draft.
-- `lib/services/closing-lines.ts` does the same for drafts that wait for review. It runs after the migrations on each production deploy, for every account. Approved and sent messages are never changed.
+- Only the stock question itself is replaced, and only in the wordings listed in that file. Everything else in the sentence, the signature, and an invitation in the user's own words stay. Other stock wordings are still sent back to the writer, as before.
+- `lib/services/closing-lines.ts` does the same for drafts that wait for review. It runs after the migrations on each production deploy, for every account. Approved and sent messages are never changed. A draft without room for the new line keeps the old one, so nothing that could be approved stops being so.
 
 The closed line of a lead
-- 88 pixels high at most widths, with at most two short lines in each column: the company and what it does, the news and the client it is like, the person and the job title, the next step.
-- The kind of news is a small coloured mark. Blue is only for what waits for the user. "New" shows only when some leads are new and others are not. The day a lead came in, and how the client stands to the user, are in the open lead.
-- The news is a headline of a few words. The step that compares a lead with the client list writes it (`client_match`, 2026-12-28.2), and `checkHeadline` drops it when a figure or a name is not in the news. `lib/headline.ts` shortens the news itself until then. Leads are compared once more to get one: 8 leads cost USD 0.002 and took 11 s.
+- 88 pixels high at most widths: the company and what it does, the news and the client it is like, the person and the job title, the next step. A long headline takes a second line.
+- The kind of news is a small coloured mark, and its name is in the open lead. Blue is only for what waits for the user. "New" shows only when some leads are new and others are not. The day a lead came in, and how the client stands to the user, are in the open lead.
+- The news is a headline of a few words. The step that compares a lead with the client list writes it (`client_match`, 2026-12-28.3). `checkHeadline` drops it when a figure or a name is not in the news, or when it tells a plan as something that happened. `lib/headline.ts` shortens the news itself until then.
+- Leads compared before get a headline once, while they wait for a first message. The client they are like does not change. 8 leads cost USD 0.002 and took 11 s.
 - What HubSpot, Apollo, Attio, Linear and others do was looked up first: one fact per cell, no sentences in a row, one colour per row, and two line rows of 64 to 72 pixels.
+
+Checks
+- A review of the branch found 21 points, of which 20 were real. They are fixed, most with a test.
 
 ## The Leads link before the first search (branch `leads-next-step`)
 
 - With a client list and no search yet, the Leads link sent people back to the first setup screen without a word. It now opens the leads page, which says how many companies are on the list and that "Find leads" starts the search. Only a user with nothing at all goes to the first screen (`needsSetup`).
 - The first screen shows "The list is ready" with a button to the second screen until a search has run. The build button there says "Build the list again".
 - Checks: 559 unit tests and 24 browser tests. The quick setup browser test follows the Leads link between the build and the search.
+
+## Client access by private link (branch `client-link`)
+
+- An admin opens a client's workspace, presses Share, and sets a password. The app makes an address such as `/outreach/c/acme-burgers-k7mqx2vd9h`. The admin sends both to the client. No email is sent by the app, and no account is needed.
+- The client sees the leads and drafts of that workspace. They can say which leads fit, change, approve and copy drafts, find an email address and mark messages as sent or answered. They cannot open the setup, the profile, the account page, warm paths, exports, Gmail or any other workspace.
+- `requireOutreach` in `auth.ts` lets such a visitor in. Only the leads page and the actions on a lead use it; a test lists them and fails when another one is added. Everything else keeps `requireUser`.
+- The password is stored as a scrypt hash and shown once. 10 wrong passwords in a row lock the link for 15 minutes. A visit lasts 30 days in one browser. A new password, or turning the link off, ends every open visit.
+- A client can have 40 drafts a day written again, because each is a paid model call.
+- Migration 0016 adds the table `client_links`. No new dependency and no new setting.
+- Later: sign in by emailed link needs an email sending service. Gmail drafts for a client need their own Google sign in.

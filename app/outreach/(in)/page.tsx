@@ -61,7 +61,7 @@ function propsFor(r: LeadRow, today: string, tz: string): LeadProps {
       about: l.about,
       fact,
       guess,
-      headline: fact && (l.clientMatch?.headline ?? shortNews(fact, l.company)),
+      headline: fact && (l.clientMatch?.headline ?? shortNews(fact, l.company, l.reasonDate)),
       reasonUrl: l.reasonUrl,
       reasonOn: l.reasonDate ? { short: newsDay(l.reasonDate, today), long: dateOf(l.reasonDate, { day: "numeric", month: "long", year: "numeric" }) } : null,
       // Turning down a lead on the setup pages is the same verdict.

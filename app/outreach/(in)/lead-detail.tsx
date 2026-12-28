@@ -6,7 +6,7 @@ import { firstName } from "@/lib/text";
 import type { AboutLine } from "@/lib/types";
 import { inboxContactsAction, likeLeadAction, rejectLeadAction, warmIntroAction } from "./actions";
 import { Outreach } from "./lead-drafts";
-import { DownIcon, NoIcon, PageIcon, YesIcon } from "./lead-icons";
+import { DownIcon, KIND_NAMES, NoIcon, PageIcon, YesIcon } from "./lead-icons";
 import { askInTab, CHANNEL, LeadEmail, Out, siteName, step, type CardLead, type DetailProps, type LeadProps, type SentMessage, type Workspace } from "./lead-parts";
 import { tried } from "./tried";
 
@@ -94,7 +94,7 @@ function Brief({ lead, hasClients }: DetailProps) {
         {comparing && <p className="busy">Comparing it with your clients</p>}
         {whyNow && (
           <div className="because news-now">
-            <h4>Why now</h4>
+            <h4>Why now{fact && lead.kind ? `: ${KIND_NAMES[lead.kind].toLowerCase()}` : ""}</h4>
             {fact && <p data-testid="reason-fact">{fact}</p>}
             {(lead.reasonUrl || lead.reasonOn) && (
               <p className="src">
