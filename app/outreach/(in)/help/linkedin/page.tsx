@@ -41,16 +41,15 @@ export default function LinkedInHelpPage() {
       <section className="pad" style={{ paddingTop: 16, paddingBottom: 96 }}>
         <div className="read">
           <h2 id="by-hand">01. Send by hand</h2>
-          <p>Every approved LinkedIn message on Today has these steps next to it.</p>
+          <p>Open a lead and approve its LinkedIn message first.</p>
           <ol>
-            <li>Click Copy message.</li>
-            <li>Click Open profile. The person&apos;s profile opens in a new tab.</li>
+            <li>Click Copy and open LinkedIn. The message is copied and the person&apos;s profile opens in a new tab.</li>
             <li>
               For a first message, click Connect, then Add a note, and paste. LinkedIn notes allow 300 characters, so the drafts stay under that. If
               you are already connected, click Message and paste instead.
             </li>
             <li>For a follow up, click Message and paste.</li>
-            <li>Send it, come back to the app, and click Yes, I sent it. That starts the clock for the next follow up.</li>
+            <li>Send it, come back to the app, and click I sent it. That starts the clock for the next follow up.</li>
           </ol>
           <p>If a profile was not found, search LinkedIn for the person&apos;s name and company, and check their current job before you send.</p>
 
@@ -68,8 +67,8 @@ export default function LinkedInHelpPage() {
           </ol>
           <h3>Send a message with it</h3>
           <ol>
-            <li>Approve the LinkedIn draft on Today.</li>
-            <li>Click Copy for Claude in Chrome under the message. It copies an instruction like the one below, with that lead&apos;s profile and your message.</li>
+            <li>Approve the lead&apos;s LinkedIn draft.</li>
+            <li>Copy the instruction below, and put in that lead&apos;s profile address and your message.</li>
             <li>Paste it into Claude in the side panel and watch it work. It stops before sending.</li>
             <li>Read the note in LinkedIn, click Send yourself, and mark it sent in the app.</li>
           </ol>
@@ -92,7 +91,7 @@ export default function LinkedInHelpPage() {
             <li>If LinkedIn shows a warning or a security check, stop and finish by hand.</li>
           </ul>
           <p>
-            <Link href="/today">Back to today&apos;s leads</Link>
+            <Link href="/outreach">Back to your leads</Link>
           </p>
         </div>
       </section>

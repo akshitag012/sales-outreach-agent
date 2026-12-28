@@ -11,7 +11,7 @@ describe("Roles", () => {
     expect(roleOf("user@example.com")).toBe("user");
     expect(roleOf(null)).toBe("user");
     expect(canSetUp("user")).toBe(false);
-    expect(homeFor("user")).toBe("/today");
+    expect(homeFor("user")).toBe("/outreach");
     expect(homeFor("admin")).toBe("/setup");
     vi.stubEnv("SELF_SETUP", "1");
     expect(roleOf("user@example.com")).toBe("self_setup");

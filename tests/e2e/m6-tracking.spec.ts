@@ -83,7 +83,7 @@ test("M6: the admin page shows pilot metrics to an admin", async ({ page }) => {
   await row.getByTestId("act-as-setup").click();
   await expect(page.getByTestId("acting-as")).toContainText("tracking@acme.test");
   await expect(page.getByTestId("user-email")).toHaveText("admin@example.com");
-  await page.goto("/today");
+  await page.goto("/outreach");
   await expect(page.getByTestId("acting-as")).toBeVisible();
   await expect(page.getByTestId("connect-gmail")).toHaveCount(0); // their Gmail is theirs to connect
   await page.getByRole("button", { name: "Back to my workspace" }).click();

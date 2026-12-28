@@ -7,6 +7,7 @@ import { users } from "@/db/schema";
 import { deleteAllUserData, disconnectGoogle } from "@/db/queries/users";
 import { encrypt } from "@/lib/crypto";
 import { getGoogle } from "@/lib/google";
+import { OUTREACH_SIGN_IN } from "@/lib/roles";
 
 /** Only the owner of a workspace may disconnect its Gmail or delete it, never an admin setting it up. */
 const OWNER_ONLY = "Only the owner of this workspace can do this. Stop setting it up first.";
@@ -23,7 +24,7 @@ export async function deleteAllDataAction(formData: FormData) {
   const { db, user, actingAs } = await requireUser();
   if (actingAs) throw new Error(OWNER_ONLY);
   await deleteAllUserData(db, user.id, await getGoogle());
-  await signOut({ redirectTo: "/?deleted=1" });
+  await signOut({ redirectTo: `${formData.get("from") === "outreach" ? OUTREACH_SIGN_IN : "/"}?deleted=1` });
 }
 
 const SENDER_NAME_MAX = 80;

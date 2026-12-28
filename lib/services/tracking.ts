@@ -7,7 +7,7 @@
  * - runDaily: sync, advance, draft due follow ups, email the digest (T5), and optionally start a
  *   research run.
  */
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or } from "drizzle-orm";
 import { awayUntil, isAutoReply, saysLeft } from "@/lib/ooo";
 import { sendSelfDigest, type SelfDigestResult } from "@/lib/google/self-digest";
 import type { GoogleApi, MessageMeta } from "@/lib/google";
@@ -84,6 +84,7 @@ export async function syncGmail(db: Db, userId: string, deps: DraftDeps) {
       out.sent++;
     } else {
       // The user deleted the Gmail draft: nothing went out. Put the lead back so they can redraft or reject.
+      // A lead that was turned down, replied or closed in the meantime stays that way.
       await db.update(messages).set({ status: "superseded" }).where(and(eq(messages.userId, userId), eq(messages.id, m.id)));
       await db
         .update(leads)
@@ -91,7 +92,7 @@ export async function syncGmail(db: Db, userId: string, deps: DraftDeps) {
           outreachStatus: m.stepNumber === 0 ? "not_contacted" : "follow_up_needed",
           draftError: "The Gmail draft was deleted before it was sent. Draft again or reject the lead.",
         })
-        .where(and(eq(leads.userId, userId), eq(leads.id, m.leadId)));
+        .where(and(eq(leads.userId, userId), eq(leads.id, m.leadId), notInArray(leads.outreachStatus, ["rejected", "replied", "closed"])));
       out.deleted++;
     }
   }
@@ -185,7 +186,7 @@ export async function buildDigest(db: Db, userId: string, now = new Date()): Pro
     .select({ company: leads.company, stepNumber: messages.stepNumber, channel: messages.channel })
     .from(messages)
     .innerJoin(leads, and(eq(leads.id, messages.leadId), eq(leads.userId, userId)))
-    .where(and(eq(messages.userId, userId), inArray(messages.status, ["drafted", "flagged"]), present))
+    .where(and(eq(messages.userId, userId), inArray(messages.status, ["drafted", "flagged"]), ne(leads.outreachStatus, "rejected"), present))
     .orderBy(asc(leads.company));
   const waitingForDraft = await db
     .select({ company: leads.company, currentStep: leads.currentStep })

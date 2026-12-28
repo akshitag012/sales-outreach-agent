@@ -15,7 +15,7 @@ export default async function AdminPage() {
     <>
       <PageHeader
         title="Users"
-        description="Set up a user's workspace (ICP, voice, follow ups, daily leads) or see what they see. Their Gmail is connected by them, from the user view. Metrics are per user, from the app's own tables. Visible only to emails in ADMIN_EMAILS."
+        description="Set up a user's workspace (ICP, voice, follow ups, daily leads) or see what they see. Their Gmail is connected by them, from Outreach AI. Metrics are per user, from the app's own tables. Visible only to emails in ADMIN_EMAILS."
       />
       <Card>
         <div className="overflow-x-auto">
@@ -62,8 +62,8 @@ export default async function AdminPage() {
                       <button name="to" value="setup" className="text-xs underline" data-testid="act-as-setup">
                         {r.userId === realUser.id ? "My setup" : "Set up"}
                       </button>
-                      <button name="to" value="today" className="text-xs underline" data-testid="act-as-today">
-                        User view
+                      <button name="to" value="outreach" className="text-xs underline" data-testid="act-as-outreach">
+                        Outreach AI
                       </button>
                     </form>
                   </td>

@@ -1,20 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
+import { OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
 import { importConnections, inboxContactsAt, setWarmIntro, type InboxContact } from "@/lib/services/connections";
-import { redraftLead } from "@/lib/services/drafts";
-import { likeLead, rejectLead } from "@/lib/services/research";
+import { redraftLead, restoreSkipped } from "@/lib/services/drafts";
+import { markGoodFit, markNotAFit } from "@/lib/services/lead-decision";
+import { setLeadEmail } from "@/lib/services/lead-email";
 
 type Result<T = object> = ({ error?: undefined } & T) | { error: string };
-const refresh = () => revalidatePath("/today");
+const refresh = () => revalidatePath(OUTREACH_HOME);
 
 async function attempt<T extends object>(fn: () => Promise<T>): Promise<Result<T>> {
   try {
     return await fn();
   } catch (e) {
+    // Someone whose session has ended goes to the sign in page; that redirect is thrown, not an error to show.
+    unstable_rethrow(e);
     return { error: (e as Error).message };
   }
 }
@@ -22,18 +27,28 @@ async function attempt<T extends object>(fn: () => Promise<T>): Promise<Result<T
 /** A good fit: liked leads, with the note, steer the next research run toward similar companies. */
 export async function likeLeadAction(input: { leadId: string; note: string }) {
   return attempt(async () => {
-    const { db, user } = await requireUser();
-    await likeLead(db, user.id, input.leadId, input.note);
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    await markGoodFit(db, user.id, input.leadId, input.note);
     refresh();
     return {};
   });
 }
 
-/** Not a fit: the lead leaves the list and the reason steers the next run away from leads like it. */
+/** Not a fit: outreach to the lead stops and the reason steers the next run away from leads like it. */
 export async function rejectLeadAction(input: { leadId: string; reason: string }) {
   return attempt(async () => {
-    const { db, user } = await requireUser();
-    await rejectLead(db, user.id, input.leadId, input.reason);
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    await markNotAFit(db, user.id, input.leadId, input.reason);
+    refresh();
+    return {};
+  });
+}
+
+/** Brings back a first message the user chose not to send. */
+export async function restoreDraftAction(input: { leadId: string; channel: "email" | "linkedin" }) {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    await restoreSkipped(db, user.id, input.leadId, input.channel);
     refresh();
     return {};
   });
@@ -42,7 +57,7 @@ export async function rejectLeadAction(input: { leadId: string; reason: string }
 /** Saves a person the user and the lead both know, then rewrites the waiting drafts to mention them. */
 export async function warmIntroAction(input: { leadId: string; name: string }) {
   return attempt(async () => {
-    const { db, user } = await requireUser();
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
     await setWarmIntro(db, user.id, input.leadId, input.name);
     const leadIds = await redraftLead(db, user.id, input.leadId);
     if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
@@ -51,10 +66,21 @@ export async function warmIntroAction(input: { leadId: string; name: string }) {
   });
 }
 
+/** Saves the address the user chose or typed in, then writes the email draft the lead was missing. */
+export async function setEmailAction(input: { leadId: string; email: string; source?: string }) {
+  return attempt(async () => {
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
+    const leadIds = await setLeadEmail(db, user.id, input.leadId, input);
+    if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
+    refresh();
+    return { drafting: leadIds.length > 0 };
+  });
+}
+
 /** People at the lead's company the user has emailed, from Gmail headers only. */
 export async function inboxContactsAction(input: { leadId: string }): Promise<Result<{ people: InboxContact[] }>> {
   return attempt(async () => {
-    const { db, user, actingAs } = await requireUser();
+    const { db, user, actingAs } = await requireUser(OUTREACH_SIGN_IN);
     // The user's own mailbox is theirs to search, never an admin's.
     if (actingAs) throw new Error("Only the owner of this workspace can search their Gmail.");
     const { google } = await getDeps();
@@ -67,9 +93,9 @@ export async function importConnectionsAction(formData: FormData) {
   return attempt(async () => {
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) throw new Error("Choose your Connections.csv file first");
-    const { db, user } = await requireUser();
+    const { db, user } = await requireUser(OUTREACH_SIGN_IN);
     const count = await importConnections(db, user.id, await file.text());
-    revalidatePath("/today", "layout");
+    revalidatePath(OUTREACH_HOME, "layout");
     return { count };
   });
 }

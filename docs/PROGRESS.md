@@ -475,3 +475,38 @@ Open
 - Kimi is no longer the default fallback: `OPENROUTER_MODEL_FALLBACK` is empty in `.env.example` and removed from Vercel. The fallback code stays, so setting the variable turns it back on.
 - Expected cost: about $11 a user a month (22 weekdays x 5 leads x $0.08 research + $0.019 a draft), down from about $30.
 - Tests: 291 of 291 pass, including `tests/unit/daily-weekdays.test.ts`.
+
+## Outreach AI at its own address, all leads on one page (branch `outreach-ai-leads`)
+
+Requested by Atishay on 28 Dec 2026: the user view as its own version at a separate address, every lead collapsed on one page with details and a verdict inside, emails for a few leads, and no "Sending on LinkedIn" tab.
+
+Address
+- The user view moved to `/outreach` (`app/outreach`), with its own sign in page at `/outreach/sign-in`. Someone who is not signed in goes there, not to the setup sign in. Google sign in needs no new redirect address, because it is the same host.
+- `/today`, `/warm`, `/account` and `/help/linkedin` redirect to the new addresses. The setup header links to it as "Outreach AI". The only link back to setup is on Account, for people who may set up.
+- Connecting Gmail from Outreach AI (`/api/google/connect?for=outreach`) returns there.
+
+All leads on one page (`/outreach`, replaces Today)
+- Every lead of any status is one line: company, person, why now, verdict, where it stands. Opening a line shows the sources, About, email, drafts, sent messages, verdict and warm paths. Several can be open, and "Open all" opens the list.
+- Five lists with counts: All leads, To do (needs a verdict, or has a draft to review, a LinkedIn message to send or a draft that failed), Good fit, Not a fit, Contacted. An open lead stays on the page when a verdict moves it to another list.
+- A lead opened once stays mounted, so text typed into a draft or a reason survives closing the lead, switching tabs and the 8 second refresh.
+- The page loads the newest 200 leads plus every older one under To do, says so when some are not shown, and `?all=1` shows the rest.
+- "Don't send on ..." can be undone until the lead has been written to. Skipping a follow up on every channel moves the lead to the next follow up, where it used to stop.
+- Good fit saves on the click and the reason is optional. Not a fit needs a reason. A verdict can be changed: `lib/services/lead-decision.ts` brings a turned down lead back with its drafts, or its follow up date, and its old reason no longer steers research. A lead that replied or closed keeps that status whatever the verdict.
+- A lead marked Not a fit keeps its drafts, but they are left out of the digest and the setup Drafts queue. Deleting its Gmail draft no longer puts it back into outreach.
+
+Emails for leads that have none (`lib/services/lead-email.ts`)
+- "Find email" (`/api/leads/find-email`, a route so a search does not hold up the other buttons) asks the user's Apollo or Hunter key first, then runs one web search step (`prompts/email-lookup.ts`). The address is shown only if the search returned the page, the page prints the whole address (as the app or the search engine reads it), and the address or page belongs to the company. Contact databases and LinkedIn never count. An address without the person's name in it is marked as possibly shared.
+- Nothing is saved until the user picks "Use this email". They can also type one in (`email_source` is then "user"). Saving an address writes the missing email draft, unless the lead is already at a follow up on LinkedIn.
+- Page checks follow redirects one at a time, so a LinkedIn page or a private address is never requested. The evidence link check uses the same code.
+- Limits: 10 searches that cost something a day per user, at most USD 0.30 each. A live check on 28 Dec 2026 with DeepSeek V4.1 Flash cost USD 0.011 to 0.018 a search. `LLM_PROVIDER_EMAIL_LOOKUP` and `LLM_MODEL_EMAIL_LOOKUP` work like every other step.
+
+LinkedIn
+- "Sending on LinkedIn" is out of the menu and nothing links to it. The page still works at `/outreach/help/linkedin`.
+- After approving, the LinkedIn panel has two buttons: "Copy and open LinkedIn" and "I sent it". The four steps and "Copy for Claude in Chrome" are gone from it.
+
+Checks
+- `tests/unit/outreach-leads.test.ts` covers the lists, verdicts, emails, skips and access by another user. `tests/e2e/user-view.spec.ts` walks through the page in a browser.
+- A review of the branch before the pull request found 44 points across three passes, some of them the same. The fixes are part of the behaviour described above.
+
+Open, there before this branch
+- The daily digest email links to Settings to turn it off, which people who only have Outreach AI cannot open.

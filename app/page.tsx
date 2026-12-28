@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { auth, signIn, testLoginEnabled } from "@/auth";
+import { auth, signIn, signInPage, testLoginEnabled } from "@/auth";
 import { getDb } from "@/db";
 import { getUser } from "@/db/queries/users";
 import { Button, Card, inputClass } from "@/components/ui";
-import { homeFor, roleOf } from "@/lib/roles";
+import { homeFor, OUTREACH_SIGN_IN, roleOf } from "@/lib/roles";
 
 export default async function Landing(props: PageProps<"/">) {
   const params = await props.searchParams;
@@ -12,6 +12,8 @@ export default async function Landing(props: PageProps<"/">) {
     const user = await getUser(await getDb(), session.user.id);
     if (user) redirect(homeFor(roleOf(user.email)));
   }
+  // Auth.js sends every sign in that failed at Google here, including those started in Outreach AI.
+  if (params.error && (await signInPage()) === OUTREACH_SIGN_IN) redirect(`${OUTREACH_SIGN_IN}?error=1`);
 
   async function google() {
     "use server";
@@ -32,7 +34,7 @@ export default async function Landing(props: PageProps<"/">) {
       <div>
         <h1 className="text-3xl font-semibold text-zinc-900">Outreach agent</h1>
         <p className="mt-3 text-zinc-600">
-          Ten researched leads per run, an outreach draft for each in your own voice, and follow
+          Researched leads, an outreach draft for each in your own voice, and follow
           ups until they reply. You approve everything. Approved emails become Gmail drafts: this
           app never sends a message.
         </p>

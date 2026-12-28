@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/auth";
 import { getUser } from "@/db/queries/users";
 import { track } from "@/lib/analytics";
-import { ACT_AS_COOKIE } from "@/lib/roles";
+import { ACT_AS_COOKIE, OUTREACH_HOME } from "@/lib/roles";
 
 /** An admin opens a user's workspace to set it up. Ignored for anyone who is not an admin. */
 export async function actAsAction(formData: FormData) {
@@ -20,7 +20,7 @@ export async function actAsAction(formData: FormData) {
   // Recorded in the admin's own audit trail and in the workspace being changed.
   await track(db, realUser.id, "admin_opened_workspace", { userId: other.id });
   if (other.id !== realUser.id) await track(db, other.id, "admin_opened_workspace", { by: realUser.email });
-  redirect(String(formData.get("to") ?? "") === "today" ? "/today" : "/setup");
+  redirect(String(formData.get("to") ?? "") === "outreach" ? OUTREACH_HOME : "/setup");
 }
 
 export async function stopActingAction() {
