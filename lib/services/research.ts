@@ -18,6 +18,7 @@ import { correctReason } from "@/lib/timing";
 import { reserveFor, spentOn, type Reserve } from "@/lib/services/run-budget";
 import { clientList, forResearch } from "@/lib/services/clients";
 import { companyKey } from "@/lib/services/connections";
+import { tidy } from "@/lib/services/company-profile";
 import { profilePerson } from "@/lib/services/person-profile";
 import { getCurrentIcp } from "@/db/queries/scoped";
 
@@ -462,10 +463,10 @@ async function storeLead(
   // The reason is what the source reported. Conclusions are kept apart, and a lead with nothing but conclusions is dropped.
   const quoteAt = (u: string) => evidenceRows.find((e) => normalizeUrl(e.url) === normalizeUrl(u) && e.quote?.trim())?.quote?.trim() ?? null;
   const quotes = evidenceRows.map((e) => e.quote ?? "");
-  const claims = splitClaims(correctReason(lead.reason.trim(), isoDate(now), quotes));
+  const claims = splitClaims(correctReason(tidy(lead.reason), isoDate(now), quotes));
   const reason = claims.fact ?? quoteAt(reasonUrl);
   if (!reason) return { ok: false, why: `the reason for ${lead.company} was a guess, with nothing quoted from its source` };
-  const reasonGuess = [claims.guess, lead.whyItMatters?.trim()].filter(Boolean).join(" ") || null;
+  const reasonGuess = [claims.guess, tidy(lead.whyItMatters)].filter(Boolean).join(" ") || null;
 
   const tooLate = { ok: false as const, why: `${lead.company} took too long to check` };
   if (wave.over) return tooLate;

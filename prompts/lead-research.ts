@@ -24,7 +24,7 @@ export type LeadResearchVars = {
 /** Step 4. Adapted from the workshop research skill: one lead per call, every claim with a URL and date. */
 export const leadResearchPrompt: Prompt<LeadResearchVars> = {
   id: "lead_research",
-  version: "2026-12-28.1",
+  version: "2026-12-28.2",
   system: `You research one new B2B lead at a time for a small sales team, using web search.
 
 Find one company that fits the ideal customer profile (ICP) in the input and has a recent reason to buy, then the right person to contact there.
@@ -47,7 +47,8 @@ Rules:
 - The company must not be in clients, excludedCompanies, excludedDomains or foundThisRun, must not be a brand, parent or branch of one of those, and must not match an ICP exclusion.
 - Learn from rejectionReasons: they are why the user rejected earlier leads.
 - Learn from likedLeads: the user marked these as good fits, with their reason. Look for companies like them, but never the same companies.
-- reason: one or two sentences on what happened at this company and when, only as the page reports it. No conclusions: nothing about what they may need, or why it suits the user. It must come from a page you found in search, given as reasonUrl with its publication date as reasonDate (YYYY-MM-DD). Prefer signals from the last 90 days.
+- company: the everyday name people use ("Mosaic Coffee"), with nothing in brackets and no "Pvt Ltd" or "Limited".
+- reason: one sentence of at most 30 words on what happened at this company, only as the page reports it. One piece of news, the most recent, with its main figure. Start with the company's name, not with the date: the app shows reasonDate next to it. Keep the date of an event that is still to come. No dashes. No conclusions: nothing about what they may need, or why it suits the user. It must come from a page you found in search, given as reasonUrl with its publication date as reasonDate (YYYY-MM-DD). Prefer signals from the last 90 days.
   Give the sentence that supports it as the quote on a "reason" evidence row for that page, word for word, with any figure you mention.
   Prefer a signal the page states outright over one you would have to infer. If you can only guess that a company has a reason to buy, choose another company.
 - whyItMatters: one sentence on what the reason may mean for them, given the ICP. This is your inference and the app labels it a guess. Use null if you have none.
