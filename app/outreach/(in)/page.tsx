@@ -5,7 +5,7 @@ import { reasonOf } from "@/lib/claims";
 import { shortNews } from "@/lib/headline";
 import { isAway } from "@/lib/ooo";
 import { OUTREACH_PROFILE, OUTREACH_START } from "@/lib/roles";
-import { noteVisit } from "@/lib/services/client-link";
+import { DAY_USED, noteVisit } from "@/lib/services/client-link";
 import { needsSetup } from "@/lib/services/quick-setup";
 import { LEADS_SHOWN, userView, type LeadRow } from "@/lib/services/user-view";
 import { localParts } from "@/lib/today";
@@ -28,15 +28,16 @@ function draftProblem(error: string | null): string | null {
   if (!error) return null;
   if (/gmail draft was deleted/i.test(error)) return "The Gmail draft was deleted before it was sent. You can have a new one written.";
   if (/no email or linkedin/i.test(error)) return "There is no email address or LinkedIn profile for this person. Add an email under Contact details, then try again.";
+  if (error === DAY_USED) return "Today's drafts are used up. Try again tomorrow.";
   if (/not connected/i.test(error)) return "Gmail is not connected, so the app could not check for earlier emails with them. Connect Gmail, then try again.";
   return "Something went wrong while it was being written. Nothing was sent.";
 }
 
-/** Only what the page shows goes to the browser. */
-function propsFor(r: LeadRow, today: string, tz: string): LeadProps {
+/** Only what the page shows goes to the browser. `visiting`: a client on their private link, who gets no address into a mailbox. */
+function propsFor(r: LeadRow, today: string, tz: string, visiting: boolean): LeadProps {
   const l = r.lead;
   const { fact, guess } = reasonOf(l);
-  const thread = r.sent.findLast((m) => m.channel === "email" && m.gmailThreadId)?.gmailThreadId;
+  const thread = !visiting && r.sent.findLast((m) => m.channel === "email" && m.gmailThreadId)?.gmailThreadId;
   return {
     isNew: r.isNew,
     added: day(r.added),
@@ -155,10 +156,10 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
   const drafting = v.rows.filter((r) => r.drafting).length;
   const found = searching ? v.rows.filter((r) => r.fresh) : [];
   const latest = found.reduce<LeadRow | null>((a, r) => (!a || r.lead.createdAt > a.lead.createdAt ? r : a), null);
-  const strip = stripFor(v.search, { latest: latest?.lead.company ?? null, drafting });
+  const strip = stripFor(v.search, { latest: latest?.lead.company ?? null, drafting, visiting: !!visitor });
   return (
     <>
-      <RefreshWhile on={searching || drafting > 0 || v.rows.some((r) => r.looking)} />
+      <RefreshWhile on={searching || drafting > 0 || v.rows.some((r) => r.looking)} waiting={!!visitor && !v.counts.all} />
       <DescribeCompanies count={v.undescribed} searching={searching} />
       <section className="head pad">
         <div className="head-row">
@@ -174,10 +175,10 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
           )}
         </div>
       </section>
-      {strip && <SearchStrip strip={{ ...strip, fix: strip.fix && v.counts.all > 0 && !visitor }} />}
+      {strip && <SearchStrip strip={{ ...strip, fix: strip.fix && v.counts.all > 0 }} />}
       {v.counts.all > 0 || searching ? (
         <LeadList
-          rows={v.rows.map((r) => propsFor(r, v.today, user.timeZone))}
+          rows={v.rows.map((r) => propsFor(r, v.today, user.timeZone, !!visitor))}
           counts={v.counts}
           searching={searching}
           toFind={searching ? Math.max(0, v.search!.target - v.search!.found) : 0}
@@ -189,8 +190,8 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
         />
       ) : visitor ? (
         <div className="empty" data-testid="leads-empty">
-          <h2>Your leads are on their way</h2>
-          <p>Nothing is ready yet. They show up on this page as soon as they are found.</p>
+          <h2>Nothing to read yet</h2>
+          <p>Your leads show up on this page once they are found. You can leave it open.</p>
         </div>
       ) : (
         <div className="empty" data-testid="leads-empty">

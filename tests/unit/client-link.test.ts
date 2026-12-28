@@ -4,8 +4,10 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db";
 import { clientLinks, events, quickSetups, users } from "@/db/schema";
-import { deleteAllUserData } from "@/db/queries/users";
-import { countRewrite, enterLink, hashPassword, linkBySlug, linkOf, LOCK_MINUTES, newPassword, noteVisit, passwordMatches, removeLink, REWRITES_PER_DAY, setLink, slugFor, visitOf, VISIT_DAYS, WRONG_BEFORE_LOCK } from "@/lib/services/client-link";
+import { deleteAllUserData, upsertUserOnSignIn } from "@/db/queries/users";
+import { LOOKUPS_PER_DAY } from "@/lib/limits";
+import { problemOf } from "@/lib/log";
+import { canShare, countLookup, countRewrite, enterLink, hashPassword, linkBySlug, linkOf, LOCK_MINUTES, newPassword, noteVisit, passwordMatches, removeLink, REWRITES_PER_DAY, setLink, slugFor, visitOf, VISIT_DAYS, WRONG_BEFORE_LOCK } from "@/lib/services/client-link";
 import { createWorkspace } from "@/lib/services/workspaces";
 import { track } from "@/lib/analytics";
 import { createUser, testDb } from "../helpers";
@@ -20,7 +22,7 @@ let n = 0;
 /** A client workspace with a link. */
 async function shared(company = "Acme Burgers", password = PASSWORD) {
   const id = await createWorkspace(db, adminId, { company: `${company} ${++n}`, email: null });
-  return { id, slug: await setLink(db, adminId, id, password) };
+  return { id, slug: (await setLink(db, adminId, id, password)).slug };
 }
 async function visit(slug: string, now = NOW, password = PASSWORD) {
   const r = await enterLink(db, slug, password, now);
@@ -115,7 +117,7 @@ describe("opening a link", () => {
   it("ends when the password changes or the link is turned off", async () => {
     const a = await shared();
     const first = await visit(a.slug);
-    expect(await setLink(db, adminId, a.id, "a-new-password")).toBe(a.slug);
+    expect(await setLink(db, adminId, a.id, "a-new-password")).toEqual({ slug: a.slug, version: 2 });
     expect(await visitOf(db, first, NOW)).toEqual({ ended: a.slug });
     expect(await enterLink(db, a.slug, PASSWORD, NOW)).toEqual({ error: "wrong" });
     const second = await visit(a.slug, NOW, "a-new-password");
@@ -123,7 +125,7 @@ describe("opening a link", () => {
     expect(await visitOf(db, second, NOW)).toEqual({ ended: a.slug });
     expect(await enterLink(db, a.slug, "a-new-password", NOW)).toEqual({ error: "gone" });
     // A new link never opens for an old cookie, and has a new address.
-    const slug = await setLink(db, adminId, a.id, "a-new-password");
+    const { slug } = await setLink(db, adminId, a.id, "a-new-password");
     expect(slug).not.toBe(a.slug);
     expect(await visitOf(db, second, NOW)).toEqual({ ended: a.slug });
   });
@@ -177,12 +179,81 @@ describe("the rest", () => {
     await expect(setLink(db, adminId, id, PASSWORD)).rejects.toThrow("their own sign in");
   });
 
-  it("allows 40 rewrites a day in each workspace", async () => {
+  it("ends once the client signs in with an account of their own", async () => {
+    vi.stubEnv("ALLOWED_EMAILS", "*");
+    const id = await createWorkspace(db, adminId, { company: "Kestrel Labs", email: "owner@kestrel.example" });
+    const { slug } = await setLink(db, adminId, id, PASSWORD);
+    const token = await visit(slug);
+    expect((await upsertUserOnSignIn(db, { email: "owner@kestrel.example" })).id).toBe(id);
+    expect(await visitOf(db, token, NOW)).toEqual({ ended: slug });
+    expect(await enterLink(db, slug, PASSWORD, NOW)).toEqual({ error: "gone" });
+    await expect(setLink(db, adminId, id, PASSWORD)).rejects.toThrow("their own sign in");
+    expect(await linkOf(db, id)).toBeNull();
+  });
+
+  it("can be made by the admin of the client, and ended by any admin who has it open", async () => {
+    const other = (await createUser(db, `other${++n}@example.com`)).id;
+    const id = await createWorkspace(db, adminId, { company: "Pebble Freight", email: null });
+    const workspace = { id, createdBy: adminId };
+    expect([await canShare(db, adminId, workspace), await canShare(db, other, workspace)]).toEqual([true, false]);
+    await setLink(db, adminId, id, PASSWORD);
+    expect(await canShare(db, other, workspace)).toBe(true);
+    await track(db, id, "signed_up", {});
+    await removeLink(db, other, id);
+    expect([await canShare(db, adminId, workspace), await canShare(db, other, workspace)]).toEqual([false, false]);
+  });
+
+  it("ends when the admin who made it deletes their data, also where the client has an email", async () => {
+    vi.stubEnv("ALLOWED_EMAILS", "*");
+    const leaving = (await createUser(db, `leaving${++n}@example.com`)).id;
+    const id = await createWorkspace(db, leaving, { company: "Quillstone", email: "owner@quillstone.example" });
+    const { slug } = await setLink(db, leaving, id, PASSWORD);
+    await deleteAllUserData(db, leaving, {} as never);
+    expect(await enterLink(db, slug, PASSWORD, NOW)).toEqual({ error: "gone" });
+    expect(await db.query.users.findFirst({ where: eq(users.id, id) })).toBeDefined();
+  });
+
+  it("allows 40 rewrites a day in each workspace, and counts only drafts that are written", async () => {
     const [a, b] = [await shared(), await shared()];
+    const [one, none] = [async () => ["a lead"], async () => []];
     await db.insert(events).values(Array.from({ length: REWRITES_PER_DAY - 1 }, () => ({ userId: a.id, type: "client_link_rewrite", payload: {}, createdAt: NOW })));
-    await countRewrite(db, a.id, later(1));
-    await expect(countRewrite(db, a.id, later(1))).rejects.toThrow("40 times a day");
-    await countRewrite(db, b.id, later(1));
+    expect(await countRewrite(db, a.id, none, later(1))).toEqual([]);
+    await expect(countRewrite(db, a.id, () => Promise.reject(new Error("Lead not found")), later(1))).rejects.toThrow("Lead not found");
+    expect(await countRewrite(db, a.id, one, later(1))).toEqual(["a lead"]);
+    const asked = vi.fn(one);
+    await expect(countRewrite(db, a.id, asked, later(1))).rejects.toThrow("40 times a day");
+    expect(asked).not.toHaveBeenCalled();
+    await countRewrite(db, b.id, one, later(1));
+    expect(await countRewrite(db, a.id, one, later(24 * 60 + 2))).toEqual(["a lead"]);
+  });
+
+  it("keeps to the day's number when everything is asked for at once", async () => {
+    const a = await shared();
+    const paid = vi.fn(async () => ["a lead"]);
+    const all = await Promise.allSettled(Array.from({ length: REWRITES_PER_DAY + 25 }, () => countRewrite(db, a.id, paid, NOW)));
+    expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(REWRITES_PER_DAY);
+    expect(paid).toHaveBeenCalledTimes(REWRITES_PER_DAY);
+
+    const look = vi.fn(async () => null);
+    await expect(countLookup(db, a.id, () => Promise.reject(new Error("The search did not finish.")), NOW)).rejects.toThrow("did not finish");
+    const looks = await Promise.allSettled(Array.from({ length: LOOKUPS_PER_DAY + 15 }, () => countLookup(db, a.id, look, NOW)));
+    expect(looks.filter((r) => r.status === "fulfilled")).toHaveLength(LOOKUPS_PER_DAY);
+    expect(look).toHaveBeenCalledTimes(LOOKUPS_PER_DAY);
+  });
+
+  it("spends nothing for a link that was just turned off", async () => {
+    const a = await shared();
+    await removeLink(db, adminId, a.id);
+    const paid = vi.fn(async () => ["a lead"]);
+    await expect(countRewrite(db, a.id, paid, NOW)).rejects.toThrow("no longer works");
+    expect(paid).not.toHaveBeenCalled();
+  });
+
+  it("never shows the database's own message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const e = await db.query.users.findFirst({ where: eq(users.id, "x") }).catch((err: unknown) => err);
+    expect(problemOf(e)).toBe("This could not be saved. Try again in a minute.");
+    expect(problemOf(new Error("Lead not found"))).toBe("Lead not found");
   });
 
   it("notes when the client last looked", async () => {

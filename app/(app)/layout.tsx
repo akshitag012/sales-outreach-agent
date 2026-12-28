@@ -1,11 +1,10 @@
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { requireUser, signOut } from "@/auth";
+import { leave, requireUser } from "@/auth";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/ui";
 import { gmailSimulated } from "@/lib/google/mode";
 import { connectionState } from "@/lib/google/tokens";
-import { ACT_AS_COOKIE, canSetUp, OUTREACH_HOME, OUTREACH_START } from "@/lib/roles";
+import { canSetUp, OUTREACH_HOME, OUTREACH_START } from "@/lib/roles";
 import { stopActingAction } from "./admin/actions";
 import { setupSteps, stepPath } from "@/lib/services/setup";
 import { hasNoSignIn } from "@/lib/services/workspaces";
@@ -31,8 +30,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   async function logout() {
     "use server";
-    (await cookies()).delete(ACT_AS_COOKIE);
-    await signOut({ redirectTo: "/" });
+    await leave("/");
   }
 
   return (

@@ -397,6 +397,12 @@
 .gs .ac-delete .qs-btn { background: var(--white); border-color: var(--stop); color: var(--stop); }
 .gs .ac-delete .qs-btn:hover { background: var(--stop); color: var(--white); }
 
+/* With a client open, the header also has the way back and Share. */
+@media (max-width: 1240px) {
+  .gs .hd[data-client] .hd-in { height: auto; flex-wrap: wrap; gap: 0 20px; padding-top: 10px; }
+  .gs .hd[data-client] .hd-nav { order: 3; flex: 0 0 100%; height: 40px; }
+  .gs .hd[data-client] + .frame .qs-page { min-height: calc(100dvh - 83px); }
+}
 @media (max-width: 1040px) {
   .gs .hd[data-wide] .hd-in { height: auto; flex-wrap: wrap; gap: 0 20px; padding-top: 10px; }
   .gs .hd[data-wide] .hd-nav { order: 3; flex: 0 0 100%; height: 40px; }

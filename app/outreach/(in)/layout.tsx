@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireOutreach, signOut } from "@/auth";
-import { ACT_AS_COOKIE, canSetUp, CLIENT_LINK_COOKIE, clientLinkPath, ORIGINAL_SETUP, OUTREACH_HOME, OUTREACH_SHARE, OUTREACH_SIGN_IN } from "@/lib/roles";
-import { linkBySlug } from "@/lib/services/client-link";
+import { leave, requireOutreach } from "@/auth";
+import { canSetUp, CLIENT_LINK_COOKIE, clientLinkPath, ORIGINAL_SETUP, OUTREACH_HOME, OUTREACH_SHARE, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { canShare, linkBySlug } from "@/lib/services/client-link";
 import { hasNoSignIn, workspacesOf } from "@/lib/services/workspaces";
 import { UserNav } from "./nav";
 import { WorkspaceSwitcher } from "./switcher";
@@ -47,6 +47,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
     );
   }
   const admin = role === "admin";
+  const share = admin && actingAs && (await canShare(db, realUser.id, user));
   const workspaces = admin ? await workspacesOf(db, realUser.id) : [];
   const email = hasNoSignIn(user.email) ? null : user.email;
   // A workspace opened from the admin page was made by its own user, so it is not in the list.
@@ -62,7 +63,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
           <UserNav />
           <div className="hd-end">
             {!canSetUp(role) && <span className="hd-email">{user.email}</span>}
-            {actingAs && user.createdBy === realUser.id && (
+            {share && (
               <Link href={OUTREACH_SHARE} className="hd-old" data-testid="share">
                 Share
               </Link>
@@ -75,8 +76,7 @@ export default async function SignedInLayout({ children }: { children: React.Rea
             <form
               action={async () => {
                 "use server";
-                (await cookies()).delete(ACT_AS_COOKIE);
-                await signOut({ redirectTo: OUTREACH_SIGN_IN });
+                await leave(OUTREACH_SIGN_IN);
               }}
             >
               <button className="qs-link" data-testid="sign-out">

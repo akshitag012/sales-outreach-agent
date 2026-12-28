@@ -3,14 +3,15 @@
  * the leads and drafts of that workspace and nothing else (`requireOutreach` in auth.ts).
  *
  * The password is stored as a scrypt hash. After the right one, the browser gets a signed cookie that names the link and
- * the version of its password, so a new password, or turning the link off, ends every visit at the next click.
+ * the version of its password, so a new password, or turning the link off, ends every visit at the next click. The link
+ * also goes once the client signs in with an account of their own (`upsertUserOnSignIn`): the workspace is theirs then.
  */
 import { createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
-import { and, count, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { clientLinks, events, quickSetups, users } from "@/db/schema";
+import { clientLinks, events, leads, quickSetups, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
-import { MIN_PASSWORD } from "@/lib/limits";
+import { LOOKUPS_PER_DAY, LOOKUPS_USED, MIN_PASSWORD } from "@/lib/limits";
 import { clientHasSignedIn } from "@/lib/services/workspaces";
 
 export const WRONG_BEFORE_LOCK = 10;
@@ -61,27 +62,42 @@ function checkedPassword(raw: string): string {
 
 /* ---------- For the admin ---------- */
 
-export type LinkView = { slug: string; lastOpenedAt: Date | null; locked: boolean };
+const OWN_SIGN_IN = "This client has their own sign in, so they do not need a link";
+
+export type LinkView = { slug: string; version: number; lastOpenedAt: Date | null; locked: boolean };
 
 export async function linkOf(db: Db, workspaceId: string, now = new Date()): Promise<LinkView | null> {
   const l = await db.query.clientLinks.findFirst({ where: eq(clientLinks.userId, workspaceId) });
-  return l ? { slug: l.slug, lastOpenedAt: l.lastOpenedAt, locked: !!l.lockedUntil && l.lockedUntil > now } : null;
+  return l ? { slug: l.slug, version: l.version, lastOpenedAt: l.lastOpenedAt, locked: !!l.lockedUntil && l.lockedUntil > now } : null;
+}
+
+/**
+ * Whether an admin who has this workspace open can share it: make a link for a client of their own who has no sign in, or
+ * change and end a link that is there. Any admin can do the second, so a link never outlives the admin who made it.
+ */
+export async function canShare(db: Db, adminId: string, workspace: { id: string; createdBy: string | null }): Promise<boolean> {
+  if (await linkOf(db, workspace.id)) return true;
+  return workspace.createdBy === adminId && !(await clientHasSignedIn(db, workspace.id));
 }
 
 /** Makes the link, or gives the one there is a new password. Either way every open visit ends. */
-export async function setLink(db: Db, adminId: string, workspaceId: string, rawPassword: string): Promise<string> {
+export async function setLink(db: Db, adminId: string, workspaceId: string, rawPassword: string): Promise<{ slug: string; version: number }> {
   const password = checkedPassword(rawPassword);
-  const existing = await linkOf(db, workspaceId);
-  if (!existing && (await clientHasSignedIn(db, workspaceId))) throw new Error("This client has their own sign in, so they do not need a link");
+  if (await clientHasSignedIn(db, workspaceId)) throw new Error(OWN_SIGN_IN);
   const passwordHash = await hashPassword(password);
   const setup = await db.query.quickSetups.findFirst({ where: eq(quickSetups.userId, workspaceId), columns: { company: true } });
   const [row] = await db
     .insert(clientLinks)
     .values({ userId: workspaceId, slug: slugFor(setup?.company ?? null), passwordHash })
     .onConflictDoUpdate({ target: clientLinks.userId, set: { passwordHash, version: sql`${clientLinks.version} + 1`, failedAttempts: 0, lockedUntil: null, updatedAt: new Date() } })
-    .returning({ slug: clientLinks.slug });
-  await track(db, adminId, existing ? "client_link_password_changed" : "client_link_created", { userId: workspaceId });
-  return row!.slug;
+    .returning({ slug: clientLinks.slug, version: clientLinks.version });
+  // They may have signed in while the password was being saved.
+  if (await clientHasSignedIn(db, workspaceId)) {
+    await db.delete(clientLinks).where(eq(clientLinks.userId, workspaceId));
+    throw new Error(OWN_SIGN_IN);
+  }
+  await track(db, adminId, row!.version > 1 ? "client_link_password_changed" : "client_link_created", { userId: workspaceId });
+  return row!;
 }
 
 export async function removeLink(db: Db, adminId: string, workspaceId: string): Promise<void> {
@@ -167,12 +183,57 @@ export async function noteVisit(db: Db, workspaceId: string, now = new Date()): 
   await db.update(clientLinks).set({ lastOpenedAt: now }).where(and(eq(clientLinks.userId, workspaceId), or(isNull(clientLinks.lastOpenedAt), lt(clientLinks.lastOpenedAt, before))));
 }
 
-/** Counts a draft the client has written again, and refuses once the day's number is used. */
-export async function countRewrite(db: Db, workspaceId: string, now = new Date()): Promise<void> {
-  const [today] = await db
-    .select({ n: count() })
-    .from(events)
-    .where(and(eq(events.userId, workspaceId), eq(events.type, "client_link_rewrite"), gt(events.createdAt, new Date(now.getTime() - 86_400_000))));
-  if ((today?.n ?? 0) >= REWRITES_PER_DAY) throw new Error(`Drafts can be written again ${REWRITES_PER_DAY} times a day. Change the text yourself, or try again tomorrow.`);
-  await track(db, workspaceId, "client_link_rewrite", {});
+/* ---------- What a client may spend ---------- */
+
+/**
+ * Takes one of the day's paid calls. The row of the link is locked first, so calls sent at the same time wait for each
+ * other and cannot all pass on the same count. Returns a way to give it back, or null when the day's number is used.
+ */
+async function takeOne(db: Db, workspaceId: string, type: string, perDay: number, now: Date): Promise<(() => Promise<unknown>) | null> {
+  const id = await db.transaction(async (tx) => {
+    const [link] = await tx.select({ id: clientLinks.id }).from(clientLinks).where(eq(clientLinks.userId, workspaceId)).for("update");
+    if (!link) throw new Error("This link no longer works. Ask the person who sent it for a new one.");
+    const used = await tx.$count(events, and(eq(events.userId, workspaceId), eq(events.type, type), gt(events.createdAt, new Date(now.getTime() - 86_400_000))));
+    if (used >= perDay) return null;
+    const [row] = await tx.insert(events).values({ userId: workspaceId, type, payload: {}, createdAt: now }).returning({ id: events.id });
+    return row!.id;
+  });
+  return id === null ? null : () => db.delete(events).where(and(eq(events.userId, workspaceId), eq(events.id, id)));
+}
+
+export class RewritesUsedError extends Error {
+  constructor() {
+    super(`Drafts can be written again ${REWRITES_PER_DAY} times a day. Change the text yourself, or try again tomorrow.`);
+  }
+}
+
+/** Asks for drafts for a client on a private link, within the day's number. It only counts when a draft is to be written. */
+export async function countRewrite(db: Db, workspaceId: string, ask: () => Promise<string[]>, now = new Date()): Promise<string[]> {
+  const giveBack = await takeOne(db, workspaceId, "client_link_rewrite", REWRITES_PER_DAY, now);
+  if (!giveBack) throw new RewritesUsedError();
+  let leadIds: string[] = [];
+  try {
+    leadIds = await ask();
+    return leadIds;
+  } finally {
+    if (!leadIds.length) await giveBack();
+  }
+}
+
+/** The lead then says why it has no email draft, with a button to try again. */
+export const DAY_USED = "The drafts for the day are used up";
+export async function draftTomorrow(db: Db, workspaceId: string, leadId: string): Promise<void> {
+  await db.update(leads).set({ draftError: DAY_USED }).where(and(eq(leads.userId, workspaceId), eq(leads.id, leadId)));
+}
+
+/** Looks for an email address for a client on a private link. Unlike the limit on web searches, this counts Apollo and Hunter too. */
+export async function countLookup<T>(db: Db, workspaceId: string, look: () => Promise<T>, now = new Date()): Promise<T> {
+  const giveBack = await takeOne(db, workspaceId, "client_link_lookup", LOOKUPS_PER_DAY, now);
+  if (!giveBack) throw new Error(LOOKUPS_USED);
+  try {
+    return await look();
+  } catch (e) {
+    await giveBack();
+    throw e;
+  }
 }

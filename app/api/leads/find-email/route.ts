@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth, clientVisit, requireOutreach } from "@/auth";
+import { clientVisit, requireOutreach, signedInUser } from "@/auth";
 import { getEmailOnPage } from "@/lib/links";
+import { problemOf } from "@/lib/log";
+import { countLookup } from "@/lib/services/client-link";
 import { findLeadEmail } from "@/lib/services/lead-email";
 
 /**
@@ -8,15 +10,15 @@ import { findLeadEmail } from "@/lib/services/lead-email";
  * A route and not a server action: the browser sends server actions one at a time, so a search would hold up every other button.
  */
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  const visit = session?.user?.id ? null : await clientVisit();
-  if (!session?.user?.id && (!visit || "ended" in visit)) return NextResponse.json({ error: "Sign in again to search." }, { status: 401 });
-  const { db, user } = await requireOutreach("/");
+  const visit = await clientVisit();
+  if (visit ? "ended" in visit : !(await signedInUser())) return NextResponse.json({ error: "Sign in again to search." }, { status: 401 });
+  const { db, user, visitor } = await requireOutreach("/");
   const { leadId } = (await req.json().catch(() => ({}))) as { leadId?: unknown };
-  if (typeof leadId !== "string" || !/^[0-9a-f-]{36}$/i.test(leadId)) return NextResponse.json({ error: "Lead not found" }, { status: 400 });
+  if (typeof leadId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(leadId)) return NextResponse.json({ error: "Lead not found" }, { status: 400 });
   try {
-    return NextResponse.json({ found: await findLeadEmail(db, user.id, leadId, { emailOnPage: getEmailOnPage() }) });
+    const look = () => findLeadEmail(db, user.id, leadId, { emailOnPage: getEmailOnPage() });
+    return NextResponse.json({ found: visitor ? await countLookup(db, user.id, look) : await look() });
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 422 });
+    return NextResponse.json({ error: problemOf(e) }, { status: 422 });
   }
 }

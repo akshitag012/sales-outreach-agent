@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireOutreach, requireUser } from "@/auth";
 import { getDeps } from "@/lib/deps";
 import { enqueue } from "@/lib/jobs";
+import { problemOf } from "@/lib/log";
 import { countRewrite } from "@/lib/services/client-link";
 import { addFeedback, approveMessage, markMessageSent, rejectDraft, requestDrafts, skipMessage } from "@/lib/services/drafts";
 
@@ -17,7 +18,7 @@ export async function approveAction(input: { messageId: string; subject: string 
   try {
     await approveMessage(db, user.id, input.messageId, { subject: input.subject, body: input.body }, await getDeps(), { saveToGmail: !visitor });
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: problemOf(e) };
   }
   done();
   return {};
@@ -26,11 +27,11 @@ export async function approveAction(input: { messageId: string; subject: string 
 export async function feedbackAction(input: { messageId: string; text: string }) {
   const { db, user, visitor } = await requireOutreach("/");
   try {
-    if (visitor) await countRewrite(db, user.id);
-    const leadIds = await addFeedback(db, user.id, input.messageId, input.text);
+    const ask = () => addFeedback(db, user.id, input.messageId, input.text);
+    const leadIds = visitor ? await countRewrite(db, user.id, ask) : await ask();
     if (leadIds.length) await enqueue("drafts/requested", { userId: user.id, leadIds });
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: problemOf(e) };
   }
   done();
   return {};
@@ -61,7 +62,7 @@ export async function skipAction(input: { messageId: string }) {
   try {
     await skipMessage(db, user.id, input.messageId);
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: problemOf(e) };
   }
   done();
   return {};

@@ -96,10 +96,24 @@ export async function requireUser(signInPath: "/" | typeof OUTREACH_SIGN_IN = "/
   return { db, user: realUser, realUser, role, actingAs: false as const };
 }
 
+/** The user who is signed in, if any. A session can outlive the user's row after Delete all my data. */
+export async function signedInUser() {
+  const uid = (await auth())?.user?.id;
+  return uid ? ((await getUser(await getDb(), uid)) ?? null) : null;
+}
+
+/** Signs out of all this browser has open here: the account, a client's workspace, and the visit of a private link. */
+export async function leave(to: string) {
+  const jar = await cookies();
+  jar.delete(ACT_AS_COOKIE);
+  jar.delete(CLIENT_LINK_COOKIE);
+  await signOut({ redirectTo: to });
+}
+
 /** The visit of a client who opened their private link and typed its password. Someone signed in with Google is never one. */
 export async function clientVisit() {
   const cookie = (await cookies()).get(CLIENT_LINK_COOKIE)?.value;
-  if (!cookie || (await auth())?.user?.id) return null;
+  if (!cookie || (await signedInUser())) return null;
   const db = await getDb();
   const visit = await visitOf(db, cookie);
   if (!visit || "ended" in visit) return visit;

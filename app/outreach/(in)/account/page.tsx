@@ -6,10 +6,10 @@ import { requireUser } from "@/auth";
 import { quickSetups } from "@/db/schema";
 import { connectedEmail, connectionState } from "@/lib/google/tokens";
 import { canSetUp, clientLinkPath, ORIGINAL_SETUP, OUTREACH_SIGN_IN } from "@/lib/roles";
-import { linkOf, newPassword } from "@/lib/services/client-link";
+import { canShare, linkOf, newPassword } from "@/lib/services/client-link";
 import { deleteAllDataAction, disconnectGoogleAction, saveSenderAction, saveTimeZoneAction } from "../../../(app)/settings/actions";
 import { deleteWorkspaceAction } from "../start/actions";
-import { clientHasSignedIn, mayDeleteWorkspace, workspacesOf } from "@/lib/services/workspaces";
+import { hasNoSignIn, mayDeleteWorkspace, workspacesOf } from "@/lib/services/workspaces";
 import { ClientLink } from "./client-link";
 import { SaveForm } from "./save-form";
 
@@ -46,8 +46,8 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
   const connected = gmail === "connected";
   const deletable = role === "admin" && actingAs && (await mayDeleteWorkspace(db, realUser.id, user));
   const mine = role === "admin" && actingAs && user.createdBy === realUser.id;
-  const link = mine ? await linkOf(db, user.id) : null;
-  const shareable = mine && (!!link || !(await clientHasSignedIn(db, user.id)));
+  const shareable = role === "admin" && actingAs && (await canShare(db, realUser.id, user));
+  const link = shareable ? await linkOf(db, user.id) : null;
   // Clients without a sign in address: nobody else can open or delete those workspaces.
   const made = actingAs ? 0 : (await workspacesOf(db, realUser.id)).filter((w) => !w.email).length;
   const client = setup?.company ?? user.name ?? "this client";
@@ -65,11 +65,12 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
             key={user.id}
             workspace={user.id}
             client={client}
-            url={link && `${await origin()}${clientLinkPath(link.slug)}`}
+            link={link && { url: `${await origin()}${clientLinkPath(link.slug)}`, slug: link.slug, version: link.version }}
             opened={link?.lastOpenedAt ? link.lastOpenedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: realUser.timeZone }) : null}
             locked={!!link?.locked}
             suggested={newPassword()}
           />
+          {!hasNoSignIn(user.email) && <p className="ac-hint">The link ends once {user.email} signs in with Google. These leads are then in their own account.</p>}
           {!user.name && <p className="ac-hint">Drafts end without a name for now. Add the client&apos;s name under Sign off before you share.</p>}
         </Row>
       )}

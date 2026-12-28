@@ -2,30 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/auth";
+import { problemOf } from "@/lib/log";
 import { OUTREACH_SIGN_IN } from "@/lib/roles";
-import { removeLink, setLink } from "@/lib/services/client-link";
+import { canShare, removeLink, setLink } from "@/lib/services/client-link";
 
-/**
- * The client workspace that is open, when this admin made it and it is still the one the page shows: another may have
- * been opened in a second window.
- */
+/** The client workspace that is open, when it is still the one the page shows: another may have been opened in a second window. */
 async function openClient(shown: string) {
   const { db, user, realUser, role, actingAs } = await requireUser(OUTREACH_SIGN_IN);
-  if (role !== "admin" || !actingAs || user.createdBy !== realUser.id || user.id !== shown) return null;
+  if (role !== "admin" || !actingAs || user.id !== shown || !(await canShare(db, realUser.id, user))) return null;
   return { db, adminId: realUser.id, workspaceId: user.id };
 }
 const MOVED = "Another client is open now. Reload the page and try again.";
 
-export async function saveLinkAction(input: { workspace: string; password: string }): Promise<{ error?: string }> {
+export async function saveLinkAction(input: { workspace: string; password: string }): Promise<{ error: string } | { error?: undefined; slug: string; version: number }> {
   const at = await openClient(input.workspace);
   if (!at) return { error: MOVED };
   try {
-    await setLink(at.db, at.adminId, at.workspaceId, String(input.password ?? ""));
+    const link = await setLink(at.db, at.adminId, at.workspaceId, String(input.password ?? ""));
+    revalidatePath("/outreach/account");
+    return link;
   } catch (e) {
-    return { error: (e as Error).message };
+    return { error: problemOf(e) };
   }
-  revalidatePath("/outreach/account");
-  return {};
 }
 
 export async function removeLinkAction(input: { workspace: string }): Promise<{ error?: string }> {

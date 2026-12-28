@@ -2,9 +2,10 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { leave } from "@/auth";
 import { getDb } from "@/db";
-import { CLIENT_LINK_COOKIE, OUTREACH_HOME } from "@/lib/roles";
-import { enterLink, LOCK_MINUTES, VISIT_DAYS } from "@/lib/services/client-link";
+import { CLIENT_LINK_COOKIE, clientLinkPath, OUTREACH_HOME, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { enterLink, linkBySlug, LOCK_MINUTES } from "@/lib/services/client-link";
 
 const SAY = {
   wrong: "That password is not right. Check it and try again.",
@@ -21,7 +22,13 @@ export async function enterLinkAction(slug: string, _before: { error?: string },
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: VISIT_DAYS * 86_400,
+    // Longer than the visit itself. The browser then still knows which password page to go back to once the visit has ended.
+    maxAge: 400 * 86_400,
   });
   redirect(OUTREACH_HOME);
+}
+
+/** For someone signed in with an account of their own: signs them out and comes back to ask for the password. */
+export async function signOutHereAction(slug: string) {
+  await leave((await linkBySlug(await getDb(), String(slug))) ? clientLinkPath(String(slug)) : OUTREACH_SIGN_IN);
 }

@@ -35,6 +35,7 @@ test("Client link: a client opens their leads with a password, works on them, an
   await admin.getByTestId("link-password").getByRole("textbox").fill("maple-river-42");
   await admin.getByRole("button", { name: "Create the link" }).click();
   await expect(admin.getByTestId("link-saved")).toHaveText("maple-river-42");
+  await expect(admin.getByRole("button", { name: "Copy address and password" })).toBeFocused();
   await expect(admin.getByTestId("link-opened")).toContainText("has not opened it yet");
   const address = await admin.getByTestId("link-address").innerText();
   expect(address).toMatch(/^http:\/\/localhost:\d+\/outreach\/c\/harrow-interiors-[a-z2-9]{10}$/);
@@ -111,18 +112,71 @@ test("Client link: a client opens their leads with a password, works on them, an
   await admin.goto("/outreach/account");
   await expect(admin.getByTestId("link-opened")).toContainText("last opened it on");
   await admin.getByRole("button", { name: "New password" }).click();
+  await expect(admin.getByTestId("link-password").getByRole("textbox")).toBeFocused();
   await admin.getByTestId("link-password").getByRole("textbox").fill("cedar-lake-77");
   await admin.getByRole("button", { name: "Save the new password" }).click();
   await expect(admin.getByTestId("link-saved")).toHaveText("cedar-lake-77");
-  await client.goto("/outreach");
+  // The search for an email runs outside the page. It too sends the client back to their password.
+  await client.getByTestId("find-email").filter({ visible: true }).first().click();
   await expect(client).toHaveURL(address);
   await client.getByLabel("Password").fill("cedar-lake-77");
   await client.getByRole("button", { name: "Open the leads" }).click();
   await expect(client.getByTestId("lead-card").filter({ visible: true })).toHaveCount(5);
+
+  // A second window of the admin sets another password. The first one no longer shows the old one as the client's.
+  const second = await admin.context().newPage();
+  await second.goto("/outreach/account");
+  await second.getByRole("button", { name: "New password" }).click();
+  await second.getByTestId("link-password").getByRole("textbox").fill("birch-hill-90");
+  await second.getByRole("button", { name: "Save the new password" }).click();
+  await expect(second.getByTestId("link-saved")).toHaveText("birch-hill-90");
+  await second.close();
+  await admin.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(admin.getByTestId("link-saved")).toContainText("Not shown again");
+
+  // Between a phone and a full window the header has room for the way back and Share.
+  for (const width of [1280, 1241, 1240, 1180, 1100, 1041, 900, 700]) {
+    await admin.setViewportSize({ width, height: 800 });
+    const [back, nav] = [await admin.getByRole("button", { name: "Back to my workspace" }).boundingBox(), await admin.getByRole("navigation", { name: "Main" }).boundingBox()];
+    expect(back!.x + back!.width <= nav!.x + 8 || back!.y + back!.height <= nav!.y + 1, `${width}: ${JSON.stringify([back, nav])}`).toBe(true);
+  }
+  await admin.setViewportSize({ width: 1280, height: 720 });
+
   await admin.getByRole("button", { name: "Turn off", exact: true }).click();
+  await expect(admin.getByRole("button", { name: "Turn off the link" })).toBeFocused();
   await admin.getByRole("button", { name: "Turn off the link" }).click();
   await expect(admin.getByRole("button", { name: "Create the link" })).toBeVisible();
   await client.goto("/outreach");
   await expect(client.getByRole("heading", { name: "This link does not work" })).toBeVisible();
+  await expect(client.getByRole("link", { name: "Sign in with your own account" })).toHaveAttribute("href", "/outreach/sign-in");
+
+  // Someone who has an account of their own in this browser signs out of it to use the link. Signing out also ends the visit.
+  await admin.getByTestId("link-password").getByRole("textbox").fill("willow-park-31");
+  await admin.getByRole("button", { name: "Create the link" }).click();
+  await expect(admin.getByTestId("link-saved")).toHaveText("willow-park-31");
+  const again = await admin.getByTestId("link-address").innerText();
+  expect(again).not.toBe(address);
+  const open = async () => {
+    await client.getByLabel("Password").fill("willow-park-31");
+    await client.getByRole("button", { name: "Open the leads" }).click();
+    await expect(client.getByTestId("visitor-header")).toBeVisible();
+  };
+  await client.goto(again);
+  await open();
+  await client.goto("/outreach/sign-in");
+  await client.getByLabel("Test email").fill("someone-else@example.com");
+  await client.getByRole("button", { name: "Sign in as test user" }).click();
+  await expect(client).not.toHaveURL(/sign-in/);
+  await expect(client.getByTestId("visitor-header")).toHaveCount(0);
+  await client.goto(again);
+  await expect(client.getByTestId("door-signed-in")).toContainText("someone-else@example.com");
+  await shot(client, "link-7-own-account");
+  await client.getByRole("button", { name: "Sign out and go on" }).click();
+  await expect(client).toHaveURL(again);
+  await expect(client.getByLabel("Password")).toBeVisible();
+  await client.goto("/outreach");
+  await expect(client).toHaveURL(/\/outreach\/sign-in$/);
+  await client.goto(again);
+  await open();
   await context.close();
 });

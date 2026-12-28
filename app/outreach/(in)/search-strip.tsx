@@ -6,8 +6,11 @@ const leads = (n: number) => `${n} ${n === 1 ? "lead" : "leads"}`;
 
 type Strip = { title: string; text: string; busy: boolean; steps?: { done: number; of: number }; fix?: boolean };
 
-/** What the search is doing, or how it ended. It stays for a while after the end, so its going does not move the leads. */
-export function stripFor(s: SearchView | null, o: { latest: string | null; drafting: number }): Strip | null {
+/**
+ * What the search is doing, or how it ended. It stays for a while after the end, so its going does not move the leads.
+ * `visiting`: a client on their private link cannot start a search, so they only read what it found and never why it stopped.
+ */
+export function stripFor(s: SearchView | null, o: { latest: string | null; drafting: number; visiting: boolean }): Strip | null {
   if (!s) return null;
   const steps = { done: s.found, of: s.target };
   if (s.running) {
@@ -21,7 +24,8 @@ export function stripFor(s: SearchView | null, o: { latest: string | null; draft
     };
   }
   const writing = o.drafting > 0 ? `Writing drafts for ${leads(o.drafting)}. ` : "";
-  if (s.why) {
+  if (o.visiting && !s.found) return null;
+  if (s.why && !o.visiting) {
     return { title: s.found ? `Found ${s.found} of ${s.target} leads` : "The search found no new leads", text: `${writing}${s.why}`, busy: !!writing, fix: !s.broke };
   }
   return { title: `Found ${leads(s.found)}`, text: writing ? `${writing}You can already say which ones fit.` : "Open a lead to see why it was picked and to read its drafts.", busy: !!writing };
