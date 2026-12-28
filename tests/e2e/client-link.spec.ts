@@ -108,6 +108,14 @@ test("Client link: a client opens their leads with a password, works on them, an
   const upload = await client.request.post("/api/setup/documents", { multipart: { file: { name: "a.txt", mimeType: "text/plain", buffer: Buffer.from("x") } }, maxRedirects: 0 });
   expect(upload.ok()).toBe(false);
 
+  // A client can look for an email address too.
+  await client.goto("/outreach");
+  await client.getByTestId("open-all").click();
+  const noEmail = cards.filter({ hasText: "Helio Health" }).first();
+  await noEmail.getByTestId("tab-address").click();
+  await noEmail.getByTestId("find-email").click();
+  await expect(noEmail.getByTestId("email-status")).toContainText("No published address found");
+
   // A new password ends the visit at the next click. So does turning the link off.
   await admin.goto("/outreach/account");
   await expect(admin.getByTestId("link-opened")).toContainText("last opened it on");
@@ -117,7 +125,7 @@ test("Client link: a client opens their leads with a password, works on them, an
   await admin.getByRole("button", { name: "Save the new password" }).click();
   await expect(admin.getByTestId("link-saved")).toHaveText("cedar-lake-77");
   // The search for an email runs outside the page. It too sends the client back to their password.
-  await client.getByTestId("find-email").filter({ visible: true }).first().click();
+  await noEmail.getByTestId("find-email").click();
   await expect(client).toHaveURL(address);
   await client.getByLabel("Password").fill("cedar-lake-77");
   await client.getByRole("button", { name: "Open the leads" }).click();
