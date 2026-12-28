@@ -121,6 +121,14 @@ describe("Reading a document", () => {
     expect(readInput<ReadDocumentVars>(sent[0]!.user)).toMatchObject({ userCompany: "Halden Learning", text: null });
   });
 
+  it("without a model, still takes a company from the name of a PDF it cannot decode", async () => {
+    const id = crypto.randomUUID();
+    const bytes = new Uint8Array(Buffer.from("%PDF-1.4\nstream\n<0041> Tj\nendstream"));
+    await addPdfPart(db, me, { id, name: "Proposal_to_Aster.pdf", size: bytes.length, offset: 0, bytes });
+    await readDocument(db, me, id);
+    expect((await documentRow(id))!.found!.companies.map((c) => [c.name, c.relation])).toEqual([["Aster", "talking"]]);
+  });
+
   it("never reads another user's document", async () => {
     const id = await addText("Proposal.docx", PROPOSAL);
     const other = (await createUser(db, "someone@else.test")).id;

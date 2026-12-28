@@ -114,8 +114,9 @@ function pdfWords(data: Uint8Array): string {
 registerDefaultHandler("read_document", (req) => {
   const v = readInput<ReadDocumentVars>(req.user);
   if (v.text !== null) return { json: read(v, v.text) };
-  const text = [v.name.replace(/\.\w+$/, "").replace(/[_-]+/g, " "), ...(req.documents ?? []).map((d) => pdfWords(d.data))].join("\n");
-  return { json: read(v, text), documentText: text };
+  const words = (req.documents ?? []).map((d) => pdfWords(d.data)).join("\n").trim();
+  const text = `${v.name.replace(/\.\w+$/, "").replace(/[_-]+/g, " ")}\n${words}`;
+  return { json: read(v, text), ...(words ? { documentText: text } : {}) };
 });
 
 /* ---------- The profile ---------- */
