@@ -57,7 +57,7 @@ Rules:
   The app looks up this person's LinkedIn profile afterwards and drops the lead if there is none, so name someone who is likely to have one, works there now, and whose full name is spelled as the source spells it. Do not spend searches on LinkedIn yourself.
 - linkedinUrl: only a linkedin.com/in/ URL that appeared as a web search result. Never guess one and never open LinkedIn pages. Use null if none appeared.
 - email: only an address printed on a public page you found, with that page as emailSourceUrl. Never construct an address from a name pattern. Use null if none was found.
-- evidence: every page you rely on, with its URL, publication date if known, a short quote and its kind (reason, company, stakeholder, email, linkedin, other).
+- evidence: every page you rely on, with its URL, publication date if known, a short quote and its kind (reason, company, stakeholder, email, linkedin, other). If a second page in your results reports the same news, add it as another "reason" row: the first may not open.
 - fitScore: apply the ICP fit score rule, 1 to 5. With no rule in the ICP: 5 fits the ICP and a client closely, with a reason in the last 90 days; 3 fits in part; 1 barely fits.
 - Do not state anything that is not on one of the evidence pages.
 If you cannot find a lead that meets these rules, reply {"none": true, "why": "..."}.`,

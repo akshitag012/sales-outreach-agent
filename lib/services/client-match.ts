@@ -9,6 +9,7 @@ import type { Db } from "@/db";
 import { getCurrentIcp } from "@/db/queries/scoped";
 import { leads, quickSetups } from "@/db/schema";
 import { namesCompany } from "@/lib/client-names";
+import { gate } from "@/lib/gate";
 import type { PageReader } from "@/lib/links";
 import { LlmStepError, runStep } from "@/lib/llm";
 import { clientList, matchKey, type Client } from "@/lib/services/clients";
@@ -21,6 +22,8 @@ import { clientMatchPrompt, type ClientMatchVars } from "@/prompts/client-match"
 
 const CALL_CAP_USD = 0.05;
 export const MATCHES_AT_ONCE = 20;
+/** The fast model thinks longer the more it compares: on 28 Dec 2026 it ran out of room on 8 leads, and answered 4 in 8 seconds. */
+const LEADS_PER_CALL = 4;
 export const WHY_MAX_WORDS = 45;
 /** How long a draft waits for another job that is describing and comparing its lead. */
 const WAIT_MS = 40_000;
@@ -81,8 +84,8 @@ const RESTATES = /^you (?:now |currently )?(?:work|are (?:now |currently )?in ta
 
 const MANY: [RegExp, number][] = [
   [/\bdozens\b/, 24],
-  [/\bhundreds\b/, 100],
-  [/\bthousands\b/, 1000],
+  [/\bhundreds\b/, 200],
+  [/\bthousands\b/, 2000],
   [/\blakhs?\b/, 100_000],
   [/\bmillions?\b/, 1_000_000],
   [/\bcrores?\b/, 10_000_000],
@@ -112,6 +115,8 @@ const oneSentence = (s: string) =>
 function usable(raw: string | null | undefined, about: Known[], lead: LeadVars, everyone: Known[], v: Pick<ClientMatchVars, "profile" | "offer">): string | null {
   const s = oneSentence(raw ?? "");
   if (wordCount(s) < 5 || PRAISE.test(s)) return null;
+  // "Both" is about two companies, "all of them" about more. The sentence before it names a different number.
+  if (about.length > 1 ? /\bboth\b/i.test(s) : /\ball (?:of them|three|four)\b|\bthey all\b/i.test(s)) return null;
   const source = JSON.stringify([lead, about.map((c) => [c.company, c.about, c.work]), v.profile.map((p) => p.text), v.offer]);
   if (!figuresBacked(s, source)) return null;
   // Another client named here would come without how it stands to the user.
@@ -156,13 +161,13 @@ function noMatch(because: string | null, line: string | null, any: boolean): Mad
 }
 
 /** Turns the model's answer for one lead into what the user reads. Without a usable answer, the sentence is made here. */
-export function checkMatch(raw: MatchReply | undefined, lead: LeadVars, list: Known[], v: Pick<ClientMatchVars, "profile" | "offer">): Made {
+export function checkMatch(raw: MatchReply, lead: LeadVars, list: Known[], v: Pick<ClientMatchVars, "profile" | "offer">): Made {
   const find = (name: string | null | undefined) => {
     const key = companyKey(name);
     return key ? list.find((c) => companyKey(c.company) === key) : undefined;
   };
-  const picked = raw && raw.strength !== "none" ? find(raw.client) : undefined;
-  if (raw && raw.strength !== "none" && picked) {
+  const picked = raw.strength === "none" ? undefined : find(raw.client);
+  if (raw.strength !== "none" && picked) {
     const others = raw.strength === "close" ? [...new Set((raw.also ?? []).map(find))].filter((c): c is Known => !!c && c !== picked).slice(0, 2) : [];
     for (let n = others.length; n >= 0; n--) {
       const about = [picked, ...others.slice(0, n)];
@@ -172,13 +177,14 @@ export function checkMatch(raw: MatchReply | undefined, lead: LeadVars, list: Kn
     }
     return plainMatch(picked, lead, raw.strength);
   }
-  // It named a company that is not on the list, or gave no answer: go by the words of the descriptions.
-  if (!raw || raw.strength !== "none") {
+  let line = v.profile.find((p) => p.line === raw.profileLine) ?? null;
+  if (raw.strength !== "none") {
+    // It named a company that is not on the list: go by the words of the descriptions.
     const near = nearest(list, (c) => c.about ?? "", describes(lead), 2);
     if (near) return plainMatch(near, lead, "partial");
+    line ??= nearest(v.profile, (p) => p.text, describes(lead), 2);
   }
-  const line = v.profile.find((p) => p.line === raw?.profileLine) ?? (raw?.strength === "none" ? null : nearest(v.profile, (p) => p.text, describes(lead), 2));
-  const because = line && /^it fits because you want\b/i.test(raw?.because?.trim() ?? "") ? usable(raw!.because, [], lead, list, v) : null;
+  const because = line && /^it fits because you want\b/i.test(raw.because?.trim() ?? "") ? usable(raw.because, [], lead, list, v) : null;
   const fits = because && wordCount(because) + (list.length ? wordCount(NONE_CLOSE) : 0) <= WHY_MAX_WORDS ? because : null;
   return noMatch(fits, line?.text ?? null, list.length > 0);
 }
@@ -215,9 +221,12 @@ async function offerOf(db: Db, userId: string): Promise<string | null> {
   return setup?.offer ?? (voice?.notes ? (confirmedNotes(voice.notes).offer ?? null) : null);
 }
 
-/** Compares these leads with the client list and stores why each one suits the user. Every lead gets an answer, whatever the model does. */
-export async function matchLeads(db: Db, userId: string, leadIds: string[]): Promise<void> {
-  if (!leadIds.length) return;
+/**
+ * Compares these leads with the client list and stores why each one suits the user. Returns how many it stored. A lead
+ * the model gives no answer for is asked about once more on its own, then left for the next job.
+ */
+export async function matchLeads(db: Db, userId: string, leadIds: string[]): Promise<number> {
+  if (!leadIds.length) return 0;
   const [key, list, icp, offer, rows] = await Promise.all([
     matchKey(db, userId),
     clientList(db, userId),
@@ -233,9 +242,10 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
     profile: (icp?.sections.whoWeSellTo ?? []).map((l, i) => ({ line: i + 1, text: l.text })),
     clients: list.map((c) => ({ company: c.company, relation: c.relation, about: c.about, work: c.work })),
   };
-  for (let at = 0; at < rows.length; at += MATCHES_AT_ONCE) {
-    const batch = rows.slice(at, at + MATCHES_AT_ONCE).map((row, i) => ({ row, vars: leadVars(row, String(i + 1)) }));
-    let replies: MatchReply[] = [];
+  type Item = { row: (typeof rows)[number]; vars: LeadVars };
+  /** Returns the ones without an answer. */
+  const compare = async (batch: Item[]): Promise<Item[]> => {
+    let replies: MatchReply[];
     try {
       const { data } = await runStep(db, {
         userId,
@@ -243,27 +253,39 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
         vars: { ...base, leads: batch.map((b) => b.vars) },
         schema: Reply,
         tier: "haiku",
-        maxTokens: 6000,
+        maxTokens: 8000,
         budgetUsd: CALL_CAP_USD,
       });
       replies = data.matches;
     } catch (e) {
       if (!(e instanceof LlmStepError)) throw e;
       console.error("Comparing leads with the client list failed", e.message);
+      return batch;
     }
-    for (const { row, vars } of batch) {
-      const match = checkMatch(replies.find((r) => r.id === vars.id), vars, list, base);
-      await db.update(leads).set({ clientMatch: { ...match, key } }).where(and(eq(leads.userId, userId), eq(leads.id, row.id)));
+    const missed: Item[] = [];
+    for (const item of batch) {
+      const reply = replies.find((r) => r.id === item.vars.id);
+      if (!reply) {
+        missed.push(item);
+        continue;
+      }
+      const match = checkMatch(reply, item.vars, list, base);
+      await db.update(leads).set({ clientMatch: { ...match, key } }).where(and(eq(leads.userId, userId), eq(leads.id, item.row.id)));
     }
-  }
+    return missed;
+  };
+  const through = gate(MATCHES_AT_ONCE / LEADS_PER_CALL);
+  const pass = async (items: Item[], size: number) => {
+    const batches = Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+    return (await Promise.all(batches.map((b) => through(() => compare(b))))).flat();
+  };
+  const items = rows.map((row, i) => ({ row, vars: leadVars(row, String(i + 1)) }));
+  const again = await pass(items, LEADS_PER_CALL);
+  return items.length - (await pass(again, 1)).length;
 }
 
-/** Compares the next batch that needs it. Returns how many that was. */
-export async function matchWaiting(db: Db, userId: string): Promise<number> {
-  const ids = await leadsToMatch(db, userId);
-  await matchLeads(db, userId, ids);
-  return ids.length;
-}
+/** Compares the next leads that need it. Returns how many it stored: 0 means there is nothing more to do now. */
+export const matchWaiting = async (db: Db, userId: string) => matchLeads(db, userId, await leadsToMatch(db, userId));
 
 const leadVars = (l: Pick<typeof leads.$inferSelect, "company" | "companyProfile" | "reason">, id: string): LeadVars => ({
   id,

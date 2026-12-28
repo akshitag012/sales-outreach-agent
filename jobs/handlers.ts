@@ -50,9 +50,12 @@ export async function newLeadsOf(db: Db, userId: string, runId: string): Promise
   return rows.map((r) => r.id);
 }
 
-/** Says what the lead's company does and which client it is like, then writes the drafts, which use both. */
+/** Says what a lead's company does and which client it is like. Does nothing for a lead that is up to date. */
+export const compareNew = (db: Db, userId: string) => (leadId: string) => compareLeads(db, userId, [leadId], { readPage: getPageReader() });
+
+/** The same, then the drafts, which use both. */
 export async function compareAndDraft(db: Db, userId: string, leadId: string, deps: ResearchDeps) {
-  await compareLeads(db, userId, [leadId], { readPage: getPageReader() });
+  await compareNew(db, userId)(leadId);
   return draftLead(db, userId, leadId, deps);
 }
 
@@ -65,13 +68,12 @@ async function searchAndDraft(db: Db, userId: string, runId: string, deps: Resea
   let drafted = 0;
   const follow = async (leadIds: string[]) => {
     const ids = await requestDrafts(db, userId, leadIds);
-    await compareLeads(db, userId, ids, { readPage: getPageReader() });
-    drafted += (await draftLeads(db, userId, ids, deps, { gate: drafting })).drafted;
+    drafted += (await draftLeads(db, userId, ids, deps, { gate: drafting, before: compareNew(db, userId) })).drafted;
   };
   const going: Promise<void>[] = [];
   const add = (leadIds: string[]) => going.push(follow(leadIds).catch((e) => console.error("Drafting new leads failed", (e as Error).message)));
   try {
-    await executeRun(db, runId, deps, (leadId) => add([leadId]));
+    await executeRun(db, runId, deps, { onStored: compareNew(db, userId), onReady: (leadId) => add([leadId]) });
   } finally {
     // The leads found before a search failed are kept, and get their drafts.
     await Promise.all(going);
@@ -94,7 +96,7 @@ export const handlers: { [K in keyof JobEvents]: (data: JobEvents[K]) => Promise
   },
   "drafts/requested": async ({ userId, leadIds }) => {
     const db = await getDb();
-    return draftLeads(db, userId, leadIds, await getDeps(), { before: (id) => compareLeads(db, userId, [id], { readPage: getPageReader() }) });
+    return draftLeads(db, userId, leadIds, await getDeps(), { before: compareNew(db, userId) });
   },
   "daily/user.requested": async ({ userId }) => {
     const db = await getDb();

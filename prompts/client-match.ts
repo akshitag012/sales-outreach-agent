@@ -29,15 +29,17 @@ Choosing the client, for each lead:
 - strength "partial": another kind of business that shares the thing the user's work depends on, such as the same kind of staff, sites or customers. A restaurant chain and a clothing chain both run shops with store managers.
 - strength "none": what they share would be true of most companies: size, country, growth, being well known.
 Kind of business decides first, then who works there or buys from them, then size and place. A client in talks counts as much as a current one. Pick only from clients and copy the name exactly. If a client's about is null, choose it only when its name makes its business plain.
-- also: up to 2 other clients of the same kind as the lead, by exact name. Empty when there are none. Only for strength "close".
+- also: up to 2 more clients from the same wider field as the lead, by exact name, because several names show the user that this is a field they know. For a snack maker that is any food or drink client: a restaurant chain, a cafe, a food brand. For a diagnostics firm it is any health client. Only when strength is "close". Empty when no other client is in that field.
 
 because: one sentence of 10 to 24 words. The app puts it right after its own sentence, "You work with <client> now." or "You are in talks with <client>.", so do not repeat that, and do not name any client in it.
-- Say what the two have in common in concrete terms: what both run, sell or make, who their staff or customers are. Then, if the client's work is given, why that work carries over to this lead, in the words of that work.
+- When also is not empty, the app names all of them: "You are in talks with <client> and work with <also> now." Then start with what the lead shares with all of them ("This is another food company: it makes ..."), and never write "both".
+- When also is empty, say what the two have in common in concrete terms: what both run, sell or make, who their staff or customers are. Then, if the client's work is given, why that work carries over to this lead, in the words of that work.
 - For a client with relation talking or example the user has not done any work: never say or hint that they have. For talking you may say that what they are discussing suits this lead too.
 - Use a figure only as printed in the input. Words such as "hundreds" need a figure behind them.
 - Only what the input says. If you do not know how many stores or staff the client has, do not say.
 - Plain words. No praise, and never "similar profile", "great fit", "strong match" or "aligns with". No dashes.
 Good: "Both run fast food counters with a manager in every store, so the store manager training you ran there fits this one as it is."
+Good, with also: "This is another food company: it sells snacks through small shops, so the sales training you are discussing suits its team too."
 Good: "Like them, it sells packaged snacks through small shops, so the sales training you are discussing suits its team too."
 Bad: "Both are growing companies in India with strong brands." It would be true of anyone.
 

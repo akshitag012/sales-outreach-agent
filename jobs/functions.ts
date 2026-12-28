@@ -1,7 +1,7 @@
 import { getDb } from "@/db";
 import { getDeps } from "@/lib/deps";
 import { DRAFTS_AT_ONCE, draftLead } from "@/lib/services/drafts";
-import { failRun, MAX_WAVES, prepareRun, researchWave } from "@/lib/services/research";
+import { failRun, LEADS_AT_ONCE, MAX_WAVES, prepareRun, researchWave } from "@/lib/services/research";
 import { inngest } from "./client";
 import { advanceSequences, buildDigest, emailDigest, syncGmail, usersDueForDaily } from "@/lib/services/tracking";
 import { requestDrafts } from "@/lib/services/drafts";
@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm";
 import { getPageReader } from "@/lib/links";
 import { matchWaiting } from "@/lib/services/client-match";
 import { claimCompanies, describeCompanies } from "@/lib/services/company-profile";
-import { compareAndDraft, handlers, MAX_BATCHES, newLeadsOf, startDailyResearch } from "./handlers";
+import { compareAndDraft, compareNew, handlers, MAX_BATCHES, newLeadsOf, startDailyResearch } from "./handlers";
 
 export const discoveryFn = inngest.createFunction(
   { id: "client-discovery", triggers: [{ event: "discovery/requested" }], retries: 1 },
@@ -21,8 +21,8 @@ export const discoveryFn = inngest.createFunction(
 );
 
 /**
- * One step per wave of leads researched side by side, so progress is saved between waves. The new leads of a wave are
- * described, compared and drafted by other jobs while the next wave runs.
+ * One step per wave of leads researched side by side, so progress is saved between waves. A lead is described and
+ * compared as soon as it is stored. Its drafts are written by another job while the next wave runs.
  */
 export const researchRunFn = inngest.createFunction(
   {
@@ -39,7 +39,10 @@ export const researchRunFn = inngest.createFunction(
     for (let i = 0, done = false; i < MAX_WAVES && !done; i++) {
       let failed: string | null = null;
       try {
-        ({ done } = await step.run(`wave-${i}`, async () => researchWave(await getDb(), runId, await getDeps())));
+        ({ done } = await step.run(`wave-${i}`, async () => {
+          const db = await getDb();
+          return researchWave(db, runId, await getDeps(), LEADS_AT_ONCE, { onStored: compareNew(db, userId) });
+        }));
       } catch (e) {
         // Out of retries. The leads stored so far are kept, and get their drafts.
         failed = (e as Error).message;

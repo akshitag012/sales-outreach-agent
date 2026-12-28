@@ -12,7 +12,7 @@ import { isLinkedIn, normalizeUrl, type UrlChecker } from "@/lib/links";
 import type { ClientForResearch, IcpSections, RunContext } from "@/lib/types";
 import { leadResearchPrompt, type LeadResearchVars } from "@/prompts/lead-research";
 import type { SearchResult } from "@/lib/llm/types";
-import { findLinkedIn } from "@/lib/services/linkedin-lookup";
+import { findLinkedIn, type Person } from "@/lib/services/linkedin-lookup";
 import { splitClaims } from "@/lib/claims";
 import { correctReason } from "@/lib/timing";
 import { reserveFor, spentOn, type Reserve } from "@/lib/services/run-budget";
@@ -223,16 +223,24 @@ type Search = { run: Run; ctx: RunContext; icp: IcpSections; found: string[]; re
 /** `refused`: the money it was given does not cover its first call, so nothing was sent. */
 type Outcome = { refused: LlmBudgetError | null };
 
+export type WaveHooks = {
+  /** Called when a lead is stored. The wave waits for it, next to the lookup about the person. */
+  onStored?: (leadId: string) => Promise<unknown>;
+  /** Called when all of that is done, so drafts can use it. The wave goes on. */
+  onReady?: (leadId: string) => void;
+};
+
 /** One LLM call with web search, then the checks and lookups for the lead it found. Counts itself as one attempt. */
 async function searchOne(
   db: Db,
   s: Search,
   deps: ResearchDeps,
   my: { shareUsd: number; lookLike: ClientForResearch | null; sideBySide: LeadResearchVars["sideBySide"] },
-  onLead?: (leadId: string) => void,
+  hooks: WaveHooks,
 ): Promise<Outcome> {
   const { run, ctx, reserve } = s;
-  let stored: string | null = null;
+  let stored: StoredLead | null = null;
+  let results: SearchResult[] = [];
   let skipNote: string | null = null;
   try {
     const res = await runStep(db, {
@@ -262,11 +270,9 @@ async function searchOne(
     if ("none" in res.data) {
       skipNote = res.data.why ?? "no lead found";
     } else {
-      const outcome = await storeLead(db, run, res.data, res.response.searchResults, ctx, deps, s.now, {
-        leftUsd: my.shareUsd - res.costUsd,
-        profileUsd: reserve.person_profile,
-      }, s.wave);
-      if (outcome.ok) stored = outcome.leadId;
+      results = res.response.searchResults;
+      const outcome = await storeLead(db, run, res.data, results, ctx, deps, s.now, my.shareUsd - res.costUsd, s.wave);
+      if (outcome.ok) stored = outcome;
       else skipNote = outcome.why;
     }
   } catch (e) {
@@ -286,21 +292,26 @@ async function searchOne(
       ...(skipNote ? { error: skipNote.slice(0, 500) } : {}),
     })
     .where(eq(researchRuns.id, run.id));
-  if (stored) onLead?.(stored);
+  if (stored) {
+    // Left out when it would not fit under the run's cost cap.
+    const about = !s.wave.over && stored.leftUsd >= reserve.person_profile;
+    await Promise.all([about && addAbout(db, run, stored, results, s.now), hooks.onStored?.(stored.leadId)]);
+    hooks.onReady?.(stored.leadId);
+  }
   return { refused: null };
 }
 
 /**
  * Researches up to `width` leads side by side and stores the ones that pass validation. Each search looks for a company
  * like another client, and gets an equal share of the money that is left, so together they stay under the cost cap.
- * onLead is called as each lead is stored. Returns done=true when the run has finished for any reason.
+ * Returns done=true when the run has finished for any reason.
  */
 export async function researchWave(
   db: Db,
   runId: string,
   deps: ResearchDeps,
   width = LEADS_AT_ONCE,
-  onLead?: (leadId: string) => void,
+  hooks: WaveHooks = {},
 ): Promise<{ done: boolean }> {
   const run = await getRunRow(db, runId);
   if (run.status !== "running") return { done: true };
@@ -359,7 +370,7 @@ export async function researchWave(
           lookLike: turn(s.ctx.clients ?? [], i),
           sideBySide: n > 1 ? { search: i + 1, of: n, startFrom: turn(s.icp.whyNowSignals, i)?.text ?? null } : null,
         };
-        return Promise.race([searchOne(db, s, deps, my, onLead), late]);
+        return Promise.race([searchOne(db, s, deps, my, hooks), late]);
       }),
     );
   // Every search ends before anything is decided about the run. When a share is too small for a first call, all are
@@ -400,6 +411,8 @@ export async function researchWave(
 /** One lead at a time, for scripts and evals that look at every attempt. */
 export const researchNextLead = (db: Db, runId: string, deps: ResearchDeps) => researchWave(db, runId, deps, 1);
 
+type StoredLead = { leadId: string; person: Person; knownPages: { url: string; quote: string | null }[]; leftUsd: number };
+
 /** Validates a researched lead against the guardrails, enriches the email, and stores it. */
 async function storeLead(
   db: Db,
@@ -409,9 +422,9 @@ async function storeLead(
   ctx: RunContext,
   deps: ResearchDeps,
   now: Date,
-  budget: { leftUsd: number; profileUsd: number },
+  budgetUsd: number,
   wave: Wave,
-): Promise<{ ok: true; leadId: string } | { ok: false; why: string }> {
+): Promise<({ ok: true } & StoredLead) | { ok: false; why: string }> {
   const seen = new Set(searchResults.map((r) => normalizeUrl(r.url)));
   const fromSearch = (u: string | null | undefined) => !!u && seen.has(normalizeUrl(u));
 
@@ -458,7 +471,7 @@ async function storeLead(
   if (wave.over) return tooLate;
   // R5: every lead needs a LinkedIn profile, so look for it before spending more on the lead.
   const person = { name: lead.stakeholderName.trim(), title: lead.title.trim(), company: lead.company.trim(), domain };
-  const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budget.leftUsd);
+  const lookup = await findLinkedIn(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, person, searchResults, budgetUsd);
   let linkedinUrl = lookup.hit?.linkedinUrl ?? null;
   let linkedinSource = lookup.hit?.linkedinSource ?? null;
   const replaced = lookup.hit?.replaced ?? false;
@@ -495,18 +508,6 @@ async function storeLead(
     }
   }
   if (!linkedinUrl) return { ok: false, why: `no LinkedIn profile found for ${person.name} at ${person.company}` };
-  if (wave.over) return tooLate;
-
-  // R2: a short About from public pages, left out when it would not fit under the run's cost cap.
-  const left = budget.leftUsd - lookup.costUsd;
-  const profile = left < budget.profileUsd ? { about: [] } : await profilePerson(
-    db,
-    { userId: run.userId, runId: run.id, today: isoDate(now) },
-    { ...person, name: stakeholderName, title },
-    searchResults,
-    evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
-    left,
-  );
 
   // R6
   const cutoff = new Date(now.getTime() - NO_RECENT_SIGNAL_DAYS * 86_400_000);
@@ -532,7 +533,6 @@ async function storeLead(
         emailSource,
         linkedinUrl,
         linkedinSource,
-        about: profile.about,
         reason,
         reasonGuess,
         reasonUrl,
@@ -554,11 +554,6 @@ async function storeLead(
     if (!rows.some((r) => normalizeUrl(r.url) === normalizeUrl(reasonUrl!))) {
       rows.unshift({ userId: run.userId, leadId: row!.id, url: reasonUrl!, publishedOn: reasonDate, quote: null, kind: "reason" });
     }
-    // R2: sourced About lines are evidence too, so drafts may use them and the quality check can verify them.
-    for (const line of profile.about) {
-      if (line.guess || !line.url || rows.some((r) => normalizeUrl(r.url) === normalizeUrl(line.url!))) continue;
-      rows.push({ userId: run.userId, leadId: row!.id, url: line.url, publishedOn: line.date, quote: line.text, kind: "stakeholder" });
-    }
     if (email && emailSource && emailSource.startsWith("http") && !rows.some((r) => r.url === emailSource)) {
       rows.push({ userId: run.userId, leadId: row!.id, url: emailSource, publishedOn: null, quote: email, kind: "email" });
     }
@@ -568,17 +563,39 @@ async function storeLead(
     await tx.insert(evidence).values(rows);
     return row!.id;
   });
-  return leadId ? { ok: true, leadId } : alreadyLead;
+  if (!leadId) return alreadyLead;
+  return {
+    ok: true,
+    leadId,
+    person: { ...person, name: stakeholderName, title },
+    knownPages: evidenceRows.filter((e) => e.kind === "stakeholder" || e.kind === "reason").map((e) => ({ url: e.url, quote: e.quote ?? null })),
+    leftUsd: budgetUsd - lookup.costUsd,
+  };
+}
+
+/** R2: a short About from public pages. It takes a while, so the lead is on the user's page by then without it. */
+async function addAbout(db: Db, run: Run, lead: StoredLead, searchResults: SearchResult[], now: Date) {
+  const { about } = await profilePerson(db, { userId: run.userId, runId: run.id, today: isoDate(now) }, lead.person, searchResults, lead.knownPages, lead.leftUsd);
+  await db.update(leads).set({ about }).where(and(eq(leads.userId, run.userId), eq(leads.id, lead.leadId)));
+  // Sourced lines are evidence too, so drafts may use them and the quality check can verify them.
+  const known = await db.select({ url: evidence.url }).from(evidence).where(and(eq(evidence.userId, run.userId), eq(evidence.leadId, lead.leadId)));
+  const seen = new Set(known.map((e) => normalizeUrl(e.url)));
+  const rows = about.flatMap((line) => {
+    if (line.guess || !line.url || seen.has(normalizeUrl(line.url))) return [];
+    seen.add(normalizeUrl(line.url));
+    return [{ userId: run.userId, leadId: lead.leadId, url: line.url, publishedOn: line.date, quote: line.text, kind: "stakeholder" as const }];
+  });
+  if (rows.length) await db.insert(evidence).values(rows);
 }
 
 export const failRun = (db: Db, runId: string, why: string) => finish(db, runId, "failed", why.slice(0, 500));
 
 /** Runs a whole research job in one process (inline mode and tests). Inngest runs the same waves durably. */
-export async function executeRun(db: Db, runId: string, deps: ResearchDeps, onLead?: (leadId: string) => void) {
+export async function executeRun(db: Db, runId: string, deps: ResearchDeps, hooks: WaveHooks = {}) {
   try {
     await prepareRun(db, runId, deps);
     for (let i = 0; i < MAX_WAVES; i++) {
-      const { done } = await researchWave(db, runId, deps, LEADS_AT_ONCE, onLead);
+      const { done } = await researchWave(db, runId, deps, LEADS_AT_ONCE, hooks);
       if (done) break;
     }
   } catch (e) {
