@@ -1,20 +1,30 @@
 import { eq } from "drizzle-orm";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import { requireUser } from "@/auth";
 import { quickSetups } from "@/db/schema";
 import { connectedEmail, connectionState } from "@/lib/google/tokens";
-import { canSetUp, ORIGINAL_SETUP, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { canSetUp, clientLinkPath, ORIGINAL_SETUP, OUTREACH_SIGN_IN } from "@/lib/roles";
+import { linkOf, newPassword } from "@/lib/services/client-link";
 import { deleteAllDataAction, disconnectGoogleAction, saveSenderAction, saveTimeZoneAction } from "../../../(app)/settings/actions";
 import { deleteWorkspaceAction } from "../start/actions";
-import { mayDeleteWorkspace, workspacesOf } from "@/lib/services/workspaces";
+import { clientHasSignedIn, mayDeleteWorkspace, workspacesOf } from "@/lib/services/workspaces";
+import { ClientLink } from "./client-link";
 import { SaveForm } from "./save-form";
 
 export const metadata = { title: "Account" };
 
-function Row({ title, about, children, danger }: { title: string; about: ReactNode; children: ReactNode; danger?: boolean }) {
+/** The address this page was opened at, so a link made on a preview or on this computer opens there. */
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  return `${h.get("x-forwarded-proto") ?? (host?.startsWith("localhost") ? "http" : "https")}://${host}`;
+}
+
+function Row({ title, about, children, danger, id }: { title: string; about: ReactNode; children: ReactNode; danger?: boolean; id?: string }) {
   return (
-    <section className={danger ? "ac-row ac-delete" : "ac-row"}>
+    <section id={id} className={danger ? "ac-row ac-delete" : "ac-row"}>
       <div>
         <h2>{title}</h2>
         <p>{about}</p>
@@ -36,6 +46,8 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
   const connected = gmail === "connected";
   const deletable = role === "admin" && actingAs && (await mayDeleteWorkspace(db, realUser.id, user));
   const mine = role === "admin" && actingAs && user.createdBy === realUser.id;
+  const link = mine ? await linkOf(db, user.id) : null;
+  const shareable = mine && (!!link || !(await clientHasSignedIn(db, user.id)));
   // Clients without a sign in address: nobody else can open or delete those workspaces.
   const made = actingAs ? 0 : (await workspacesOf(db, realUser.id)).filter((w) => !w.email).length;
   const client = setup?.company ?? user.name ?? "this client";
@@ -46,6 +58,21 @@ export default async function AccountPage(props: PageProps<"/outreach/account">)
       <div className="qs-head">
         <h1>{actingAs ? `Account of ${client}` : "Account"}</h1>
       </div>
+
+      {shareable && (
+        <Row id="share" title="Share with the client" about="They see these leads and drafts and can approve, change and copy them. They cannot see or change the setup.">
+          <ClientLink
+            key={user.id}
+            workspace={user.id}
+            client={client}
+            url={link && `${await origin()}${clientLinkPath(link.slug)}`}
+            opened={link?.lastOpenedAt ? link.lastOpenedAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: realUser.timeZone }) : null}
+            locked={!!link?.locked}
+            suggested={newPassword()}
+          />
+          {!user.name && <p className="ac-hint">Drafts end without a name for now. Add the client&apos;s name under Sign off before you share.</p>}
+        </Row>
+      )}
 
       <Row title="Sign off" about="Every draft ends with this name, and emails with the signature.">
         <SaveForm action={saveSenderAction} testid="sender-form">

@@ -487,6 +487,26 @@ export const connections = pgTable(
   (t) => [index("connections_user_company_idx").on(t.userId, t.companyKey)],
 );
 
+/**
+ * A private address and password for one client workspace, so a client can work on their leads without an account. The row
+ * goes when the link is turned off. `version` goes up with each new password, which ends every visit that is still open.
+ */
+export const clientLinks = pgTable("client_links", {
+  id: id(),
+  userId: userId().unique(),
+  /** The last part of the address: the client's name and 10 random characters. */
+  slug: text("slug").notNull().unique(),
+  /** scrypt, never the password itself. */
+  passwordHash: text("password_hash").notNull(),
+  version: integer("version").notNull().default(1),
+  /** Wrong passwords in a row. At the limit the link is locked for a while. */
+  failedAttempts: integer("failed_attempts").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const userOwnedTables = [
   connections,
   events,
@@ -503,5 +523,6 @@ export const userOwnedTables = [
   setupDocuments,
   quickSetups,
   googleConnections,
+  clientLinks,
 ] as const;
 

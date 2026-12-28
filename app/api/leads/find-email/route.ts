@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { auth, requireUser } from "@/auth";
+import { auth, clientVisit, requireOutreach } from "@/auth";
 import { getEmailOnPage } from "@/lib/links";
 import { findLeadEmail } from "@/lib/services/lead-email";
 
@@ -9,8 +9,9 @@ import { findLeadEmail } from "@/lib/services/lead-email";
  */
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "Sign in again to search." }, { status: 401 });
-  const { db, user } = await requireUser();
+  const visit = session?.user?.id ? null : await clientVisit();
+  if (!session?.user?.id && (!visit || "ended" in visit)) return NextResponse.json({ error: "Sign in again to search." }, { status: 401 });
+  const { db, user } = await requireOutreach("/");
   const { leadId } = (await req.json().catch(() => ({}))) as { leadId?: unknown };
   if (typeof leadId !== "string" || !/^[0-9a-f-]{36}$/i.test(leadId)) return NextResponse.json({ error: "Lead not found" }, { status: 400 });
   try {

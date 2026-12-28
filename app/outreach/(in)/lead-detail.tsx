@@ -65,7 +65,7 @@ export function LeadDetail(p: DetailProps) {
             </dl>
           </Drawer>
           <Drawer title="Who you know there" peek={lead.warmIntro ? "In the drafts" : p.warm.length === 0 ? "No one yet" : p.warm.length === 1 ? "1 person" : `${p.warm.length} people`} testId="warm">
-            <WarmPaths lead={lead} first={first} warm={p.warm} drafting={p.drafting} hasConnections={p.hasConnections} gmailConnected={p.gmailConnected} actingAs={p.actingAs} />
+            <WarmPaths lead={lead} first={first} warm={p.warm} drafting={p.drafting} hasConnections={p.hasConnections} gmailConnected={p.gmailConnected} actingAs={p.actingAs} visiting={p.visiting} />
           </Drawer>
         </div>
       </aside>
@@ -332,12 +332,13 @@ function WarmPaths({
   hasConnections,
   gmailConnected,
   actingAs,
+  visiting,
 }: {
   lead: CardLead;
   first: string;
   warm: LeadProps["warm"];
   drafting: boolean;
-} & Pick<Workspace, "hasConnections" | "gmailConnected" | "actingAs">) {
+} & Pick<Workspace, "hasConnections" | "gmailConnected" | "actingAs" | "visiting">) {
   const router = useRouter();
   const [name, setName] = useState(lead.warmIntro ?? "");
   const [inbox, setInbox] = useState<{ name: string; email: string; lastDate: string; direction: string }[] | null>(null);
@@ -372,6 +373,8 @@ function WarmPaths({
         <p className="small muted">
           {hasConnections ? (
             "None of your LinkedIn connections work here."
+          ) : visiting ? (
+            "Do you know someone who knows them? Add the name below."
           ) : (
             <>
               <a href="/outreach/warm">Add your LinkedIn connections</a> to see who you know at each company.

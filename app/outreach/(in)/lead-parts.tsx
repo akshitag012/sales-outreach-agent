@@ -84,7 +84,7 @@ export type LeadProps = {
   warm: { fullName: string; position: string | null; connectedOn: string | null }[];
 };
 
-export type Workspace = { hasConnections: boolean; hasClients: boolean; gmailConnected: boolean; actingAs: boolean };
+export type Workspace = { hasConnections: boolean; hasClients: boolean; gmailConnected: boolean; actingAs: boolean; /** A client on their private link, who sees no setup. */ visiting: boolean };
 
 /** The next lead that waits for the user, offered once this one is done. */
 export type NextLead = { company: string; status: string | null; open: () => void } | null;

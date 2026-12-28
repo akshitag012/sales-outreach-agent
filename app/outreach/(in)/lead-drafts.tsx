@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS } from "@/lib/limits";
 import { firstName, wordCount } from "@/lib/text";
-import { approveAction, draftLeadsAction, feedbackAction, markSentAction, skipAction } from "../../(app)/drafts/actions";
-import { answeredAction, approveWithoutGmailAction, repliedAction, restoreDraftAction } from "./actions";
+import { approveAction, feedbackAction, markSentAction, skipAction } from "../../(app)/drafts/actions";
+import { answeredAction, approveWithoutGmailAction, repliedAction, restoreDraftAction, writeDraftsAction } from "./actions";
 import { DownIcon, MailIcon, NoteIcon, YesIcon } from "./lead-icons";
 import { askInTab, CHANNEL, LeadEmail, Out, step, type CardLead, type CardMessage, type Channel, type DetailProps, type NextLead } from "./lead-parts";
 import { tried } from "./tried";
@@ -218,18 +218,14 @@ function WriteDrafts({ lead }: { lead: CardLead }) {
   return (
     <form
       className="plain"
-      action={(fd) =>
+      action={() =>
         start(async () => {
-          const r = await tried(async () => {
-            await draftLeadsAction(fd);
-            return {};
-          });
-          setError("error" in r ? r.error : null);
+          const r = await tried(() => writeDraftsAction({ leadId: lead.id }));
+          setError(r.error ?? null);
           router.refresh();
         })
       }
     >
-      <input type="hidden" name="leadId" value={lead.id} />
       <h4>{problem ? "The last draft did not work" : "No drafts for this lead yet"}</h4>
       <p role="status" data-testid="draft-problem">
         {problem ?? "Say if it is a good fit, or have the drafts written now."}

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/auth";
+import { requireOutreach } from "@/auth";
 import { reasonOf } from "@/lib/claims";
 import { shortNews } from "@/lib/headline";
 import { isAway } from "@/lib/ooo";
-import { OUTREACH_PROFILE, OUTREACH_SIGN_IN, OUTREACH_START } from "@/lib/roles";
+import { OUTREACH_PROFILE, OUTREACH_START } from "@/lib/roles";
+import { noteVisit } from "@/lib/services/client-link";
 import { needsSetup } from "@/lib/services/quick-setup";
 import { LEADS_SHOWN, userView, type LeadRow } from "@/lib/services/user-view";
 import { localParts } from "@/lib/today";
@@ -109,8 +110,8 @@ function headline({ newToday, counts }: { newToday: number; counts: { all: numbe
   return "Nothing is waiting for you";
 }
 
-/** The clients the leads are compared with, the ones the user knows best first. */
-function MatchedOn({ clients }: { clients: { company: string; relation: ClientRelation }[] }) {
+/** The clients the leads are compared with, the ones the user knows best first. `fixed`: the reader cannot change them. */
+function MatchedOn({ clients, fixed }: { clients: { company: string; relation: ClientRelation }[]; fixed: boolean }) {
   const of = (...r: ClientRelation[]) => clients.filter((c) => r.includes(c.relation));
   const worked = of("current", "past");
   const [lead, list] = worked.length
@@ -119,6 +120,7 @@ function MatchedOn({ clients }: { clients: { company: string; relation: ClientRe
       ? ["Matched on your talks with", of("talking")]
       : ["Matched on companies like", clients];
   if (!list.length) {
+    if (fixed) return null;
     return (
       <p data-testid="matched-on">
         <Link href={OUTREACH_PROFILE}>Add the companies you work with</Link>, so each lead can say which one it is like.
@@ -136,18 +138,19 @@ function MatchedOn({ clients }: { clients: { company: string; relation: ClientRe
           <b>{names[1]}</b>
         </>
       )}
-      {more > 0 && ` and ${more} more`}. <Link href={OUTREACH_PROFILE}>Edit</Link>
+      {more > 0 && ` and ${more} more`}.{!fixed && <> <Link href={OUTREACH_PROFILE}>Edit</Link></>}
     </p>
   );
 }
 
 /** Outreach AI: every lead on one page, collapsed. Opening one shows why it was picked, its drafts and the verdict buttons. */
 export default async function LeadsPage(props: PageProps<"/outreach">) {
-  const { db, user, actingAs } = await requireUser(OUTREACH_SIGN_IN);
+  const { db, user, actingAs, visitor } = await requireOutreach();
+  if (visitor) await noteVisit(db, user.id);
   const showAll = (await props.searchParams).all === "1";
   const v = await userView(db, user.id, { limit: showAll ? undefined : LEADS_SHOWN });
   const searching = !!v.search?.running;
-  if (!searching && !v.counts.all && (await needsSetup(db, user.id))) redirect(OUTREACH_START);
+  if (!visitor && !searching && !v.counts.all && (await needsSetup(db, user.id))) redirect(OUTREACH_START);
 
   const drafting = v.rows.filter((r) => r.drafting).length;
   const found = searching ? v.rows.filter((r) => r.fresh) : [];
@@ -163,15 +166,15 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
           <p className="muted">{dateOf(v.today, { weekday: "long", day: "numeric", month: "long" })}. Nothing is sent without you.</p>
         </div>
         <div className="head-row small">
-          {(v.counts.all > 0 || searching) && <MatchedOn clients={v.clients} />}
-          {!v.gmailConnected && !actingAs && (
+          {(v.counts.all > 0 || searching) && <MatchedOn clients={v.clients} fixed={!!visitor} />}
+          {!v.gmailConnected && !actingAs && !visitor && (
             <p data-testid="connect-gmail">
               <a href="/api/google/connect?for=outreach">Connect Gmail</a> to save approved emails as drafts and see replies here.
             </p>
           )}
         </div>
       </section>
-      {strip && <SearchStrip strip={{ ...strip, fix: strip.fix && v.counts.all > 0 }} />}
+      {strip && <SearchStrip strip={{ ...strip, fix: strip.fix && v.counts.all > 0 && !visitor }} />}
       {v.counts.all > 0 || searching ? (
         <LeadList
           rows={v.rows.map((r) => propsFor(r, v.today, user.timeZone))}
@@ -180,9 +183,15 @@ export default async function LeadsPage(props: PageProps<"/outreach">) {
           toFind={searching ? Math.max(0, v.search!.target - v.search!.found) : 0}
           hasConnections={v.connections > 0}
           hasClients={v.clients.length > 0}
-          gmailConnected={v.gmailConnected}
+          gmailConnected={v.gmailConnected && !visitor}
           actingAs={actingAs}
+          visiting={!!visitor}
         />
+      ) : visitor ? (
+        <div className="empty" data-testid="leads-empty">
+          <h2>Your leads are on their way</h2>
+          <p>Nothing is ready yet. They show up on this page as soon as they are found.</p>
+        </div>
       ) : (
         <div className="empty" data-testid="leads-empty">
           <h2>{v.search?.broke ? "Start the search again" : v.search ? "Try a wider search" : "The search has not started yet"}</h2>
