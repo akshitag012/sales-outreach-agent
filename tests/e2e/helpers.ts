@@ -4,7 +4,8 @@ export async function signIn(page: Page, email: string) {
   await page.goto("/");
   await page.getByLabel("Test email").fill(email);
   await page.getByRole("button", { name: "Sign in as test user" }).click();
-  await expect(page.getByTestId("user-email")).toHaveText(email);
+  // The first page of a run is still being compiled, which can take longer than the usual 5 seconds.
+  await expect(page.getByTestId("user-email")).toHaveText(email, { timeout: 30_000 });
 }
 
 export async function connectGoogle(page: Page) {

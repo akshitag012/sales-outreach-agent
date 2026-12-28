@@ -17,7 +17,7 @@ const NAMES = `(${NAME}(?:, ${NAME})*(?:,? and ${NAME})?)`;
 /** The words before a company's name that say how it stands. The first that matches a company wins. */
 const PATTERNS: [ClientRelation, string][] = [
   ["past", "(?:[Pp]ast|[Ff]ormer|[Pp]revious) clients?(?: include| are|:)"],
-  ["past", "(?:did|worked (?:with|for)|used to work (?:with|for)|(?:delivered|completed|finished) (?:\\w+ ){0,6}for)"],
+  ["past", "(?:did(?: (?:a|an|the|some|one|two|three)(?: \\w+){1,3} (?:for|with))?|worked (?:with|for)|used to work (?:with|for)|(?:delivered|completed|finished) (?:\\w+ ){0,6}for)"],
   ["talking", "(?:[Tt]alking (?:to|with)|[Ii]n talks with|[Pp]roposal (?:to|for)|[Pp]repared for|[Pp]itch(?:ed|ing) (?:to )?|[Mm]et(?: with)?|[Qq]uote (?:to|for))"],
   ["example", "(?:[Cc]ompanies|[Ff]irms|[Bb]rands|[Bb]usinesses) (?:like|such as)|[Mm]ore like|[Dd]ream clients?(?: include| are|:)|[Tt]argets?(?: include| are|:)"],
   ["current", "(?:[Ww]ork(?:ing)? with|[Ww]ork for|(?:[Cc]urrent )?[Cc]lients?(?: include| are|:)|[Cc]ustomers? (?:include|are)|[Cc]ustomers?:|[Ss]igned (?:with )?|[Ww]e serve)"],
