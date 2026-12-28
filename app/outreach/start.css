@@ -104,7 +104,9 @@
 .gs .qs-bar-text strong { font-weight: 600; color: var(--ink); }
 .gs .qs-stopped { flex-basis: 100%; box-sizing: border-box; padding: 9px 12px; display: flex; align-items: center; gap: 9px; background: var(--stop-bg); color: var(--stop); }
 .gs .qs-already { padding: 9px 24px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 24px; border-top: 1px solid var(--line); background: var(--band); color: var(--body); }
-.gs .qs-already a, .gs .qs-half-head a { text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; }
+.gs .qs-next { padding-top: 12px; padding-bottom: 12px; align-items: center; border-top-color: var(--blue); background: var(--tint); }
+.gs .qs-next strong { font-weight: 600; color: var(--ink); }
+.gs .qs-already a:not(.qs-btn), .gs .qs-half-head a { text-underline-offset: 3px; text-decoration-thickness: 1px; white-space: nowrap; }
 
 /* ---------- Screen 1: add what you know ---------- */
 .gs .qs-who { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }

@@ -563,3 +563,9 @@ The closed line of a lead
 - The kind of news is a small coloured mark. Blue is only for what waits for the user. "New" shows only when some leads are new and others are not. The day a lead came in, and how the client stands to the user, are in the open lead.
 - The news is a headline of a few words. The step that compares a lead with the client list writes it (`client_match`, 2026-12-28.2), and `checkHeadline` drops it when a figure or a name is not in the news. `lib/headline.ts` shortens the news itself until then. Leads are compared once more to get one: 8 leads cost USD 0.002 and took 11 s.
 - What HubSpot, Apollo, Attio, Linear and others do was looked up first: one fact per cell, no sentences in a row, one colour per row, and two line rows of 64 to 72 pixels.
+
+## The Leads link before the first search (branch `leads-next-step`)
+
+- With a client list and no search yet, the Leads link sent people back to the first setup screen without a word. It now opens the leads page, which says how many companies are on the list and that "Find leads" starts the search. Only a user with nothing at all goes to the first screen (`needsSetup`).
+- The first screen shows "The list is ready" with a button to the second screen until a search has run. The build button there says "Build the list again".
+- Checks: 559 unit tests and 24 browser tests. The quick setup browser test follows the Leads link between the build and the search.
