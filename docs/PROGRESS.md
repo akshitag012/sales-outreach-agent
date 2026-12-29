@@ -574,3 +574,16 @@ Checks
 - With a client list and no search yet, the Leads link sent people back to the first setup screen without a word. It now opens the leads page, which says how many companies are on the list and that "Find leads" starts the search. Only a user with nothing at all goes to the first screen (`needsSetup`).
 - The first screen shows "The list is ready" with a button to the second screen until a search has run. The build button there says "Build the list again".
 - Checks: 559 unit tests and 24 browser tests. The quick setup browser test follows the Leads link between the build and the search.
+
+## Client access by private link (branch `client-link`)
+
+- An admin opens a client's workspace, presses Share, and sets a password. The app makes an address such as `/outreach/c/acme-burgers-k7mqx2vd9h`. The admin sends both to the client. No email is sent by the app, and no account is needed.
+- The client sees the leads and drafts of that workspace. They can say which leads fit, change, approve and copy drafts, find an email address and mark messages as sent or answered. They cannot open the setup, the profile, the account page, warm paths, exports, Gmail or any other workspace.
+- The link ends by itself once the client signs in with Google: the workspace, and the Gmail they may connect, are theirs then. It also ends when the admin who made it deletes their data. Any admin who has the workspace open can change or end a link.
+- `requireOutreach` in `auth.ts` lets such a visitor in. Only the leads page and the actions on a lead use it; a test lists them and fails when another one is added. Everything else keeps `requireUser`.
+- The password is stored as a scrypt hash and shown once. 10 wrong passwords in a row lock the link for 15 minutes. A visit lasts 30 days in one browser. A new password, or turning the link off, ends every open visit.
+- A client can have 40 drafts a day written again and look for 10 email addresses, because each is a paid call. The first email to a lead that had no address has its own number, 40. The row of the link is locked while the call is counted, so calls sent at the same time cannot get past the number.
+- Signing out, or Delete all my data, also ends a visit in that browser.
+- Migration 0016 adds the table `client_links`. No new dependency and no new setting.
+- Later: sign in by emailed link needs an email sending service. Gmail drafts for a client need their own Google sign in.
+- A review found 32 points, of which about 20 were different ones. All are fixed, most with a test.

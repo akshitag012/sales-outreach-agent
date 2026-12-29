@@ -2,7 +2,7 @@
 
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { requireUser, signOut } from "@/auth";
+import { leave, requireUser } from "@/auth";
 import { users } from "@/db/schema";
 import { deleteAllUserData, disconnectGoogle } from "@/db/queries/users";
 import { encrypt } from "@/lib/crypto";
@@ -24,7 +24,7 @@ export async function deleteAllDataAction(formData: FormData) {
   const { db, user, actingAs } = await requireUser();
   if (actingAs) throw new Error(OWNER_ONLY);
   await deleteAllUserData(db, user.id, await getGoogle());
-  await signOut({ redirectTo: `${formData.get("from") === "outreach" ? OUTREACH_SIGN_IN : "/"}?deleted=1` });
+  await leave(`${formData.get("from") === "outreach" ? OUTREACH_SIGN_IN : "/"}?deleted=1`);
 }
 
 const SENDER_NAME_MAX = 80;

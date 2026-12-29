@@ -30,3 +30,10 @@ export const homeFor = (r: Role) => (canSetUp(r) ? "/setup" : OUTREACH_HOME);
 
 /** Cookie holding the workspace an admin is setting up. Ignored for anyone who is not an admin. */
 export const ACT_AS_COOKIE = "act_as";
+
+/** The private address of one client's leads, opened with a password (lib/services/client-link.ts). */
+export const clientLinkPath = (slug: string) => `${OUTREACH_HOME}/c/${slug}`;
+/** Set once the password was right. Ignored for anyone signed in with Google. */
+export const CLIENT_LINK_COOKIE = "client_link";
+/** An admin makes the link of the client whose workspace is open here. */
+export const OUTREACH_SHARE = "/outreach/account#share";

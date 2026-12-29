@@ -33,8 +33,10 @@
 /* Inside the bar, where nothing cuts it off. */
 .gs .hd-nav a:focus-visible { outline-offset: -4px; }
 .gs .hd-nav a[aria-current] { color: var(--blue); font-weight: 500; border-bottom-color: var(--blue); }
-.gs .hd-end { margin-left: auto; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
-.gs .hd-email { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12.5px; color: var(--label); }
+.gs .hd-end { min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 20px; white-space: nowrap; }
+.gs .hd-email { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 12.5px; color: var(--label); }
+/* Whose leads these are, for a client on their private link. */
+.gs .hd-for { min-width: 0; padding-left: 20px; border-left: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
 .gs .hd-old { min-height: 28px; box-sizing: border-box; padding: 3px 10px; border: 1px solid var(--line); background: var(--white); color: var(--body); font-size: 13px; text-decoration: none; }
 .gs .hd-old:hover { border-color: var(--ink); color: var(--ink); }
 
@@ -350,6 +352,10 @@
 .gs .in-test { width: 100%; max-width: 380px; padding-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--line); }
 .gs .in-test p { flex-basis: 100%; font-size: 13px; color: var(--label); }
 .gs .in-test input { flex: 1; min-width: 0; min-height: 34px; box-sizing: border-box; padding: 5px 10px; border: 1px solid var(--edge); font-size: 14px; }
+/* The password page of a client's private link has one column. */
+.gs .in-client { grid-template-columns: minmax(0, 1fr); }
+.gs .in-client .in-main { align-items: center; }
+.gs .in-client .in-mark { align-self: flex-start; }
 .gs .in-steps { border-left: 1px solid var(--line); display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); }
 .gs .in-steps > li { min-height: 210px; display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 7fr); }
 .gs .in-steps > li + li { border-top: 1px solid var(--line); }
@@ -381,11 +387,22 @@
 .gs .ac-end { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .gs .ac-end > p { flex: 1; min-width: 200px; color: var(--body); }
 .gs .ac-end > input { width: 160px; min-height: 40px; box-sizing: border-box; padding: 5px 10px; border: 1px solid var(--edge); background: var(--white); font-size: 14px; }
+.gs .ac-share { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; padding: 14px 16px; border: 1px solid var(--line); background: var(--band); }
+.gs .ac-share dt { color: var(--label); }
+.gs .ac-share dd { overflow-wrap: anywhere; user-select: all; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 13px; color: var(--ink); }
+.gs .ac-share .muted { user-select: none; font-family: var(--font-geist), system-ui, sans-serif; color: var(--body); }
+.gs .ac-hint { margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--edge); font-size: 13px; color: var(--body); }
 .gs .ac-delete { background: var(--stop-bg); }
 .gs .qs-page .ac-delete h2 { color: var(--stop); }
 .gs .ac-delete .qs-btn { background: var(--white); border-color: var(--stop); color: var(--stop); }
 .gs .ac-delete .qs-btn:hover { background: var(--stop); color: var(--white); }
 
+/* With a client open, the header also has the way back and Share. */
+@media (max-width: 1240px) {
+  .gs .hd[data-client] .hd-in { height: auto; flex-wrap: wrap; gap: 0 20px; padding-top: 10px; }
+  .gs .hd[data-client] .hd-nav { order: 3; flex: 0 0 100%; height: 40px; }
+  .gs .hd[data-client] + .frame .qs-page { min-height: calc(100dvh - 83px); }
+}
 @media (max-width: 1040px) {
   .gs .hd[data-wide] .hd-in { height: auto; flex-wrap: wrap; gap: 0 20px; padding-top: 10px; }
   .gs .hd[data-wide] .hd-nav { order: 3; flex: 0 0 100%; height: 40px; }

@@ -31,7 +31,8 @@ export default defineConfig({
       AUTH_TEST_LOGIN: "1",
       USE_FIXTURES: "1",
       ENCRYPTION_KEY: Buffer.alloc(32, 9).toString("base64"),
-      ADMIN_EMAILS: "admin@example.com",
+      // The second is for the client link test, whose clients would otherwise be in the list of the first.
+      ADMIN_EMAILS: "admin@example.com,link-admin@example.com",
       // The existing flows set up their own workspace. user-view.spec.ts covers the user only role on its own path.
       SELF_SETUP: "1",
     },

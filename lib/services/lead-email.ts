@@ -9,6 +9,7 @@ import { evidence, leads, llmCalls, messages, users } from "@/db/schema";
 import { track } from "@/lib/analytics";
 import { normalizeDomain } from "@/lib/domains";
 import { providerFor, splitName } from "@/lib/enrichment";
+import { LOOKUPS_PER_DAY, LOOKUPS_USED } from "@/lib/limits";
 import { isLinkedIn, normalizeUrl, printsEmail, type EmailOnPage } from "@/lib/links";
 import { LlmStepError, runStep } from "@/lib/llm";
 import type { SearchResult } from "@/lib/llm/types";
@@ -21,7 +22,6 @@ const EMAIL_RE = /^[^\s@<>"',;:()]+@[^\s@<>"',;:()]+\.[^\s@<>"',;:()]+$/;
 const SEARCHES = 3;
 /** The most one lookup may cost. With open models it costs about a tenth of this. */
 const LOOKUP_CAP_USD = 0.3;
-export const LOOKUPS_PER_DAY = 10;
 
 /** They sell or trade contact details, often guessed from a pattern, so their word is not a source. */
 const BROKERS = ["rocketreach", "contactout", "zoominfo", "apollo", "lusha", "signalhire", "hunter", "aeroleads", "leadiq", "adapt", "easyleadz", "snov", "seamless", "datanyze", "theorg", "clearbit", "kaspr", "getprospect", "skrapp", "email-format"];
@@ -106,7 +106,7 @@ export async function findLeadEmail(db: Db, userId: string, leadId: string, deps
       gte(llmCalls.createdAt, new Date(now.getTime() - 86_400_000)),
     ),
   );
-  if (used >= LOOKUPS_PER_DAY) throw new Error(`You can search for ${LOOKUPS_PER_DAY} emails a day. Try again tomorrow, or add the address yourself.`);
+  if (used >= LOOKUPS_PER_DAY) throw new Error(LOOKUPS_USED);
   let found: FoundEmail | null;
   try {
     const res = await runStep(db, {
