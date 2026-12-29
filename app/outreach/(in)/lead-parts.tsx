@@ -24,6 +24,8 @@ export type CardLead = {
   /** What the source reported, and what the app concluded from it. */
   fact: string | null;
   guess: string | null;
+  /** The fact in a few words, for the closed line: "Opened 17 stores across five states". */
+  headline: string | null;
   reasonUrl: string | null;
   /** When it was published: "11 Jun" for the list, "11 June 2026" for the open lead. */
   reasonOn: { short: string; long: string } | null;

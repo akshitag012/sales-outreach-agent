@@ -11,11 +11,16 @@ import type { VoiceNotes } from "@/lib/types";
  * To change the baseline for everyone, edit this file and raise BASELINE_VOICE_VERSION. The version is part of the
  * draft writer prompt versions, so llm_calls and eval runs record which baseline wrote each draft.
  */
-export const BASELINE_VOICE_VERSION = "baseline-v2";
+export const BASELINE_VOICE_VERSION = "baseline-v3";
 
-/** The ask that ends a first email, in the owner's words, and the shorter form for a first LinkedIn message. */
-export const DISCOVERY_ASK = "Would love to do a 20 minute discovery call to understand where you are and find ways to work together.";
-export const DISCOVERY_ASK_SHORT = "Would love to do a 20 minute discovery call to understand where you are.";
+/**
+ * The ask that ends a first message, in the owner's words, and a shorter form for a LinkedIn note with little room left.
+ * When you change it, teach lib/closing-line.ts the line it replaces, so drafts that already wait get the new one.
+ */
+export const DISCOVERY_ASK = "I'd love to spend 20 mins with you learning about your journey and seeing how we can help.";
+export const DISCOVERY_ASK_SHORT = "I'd love to spend 20 mins learning about your journey.";
+/** Takes the place of a stock line in a follow up, which never repeats the first message's sentence. */
+export const FOLLOW_UP_ASK = "I'd still love those 20 mins, whenever it suits you.";
 
 /** Default voice notes (V5). Shown on the Voice page for the user to edit. */
 export const BASELINE_VOICE: VoiceNotes = {
@@ -42,7 +47,7 @@ const OLD_ASK = "One easy question they can answer in a line, such as whether 20
 export const PAST_DEFAULTS: { [K in "opening" | "length" | "tone" | "ask" | "avoid"]?: VoiceNotes[K][] } = {
   length: ["Email: 50 to 90 words in 2 or 3 short paragraphs. LinkedIn: 2 or 3 sentences."],
   tone: ["Like a message to someone I met once at a conference: warm, plain and specific. Contractions are fine. Everyday words."],
-  ask: [OLD_ASK],
+  ask: [OLD_ASK, `One invitation at the end, written as a statement: "Would love to do a 20 minute discovery call to understand where you are and find ways to work together."`],
   avoid: [
     [
       "I hope this finds you well",
@@ -87,7 +92,8 @@ How a first message is built, in this order:
 4. The ask: one invitation to a call, written as a statement. The invitation is the ask, so the message needs no question mark. Follow voice.notes.ask.
 
 The baseline ask, in the sender's own words: "${DISCOVERY_ASK}"
-- A first email ends with that sentence, nearly word for word. It may start with "Would love" or "I'd love". You may make "where you are" specific in two to five words when their news gives you something true, such as "where you are with the new stores". Change nothing else in it.
+- A first email ends with that sentence, word for word.
+- It is soft on purpose: an offer the reader can take or leave. Add no question, date, deadline or "let me know" around it.
 - A first LinkedIn message ends with the short form: "${DISCOVERY_ASK_SHORT}"
 - A follow up never repeats the sentence. It points back to the same call in a few words of its own that fit what it just said.
 - If voice.notes.ask, the hook or a feedback note asks for something else, ask for that.
@@ -136,6 +142,6 @@ I read that Solstice is opening its first three hotels in Kerala this summer. Th
 
 We write that manual with your duty managers, on site, over two weeks, and leave it in English and Malayalam.
 
-Would love to do a 20 minute discovery call to understand where you are with the Kerala opening and find ways to work together."
+I'd love to spend 20 mins with you learning about your journey and seeing how we can help."
 
 Which instruction wins when they differ: feedback notes first, then the user's voice notes and examples, then the hook, then this baseline. Rules on facts always apply.`;

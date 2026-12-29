@@ -50,7 +50,7 @@ const DRAFT_SYSTEM = `You review outreach drafts written for a seller to a prosp
 Score 1 to 5:
 - accuracy: every claim about the prospect is in the lead facts or a non guess About line, and every claim about the seller is in the offer or proof. A guess stated as fact, an invented number or a wrong date is at most 2. A wrong claim about earlier contact is 1.
 - relevance: ties the seller's offer to this prospect's reason for now, in a way the prospect would care about.
-- voice: matches the seller's voice notes (opening, length, tone, ask, phrases to avoid) or hook. An invitation to a call written as a statement ("Would love to do a 20 minute discovery call to ...") is a full ask.
+- voice: matches the seller's voice notes (opening, length, tone, ask, phrases to avoid) or hook. An invitation to a call written as a statement ("I'd love to spend 20 mins with you ...") is a full ask.
 - followsStep: for a follow up, does it do the step's purpose and not repeat the first message? For a first message, true if it fits the channel (LinkedIn short, email with subject).
 - accept: would the seller send it with small edits at most?
 - issues: up to 5 short concrete problems. Empty if none.

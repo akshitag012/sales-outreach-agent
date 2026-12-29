@@ -17,6 +17,8 @@ import { CLAIM_MINUTES, claimCompanies, companyMoneySpent, describeCompanies, fi
 import { companyKey } from "@/lib/services/connections";
 import { confirmedNotes, getVoiceProfile } from "@/lib/services/voice";
 import { wordCount } from "@/lib/text";
+import { reasonOf, splitClaims } from "@/lib/claims";
+import { firstSentence, trimNews } from "@/lib/headline";
 import type { ClientMatch, ClientRelation } from "@/lib/types";
 import { clientMatchPrompt, type ClientMatchVars } from "@/prompts/client-match";
 import { reasonForLog } from "@/lib/log";
@@ -42,6 +44,7 @@ const Reply = z.object({
       strength: z.enum(["close", "partial", "none"]).catch("none"),
       profileLine: z.coerce.number().int().nullish().catch(null),
       because: text,
+      headline: text,
     }),
   ),
 });
@@ -190,11 +193,40 @@ export function checkMatch(raw: MatchReply, lead: LeadVars, list: Known[], v: Pi
   return noMatch(fits, line?.text ?? null, list.length > 0);
 }
 
+/* ---------- The headline ---------- */
+
+/** Two short lines in the list. */
+const HEADLINE_MAX = 65;
+/** Words for something that has not happened, or did not. */
+const NOT_YET = /\b(?:plans?|planned|planning|will|shall|talks|aims?|aiming|expects?|expected|proposes?|proposed|denied|denies|not|never|no longer|might|could|would|intends?|considering|exploring|seeks?|seeking|set to|due to|about to|yet to)\b|\b(?:is|are) \w+ing\b/i;
+/** The same in a headline, which may also start with "Opening 12 clinics" or "To open 12 clinics". */
+const SAYS_NOT_YET = new RegExp(`${NOT_YET.source}|^(?:\\w+ing|to)\\b`, "i");
+
+/** The model's few words about the news. Null when they say more than the news does; the news itself is then shortened. */
+export function checkHeadline(raw: string | null | undefined, company: string, fact: string | null, on: string | null): string | null {
+  if (!raw || !fact) return null;
+  const s = trimNews(clean(raw), company, on);
+  if (firstSentence(s) !== s) return null;
+  if (wordCount(s) < 2 || s.length > HEADLINE_MAX || namesCompany(s, company)) return null;
+  if (PRAISE.test(s) || splitClaims(s).guess || !figuresBacked(s, fact)) return null;
+  // "Plans to open 40 stores" must not become "Opened 40 stores".
+  if (NOT_YET.test(fact) && !SAYS_NOT_YET.test(s)) return null;
+  // A name in it is a name in the news. The first word is a verb with a capital.
+  const inFact = new Set(fact.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const names = s.split(/[^\p{L}\p{N}]+/u).slice(1).filter((w) => /^\p{Lu}/u.test(w));
+  return names.every((w) => inFact.has(w.toLowerCase())) ? s : null;
+}
+
 /* ---------- Reading and storing ---------- */
 
 const lookedUp = or(isNotNull(leads.companyProfile), isNotNull(leads.companyCheckedAt));
 
-/** Up to `limit` open leads whose match is missing or was made from an older client list or profile. */
+/** Before the first message is out, the list shows the headline. Matches made until 28 Dec 2026 have none. */
+const WANTS_HEADLINE = ["not_contacted", "drafted", "approved"] as const;
+export const lacksHeadline = (l: Pick<typeof leads.$inferSelect, "clientMatch" | "outreachStatus">) =>
+  !!l.clientMatch && l.clientMatch.headline === undefined && (WANTS_HEADLINE as readonly string[]).includes(l.outreachStatus);
+
+/** Up to `limit` open leads whose match is missing, has no headline yet, or was made from an older client list or profile. */
 export async function leadsToMatch(db: Db, userId: string, limit = MATCHES_AT_ONCE, only?: string[]): Promise<string[]> {
   if (only?.length === 0 || (await companyMoneySpent(db, userId))) return [];
   const [key, list, icp] = await Promise.all([matchKey(db, userId), clientList(db, userId), getCurrentIcp(db, userId)]);
@@ -207,7 +239,7 @@ export async function leadsToMatch(db: Db, userId: string, limit = MATCHES_AT_ON
         eq(leads.userId, userId),
         ne(leads.outreachStatus, "rejected"),
         lookedUp,
-        sql`${leads.clientMatch}->>'key' is distinct from ${key}`,
+        or(sql`${leads.clientMatch}->>'key' is distinct from ${key}`, and(sql`not jsonb_exists(${leads.clientMatch}, 'headline')`, inArray(leads.outreachStatus, [...WANTS_HEADLINE]))),
         only ? inArray(leads.id, only) : undefined,
       ),
     )
@@ -235,7 +267,7 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
     offerOf(db, userId),
     db.query.leads.findMany({
       where: and(eq(leads.userId, userId), inArray(leads.id, leadIds), ne(leads.outreachStatus, "rejected")),
-      columns: { id: true, company: true, companyProfile: true, reason: true },
+      columns: { id: true, company: true, companyProfile: true, reason: true, reasonGuess: true, reasonDate: true, clientMatch: true },
     }),
   ]);
   const base = {
@@ -270,8 +302,10 @@ export async function matchLeads(db: Db, userId: string, leadIds: string[]): Pro
         missed.push(item);
         continue;
       }
-      const match = checkMatch(reply, item.vars, list, base);
-      await db.update(leads).set({ clientMatch: { ...match, key } }).where(and(eq(leads.userId, userId), eq(leads.id, item.row.id)));
+      // A lead that only lacked its headline keeps the client it was compared with: the user may have acted on it.
+      const kept = item.row.clientMatch?.key === key ? item.row.clientMatch : null;
+      const match = kept ?? checkMatch(reply, item.vars, list, base);
+      await db.update(leads).set({ clientMatch: { ...match, headline: checkHeadline(reply.headline, item.row.company, reasonOf(item.row).fact, item.row.reasonDate), key } }).where(and(eq(leads.userId, userId), eq(leads.id, item.row.id)));
     }
     return missed;
   };

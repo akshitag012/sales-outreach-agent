@@ -21,12 +21,14 @@ import type { Client } from "@/lib/services/clients";
 import { companyKey } from "@/lib/services/connections";
 import { confirmedNotes, EDIT_TO_LEARN, getVoiceProfile, learnFromEdit } from "@/lib/services/voice";
 import { getStrategyOrDefault } from "@/lib/services/strategy";
-import { editDistance, wordCount } from "@/lib/text";
+import { editDistance } from "@/lib/text";
 import { NOT_KNOWN, type ClientMatch, type ContactLine, type QualityResult } from "@/lib/types";
-import { EMAIL_MAX_WORDS, LINKEDIN_MAX_CHARS, draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
+import { draftWriterPrompt, type DraftWriterVars } from "@/prompts/draft-writer";
 import { followUpWriterPrompt } from "@/prompts/follow-up-writer";
 import { qualityCheckPrompt, type QualityCheckVars } from "@/prompts/quality-check";
-import { BASELINE_VOICE, DISCOVERY_ASK, DISCOVERY_ASK_SHORT } from "@/prompts/baseline-voice";
+import { BASELINE_VOICE } from "@/prompts/baseline-voice";
+import { freshAsk, freshDraft, wholeAsk } from "@/lib/closing-line";
+import { limitProblems } from "@/lib/limits";
 import { voiceProblems } from "@/lib/voice-lint";
 import { reasonOf } from "@/lib/claims";
 import { isAway } from "@/lib/ooo";
@@ -72,20 +74,6 @@ export function channelsFor(lead: Pick<Lead, "email" | "linkedinUrl">): Channel[
 
 /** Message statuses that settle a channel for a step: nothing more to draft there. */
 const SETTLED: Message["status"][] = ["drafted", "flagged", "approved", "sent", "rejected"];
-
-/** D1 limits checked in code, before the model's quality check. */
-export function limitProblems(channel: Channel, w: Written): string[] {
-  const out: string[] = [];
-  if (channel === "email") {
-    if (!w.subject?.trim()) out.push("The email needs a subject.");
-    const n = wordCount(w.body);
-    if (n >= EMAIL_MAX_WORDS) out.push(`The email body is ${n} words; it must be under ${EMAIL_MAX_WORDS}.`);
-  } else {
-    const n = w.body.length;
-    if (n >= LINKEDIN_MAX_CHARS) out.push(`The LinkedIn message is ${n} characters; it must be under ${LINKEDIN_MAX_CHARS}.`);
-  }
-  return out;
-}
 
 export async function recentFeedback(db: Db, userId: string, limit = FEEDBACK_NOTES_IN_PROMPT) {
   const rows = await db
@@ -162,17 +150,12 @@ const namedIn = (text: string, o: Unnamed) => o.clients.filter((c) => (c.example
  * D3: writes, checks, and rewrites once with the problems found. Returns the last attempt and
  * its quality result; a draft that fails twice comes back with pass false and is flagged.
  */
-/** LinkedIn notes end with the short form of the ask, so they fit. Where the whole sentence fits too, it is used. */
-export function wholeAsk(body: string): string {
-  const whole = body.replace(DISCOVERY_ASK_SHORT, DISCOVERY_ASK);
-  return whole.length < LINKEDIN_MAX_CHARS ? whole : body;
-}
-
 export async function writeChecked(
   db: Db,
   userId: string,
   o: {
     channel: Channel;
+    followUp?: boolean;
     write: (fix: string[]) => Promise<Written>;
     /** The app adds the sign off; limits and the quality check see the final text. */
     sender?: Sender;
@@ -191,6 +174,8 @@ export async function writeChecked(
   let reasons: string[] = [];
   for (let attempt = 1; attempt <= 2; attempt++) {
     written = await o.write(fix);
+    // A hook is the user's own instruction, questions included.
+    if (!o.hook) written = { ...written, body: freshAsk(written.body, o.channel, !o.followUp) };
     // Baseline voice checks run on the model's own text, before the app adds the sign off.
     const voice = voiceProblems(written.subject, written.body, o.avoid, { hook: o.hook, company: o.checkVars.lead.company });
     if (o.sender) written = { ...written, body: withSignOff(o.channel, written.body, o.sender, o.company) };
@@ -386,6 +371,7 @@ export async function draftLeadMessages(db: Db, userId: string, leadId: string, 
       }
       const { written, quality } = await writeChecked(db, userId, {
         channel,
+        followUp: step > 0,
         write,
         sender: senderOf(user),
         company: lead.company,
@@ -654,7 +640,9 @@ export async function approveMessage(
   await track(db, userId, "draft_approved", { messageId: msg.id, channel: msg.channel, step: msg.stepNumber, edited: distance > 0, editDistance: distance });
   if (distance >= EDIT_TO_LEARN) {
     const user = await db.query.users.findFirst({ where: eq(users.id, userId) });
-    await learnFromEdit(db, userId, { subject, body: stripSignOff(body, senderOf(user), lead.company) });
+    // A page that was open while the closing line changed sends the text it still shows. That is no edit.
+    const asOpened = freshDraft(body, { channel: msg.channel, first: msg.stepNumber === 0, sender: senderOf(user), company: lead.company }) === msg.generatedText;
+    if (!asOpened) await learnFromEdit(db, userId, { subject, body: stripSignOff(body, senderOf(user), lead.company) });
   }
   if (gmail) await track(db, userId, "gmail_draft_created", { messageId: msg.id, gmailDraftId: gmail.draftId });
   return updated!;

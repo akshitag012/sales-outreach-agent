@@ -200,7 +200,7 @@ describe("M5 acceptance: drafts and approval (D1 to D7)", () => {
     const { user, deps } = await withLeads();
     const msgs = await draftAll(user.id, deps);
     const email = msgs.find((m) => m.channel === "email")!;
-    const body = email.generatedText.replace("a 20 minute discovery call", "a 15 minute discovery call");
+    const body = email.generatedText.replace("20 mins", "15 mins");
     const approved = await approveMessage(db, user.id, email.id, { body, subject: email.subject }, deps);
     expect(approved.generatedText).toBe(email.generatedText);
     expect(approved.approvedText).toBe(body);

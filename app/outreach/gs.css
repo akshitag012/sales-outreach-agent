@@ -18,6 +18,7 @@
   --body: #3b3d45;
   --label: #5c5e68;
   --line: #dcdde5;
+  --line-soft: #e9eaf0;
   --line-2: #b9bcc9;
   --line-blue: #c9d2f2;
   --unsure: #83869a;
@@ -161,10 +162,10 @@
 .gs .ok { background: var(--ok-bg); color: var(--ok); padding: 8px 12px; line-height: 1.5; }
 
 /* Page head */
-.gs .head { padding-top: 16px; padding-bottom: 12px; }
+.gs .head { padding-top: 22px; padding-bottom: 18px; }
 .gs .head .lede { margin-top: 4px; max-width: 760px; }
 .gs .head-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 24px; }
-.gs .head-row.small { margin-top: 2px; color: var(--label); }
+.gs .head-row.small { margin-top: 5px; color: var(--label); }
 .gs .head-row.small b { font-weight: 500; color: var(--ink); }
 
 /* The search, while it runs and for a while after it */
@@ -176,7 +177,7 @@
 .gs .steps i.done { background: var(--plain); }
 
 /* The lists, and a click shows that list */
-.gs .lists { display: flex; align-items: stretch; gap: 26px; height: 41px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.gs .lists { display: flex; align-items: stretch; gap: 28px; height: 46px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .gs .list { display: flex; align-items: center; gap: 7px; border: 0; border-top: 2px solid transparent; border-bottom: 2px solid transparent; padding: 0; background: none; color: var(--body); font-family: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
 .gs .list:hover { color: var(--ink); }
 .gs .list[aria-pressed="true"] { color: var(--blue); font-weight: 500; border-bottom-color: var(--blue); }
@@ -184,69 +185,64 @@
 .gs .list-open { margin-left: auto; color: var(--blue); }
 .gs .list-open:disabled { color: var(--label); cursor: not-allowed; }
 .gs .none { padding-top: 24px; padding-bottom: 24px; color: var(--body); }
-.gs .divide { display: flex; align-items: center; gap: 7px; padding-top: 14px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--label); }
+.gs .divide { display: flex; align-items: center; gap: 7px; padding-top: 36px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--label); }
 
 /* The page itself keeps what the user looks at in place (KeepPlace), so the browser must not do it as well. */
 .gs .leads { overflow-anchor: none; }
 
-/* One lead, closed */
-.gs .item { border-bottom: 1px solid var(--line); }
-.gs .item > h2 { font-size: 14px; font-weight: 400; letter-spacing: 0; line-height: 1.4; }
-.gs .line { position: relative; width: 100%; min-height: 63px; box-sizing: border-box; display: grid; grid-template-columns: 88px minmax(0, 1fr) 202px 168px 160px 38px; align-items: stretch; padding: 0; border: 0; background: var(--white); color: var(--ink); font-family: inherit; font-size: 14px; line-height: 1.4; text-align: left; cursor: pointer; }
+/*
+ * One lead, closed: a small mark for the kind of news, then four short columns of at most two lines each, one dark and
+ * one grey. Space and a pale line keep leads apart. Blue is only for what waits for the user.
+ */
+.gs .item { position: relative; }
+.gs .item::after { content: ""; position: absolute; left: 24px; right: 24px; bottom: 0; border-bottom: 1px solid var(--line-soft); }
+.gs .item > h2 { font-size: 14px; font-weight: 400; letter-spacing: 0; line-height: 20px; }
+.gs .line { position: relative; width: 100%; min-height: 88px; box-sizing: border-box; display: grid; grid-template-columns: 36px minmax(0, 11fr) minmax(0, 14fr) minmax(0, 8fr) 132px 16px; align-items: center; column-gap: 28px; padding: 22px 24px; border: 0; background: var(--white); color: var(--ink); font-family: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; }
 .gs .line:hover { background: var(--band); }
 .gs .line:focus-visible { outline-offset: -2px; z-index: 1; }
-.gs .line > span { min-width: 0; padding: 8px 14px 8px 0; display: flex; flex-direction: column; justify-content: center; }
-.gs .line > .kind { padding: 6px 4px; align-items: center; background: var(--kt); color: var(--k); font-size: 12px; font-weight: 500; line-height: 1.25; text-align: center; }
-.gs .kind .icon { margin-bottom: 2px; }
-.gs .kind-on { font-weight: 400; }
-.gs .line > .pick { padding-left: 18px; padding-right: 24px; gap: 1px; }
-.gs .co { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.gs .co b, .gs .co-does { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gs .co b { flex: 0 1 auto; max-width: 100%; }
-.gs .co-does { flex: 1 1 0; min-width: 0; font-size: 13px; color: var(--label); }
-.gs .news { font-size: 14px; line-height: 1.36; color: var(--body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-.gs .news .guess { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 12px; line-height: 1.35; }
-.gs .like { gap: 3px; align-items: flex-start; }
-.gs .like-tag { max-width: 100%; box-sizing: border-box; padding: 2px 8px; border: 1px solid var(--kt); background: var(--kt); color: var(--k); font-size: 13px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gs .like[data-strength="partial"] .like-tag { background: var(--white); border-color: var(--k); }
-.gs .like-how { font-size: 12px; color: var(--label); }
-.gs .line > .person { font-size: 13px; color: var(--label); }
-.gs .person span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.gs .line > .stand { padding-right: 4px; gap: 1px; }
-.gs .stand b { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--label); }
-.gs .stand b::before { content: ""; flex: none; box-sizing: border-box; width: 7px; height: 7px; margin: 0; border: 1px solid var(--line-2); background: none; }
-.gs .stand b.busy::before { background: var(--label); border-color: var(--label); }
-.gs .stand.act b { color: var(--blue); }
-.gs .stand.act b::before { background: var(--blue); border-color: var(--blue); }
-.gs .stand small { display: block; padding-left: 15px; font-size: 12px; color: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gs .stand small.fits { display: flex; align-items: center; gap: 4px; padding-left: 0; }
-.gs .stand small.fits .icon { width: 11px; height: 11px; margin-left: -2px; stroke-width: 2; }
-.gs .line > .sign { padding: 0; align-items: center; color: var(--label); }
+.gs .line > span { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.gs .line > .kind { width: 36px; height: 36px; align-items: center; background: var(--kt); color: var(--k); }
+.gs .line > .co { margin-left: -10px; }
+.gs .co-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.gs .co-name b, .gs .line .sub, .gs .person-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs .co-name b { font-size: 15px; letter-spacing: -0.01em; }
+.gs .new { flex: none; font-size: 12px; font-weight: 500; color: var(--blue); }
+.gs .line .sub { font-size: 13px; line-height: 19px; color: var(--label); }
+/* Most headlines take one line. A longer one takes two, so no figure is cut in half. */
+.gs .news-top { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--body); }
+.gs .news-top .guess { display: inline-block; margin-right: 6px; padding: 0 5px; font-size: 12px; line-height: 16px; }
+.gs .on { margin-right: 8px; }
+.gs .like-name { color: var(--body); font-weight: 500; }
+.gs .person-name { color: var(--body); }
+.gs .stand b { display: block; font-weight: 400; color: var(--label); }
+.gs .stand.act b { font-weight: 500; color: var(--blue); }
+.gs .stand small { display: block; font-size: 13px; line-height: 19px; color: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs .stand small.fits { display: flex; align-items: center; gap: 5px; }
+.gs .stand small.fits .icon { width: 12px; height: 12px; stroke-width: 2; }
+.gs .line > .sign { align-items: center; color: var(--unsure); }
+.gs .line:hover .sign, .gs .line[aria-expanded="true"] .sign { color: var(--ink); }
 .gs .sign .icon { transition: transform 0.15s; }
 .gs .line[aria-expanded="true"] .sign .icon { transform: rotate(180deg); }
 /* A lead that was turned down loses its colour */
-.gs .item.down .kind, .gs .item.down .like-tag { background: var(--white); border-color: var(--line); color: var(--label); }
-.gs .item.down .kind { box-shadow: inset -1px 0 0 var(--line); }
-.gs .item.down .co b, .gs .item.down .news { color: var(--label); }
+.gs .item.down .kind { background: var(--plain-bg); color: var(--label); }
+.gs .item.down .co-name b, .gs .item.down .news-top, .gs .item.down .like-name, .gs .item.down .person-name { color: var(--label); }
 
 /* Where the next lead will come in */
-.gs .line.place, .gs .line.place:hover { background: none; cursor: default; border-bottom: 1px solid var(--line); min-height: 64px; }
+.gs .line.place, .gs .line.place:hover { background: none; cursor: default; }
 .gs .place .kind { background: var(--band-2); }
-.gs .place .pick { color: var(--label); }
-.gs .place .pick i { width: 46%; height: 8px; background: var(--band-2); }
+.gs .place .co { grid-column: 2 / -1; color: var(--label); }
+.gs .place .co i { width: 40%; height: 8px; background: var(--band-2); }
 
 /* One lead, open */
-.gs .item.open { border-bottom: 2px solid var(--k); }
+.gs .item.open::after { left: 0; right: 0; border-bottom: 2px solid var(--k); }
+.gs .item.open { padding-bottom: 2px; }
 .gs .item.open > h2 { position: sticky; top: 0; z-index: 3; }
 .gs .item.open .line { background: var(--kt); }
 .gs .item.open .kind { background: var(--k); color: var(--white); }
-.gs .item.open .co { flex-direction: column; gap: 0; }
-.gs .item.open .co b { font-size: 18px; letter-spacing: -0.02em; line-height: 1.3; white-space: normal; }
-.gs .item.open .co-does { flex: none; max-width: 100%; }
-.gs .item.open .news { display: none; }
-.gs .item.open .person span + span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
-.gs .item.open .like-tag { background: var(--white); border-color: var(--k); }
-.gs .item.open .person, .gs .item.open .stand, .gs .item.open .stand small, .gs .item.open .like-how, .gs .item.open .co-does, .gs .item.open .sign { color: var(--body); }
+.gs .item.open .co-name b { white-space: normal; }
+.gs .item.open .person-name, .gs .item.open .person .sub { white-space: normal; }
+.gs .item.open .line .sub, .gs .item.open .stand b, .gs .item.open .stand small, .gs .item.open .sign { color: var(--body); }
+.gs .item.open .stand.act b { color: var(--blue); }
 
 .gs .lead { display: grid; grid-template-columns: minmax(0, 1fr) 344px; }
 .gs .lead-main { min-width: 0; padding-bottom: 24px; }
@@ -447,22 +443,16 @@
 .gs .foot { padding-top: 14px; padding-bottom: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--label); }
 
 @media (max-width: 1100px) {
-  /* Tablets: the client and the person go below the news, and an open lead is one column. */
-  .gs .line { grid-template-columns: 88px minmax(0, auto) minmax(0, 1fr) 160px 40px; }
-  .gs .line > .kind { grid-row: 1 / 3; }
-  .gs .line > .pick { grid-column: 2 / 4; padding-bottom: 2px; }
-  .gs .line > .like { grid-column: 2; grid-row: 2; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 2px 12px 9px 18px; }
-  /* Name and title run on in one line, and the title is what gives way. */
-  .gs .line > .person { grid-column: 3; grid-row: 2; display: block; align-self: center; padding: 2px 24px 9px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-  .gs .line > .person span, .gs .item.open .person span + span { display: inline; white-space: inherit; }
-  .gs .item.open .line > .person { white-space: normal; }
-  .gs .like-tag { flex: none; max-width: 260px; }
-  .gs .like-how { white-space: nowrap; }
-  .gs .person span + span::before { content: ",\00a0"; }
+  /* Tablets: the news goes below the company and the person. An open lead is one column. */
+  .gs .line { grid-template-columns: 36px minmax(0, 11fr) minmax(0, 9fr) 124px 16px; column-gap: 24px; row-gap: 10px; }
+  .gs .line > .kind { grid-row: 1 / 3; align-self: start; }
+  .gs .line > .co { grid-column: 2; grid-row: 1; margin-left: -6px; }
+  .gs .line > .person { grid-column: 3; grid-row: 1; }
+  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; margin-left: -6px; }
   .gs .line > .stand { grid-column: 4; grid-row: 1 / 3; }
   .gs .line > .sign { grid-column: 5; grid-row: 1 / 3; }
-  .gs .line.place { min-height: 90px; }
-  .gs .line.place .pick { grid-row: 1 / 3; padding-bottom: 8px; }
+  .gs .line.place { min-height: 112px; }
+  .gs .line.place .co { grid-column: 2 / -1; grid-row: 1 / 3; }
   .gs .lead { display: flex; flex-direction: column; }
   .gs .lead-main, .gs .lead-side { display: contents; }
   .gs .brief { order: 1; border-bottom: 0; }
@@ -487,27 +477,21 @@
   .gs .list { flex-direction: column; align-items: flex-start; gap: 0; padding: 5px 0; font-size: 13px; line-height: 1.35; }
   .gs .list-open { grid-column: 1 / -1; margin: 0 -16px; padding: 0 16px; min-height: 40px; flex-direction: row; align-items: center; justify-content: flex-end; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 
-  .gs .line { grid-template-columns: minmax(0, 1fr) 40px; padding: 10px 0 11px; border-left: 4px solid var(--k); }
-  .gs .line > span { grid-column: 1; grid-row: auto; padding: 0 0 0 12px; }
-  .gs .line > .kind { grid-row: 1; flex-direction: row; justify-content: flex-start; gap: 5px; justify-self: start; margin-left: 12px; padding: 2px 8px 2px 5px; }
-  .gs .kind .icon { width: 15px; height: 15px; margin: 0; }
-  .gs .kind-on::before { content: "\00b7"; margin-right: 5px; }
-  .gs .line > .pick { grid-row: 2; grid-column: 1 / 3; margin-top: 7px; padding: 0 16px 0 12px; gap: 2px; }
-  .gs .co { flex-direction: column; gap: 0; }
-  .gs .co b { font-size: 15px; white-space: normal; }
-  .gs .co-does { flex: none; max-width: 100%; }
-  .gs .news { -webkit-line-clamp: 3; line-clamp: 3; }
-  .gs .line > .like { grid-row: 3; grid-column: 1 / 3; margin-top: 8px; padding: 0 16px 0 12px; }
-  .gs .like:empty { display: none; }
-  .gs .line > .person { grid-row: 4; grid-column: 1 / 3; text-align: left; margin-top: 6px; padding: 0 16px 0 12px; }
-  .gs .line > .stand { grid-row: 5; grid-column: 1 / 3; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 0 12px; margin-top: 6px; padding: 0 16px 0 12px; }
-  .gs .stand small:not(.fits) { padding-left: 0; }
-  .gs .line > .sign { grid-row: 1; grid-column: 2; }
-  .gs .line.place { min-height: 64px; border-left-color: var(--line); }
-  .gs .line.place .kind { display: none; }
-  .gs .line.place .pick { grid-row: 1; margin: 0; }
-  .gs .item.down .line { border-left-color: var(--line-2); }
-  .gs .item.down .kind { box-shadow: none; border: 1px solid var(--line); }
+  /* Phones: one column of text beside the mark. */
+  .gs .item::after { left: 16px; right: 16px; }
+  .gs .line { grid-template-columns: 32px minmax(0, 1fr) 16px; column-gap: 14px; row-gap: 10px; padding: 20px 16px; }
+  .gs .line > .kind { grid-row: 1; width: 32px; height: 32px; margin-top: 3px; }
+  .gs .line > .co { margin-left: 0; }
+  .gs .line > .sign { grid-column: 3; grid-row: 1; align-self: start; margin-top: 4px; }
+  .gs .line > .news { grid-column: 2 / 4; grid-row: 2; margin-left: 0; }
+  .gs .co-name b { white-space: normal; }
+  .gs .co > .sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; }
+  .gs .line > .person { grid-column: 2 / 4; grid-row: 3; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gs .person-name + .sub::before { content: ",\00a0"; }
+  .gs .item.open .line > .person { white-space: normal; }
+  .gs .line > .stand { grid-column: 2 / 4; grid-row: 4; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 0 14px; }
+  .gs .line.place { min-height: 72px; }
+  .gs .line.place .co { grid-column: 2 / 4; grid-row: 1; }
   .gs .item.open > h2 { position: static; }
 
   .gs .brief[data-two="true"] { grid-template-columns: minmax(0, 1fr); }

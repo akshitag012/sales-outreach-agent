@@ -50,8 +50,8 @@ const USEFUL = "(?:(?:be )?(?:\\w+ )?(?:useful|helpful|valuable|worthwhile|worth
 
 /**
  * The closing lines people have read in a hundred sales emails (STOCK_ASKS in prompts/baseline-voice.ts, and close
- * variants). They all ask whether a slot is worth having. The baseline ask, "Would love to do a 20 minute discovery
- * call to ...", is an invitation and matches none of them.
+ * variants). They all ask whether a slot is worth having. The baseline ask, "I'd love to spend 20 mins with you ...",
+ * is an invitation and matches none of them.
  */
 const STOCK_PATTERNS = [
   // "Would 20 minutes next week be useful", "Does a short call make sense", "Let me know if a quick call would help"

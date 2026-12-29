@@ -155,6 +155,36 @@ describe("Comparing leads with the client list", () => {
     expect(await stored(id)).toMatchObject({ client: "Zesty Foods", relation: "talking" });
   });
 
+  it("stores a headline for the news, and none for a lead without news", async () => {
+    const u = await withClients();
+    const news = await lead(u.id, "Mosaic Coffee", "Specialty coffee cafes", { reason: "On 4 December 2026, Mosaic Coffee opened 12 cafes in Pune.", reasonDate: "2026-12-04" });
+    const guess = await lead(u.id, "Quiet Cafe", "Cafes", { reason: "Mosaic Coffee may need training for new managers." });
+    const none = await lead(u.id, "Still Cafe", "Cafes", { reason: null });
+    await matchWaiting(db, u.id);
+    expect((await stored(news))!.headline).toBe("Opened 12 cafes in Pune");
+    // A guess is never turned into a headline: it would read as news.
+    expect((await stored(guess))!.headline).toBeNull();
+    expect((await stored(none))!.headline).toBeNull();
+  });
+
+  it("adds a missing headline without comparing the lead again", async () => {
+    const u = await withClients();
+    const id = await lead(u.id, "Mosaic Coffee", "Specialty coffee cafes");
+    const contacted = await lead(u.id, "Bluefin Cafes", "Cafes");
+    await db.update(s.leads).set({ reason: "Mosaic Coffee opened 12 cafes in Pune." }).where(eq(s.leads.id, id));
+    await db.update(s.leads).set({ outreachStatus: "sent" }).where(eq(s.leads.id, contacted));
+    // As stored before there were headlines: a client the user may have acted on, which the stand-in would not choose.
+    const before = { client: "Zesty Foods", relation: "talking" as const, strength: "partial" as const, why: "You are in talks with Zesty Foods.", key: await matchKey(db, u.id) };
+    for (const l of [id, contacted]) await db.update(s.leads).set({ clientMatch: before }).where(eq(s.leads.id, l));
+    expect((await userView(db, u.id)).undescribed).toBe(1);
+    expect(await leadsToMatch(db, u.id)).toEqual([id]);
+    expect(await matchWaiting(db, u.id)).toBe(1);
+    expect(await stored(id)).toEqual({ ...before, headline: "Opened 12 cafes in Pune" });
+    expect(await stored(contacted)).toEqual(before);
+    expect(await leadsToMatch(db, u.id)).toEqual([]);
+    expect((await userView(db, u.id)).undescribed).toBe(0);
+  });
+
   it("leaves out rejected leads and ones nobody has looked up, and keeps a lead whose lookup found nothing", async () => {
     const u = await withClients();
     await lead(u.id, "Rejected Cafe", "Cafes", { outreachStatus: "rejected" });

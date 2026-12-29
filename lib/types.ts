@@ -120,6 +120,8 @@ export type ClientMatch = {
   client: string | null;
   relation: ClientRelation | null;
   strength: "close" | "partial" | "none";
+  /** The news in a few words for the closed line: "Opened 17 stores across five states". Null when the model gave none that checks out. */
+  headline?: string | null;
   /** Fingerprint of the client list and profile it was made from. When they change, the lead is compared again. */
   key: string;
 };

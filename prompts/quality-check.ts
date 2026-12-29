@@ -23,7 +23,7 @@ export type QualityCheckVars = {
 /** Step 6 (D3). Haiku checks personalisation, a single ask and unsupported claims. */
 export const qualityCheckPrompt: Prompt<QualityCheckVars> = {
   id: "quality_check",
-  version: "2026-12-28.2",
+  version: "2026-12-28.3",
   system: `You check an outreach draft before a person reviews it. Fail the draft if any of these is true:
 1. It is not personalised: it does not refer to the lead's specific reason or company.
 2. It makes more than one ask, or no ask. An invitation to a call is an ask, as a statement or as a question.
@@ -33,7 +33,7 @@ export const qualityCheckPrompt: Prompt<QualityCheckVars> = {
 
 These are fine, so never fail a draft for them:
 - "${DISCOVERY_ASK}" This is exactly one ask.
-- A follow up that mentions the first message, or the 20 minute call it offered ("the call I mentioned"). priorContact shows only the subject of that message, and the call was in it.
+- A follow up that mentions the first message, or the 20 minutes it offered ("the call I mentioned"). priorContact shows only the subject of that message, and the call was in it.
 - The sender describing their own offer: what a session covers, how long it is, who it is for, what people work on in it. That is about the sender's service, even when it says "your managers", and needs no evidence.
 - What similarWork says the sender does or did, in other words too. With similarWork.name null, a description without a name ("a quick service restaurant chain") is right.
 Give one short reason per problem. Pass the draft if none of the five is true.`,
