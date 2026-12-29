@@ -9,7 +9,7 @@ import { setTransport } from "@/lib/llm";
 import { fixtureLog, readInput, setFixtureDelay, setFixtureHandler } from "@/lib/llm/fixture";
 import { addClient, removeClient, updateClient } from "@/lib/services/clients";
 import { checkFindings, FindingsReply, keyOf, ownCompany, tidy } from "@/lib/services/document-findings";
-import { addTextDocument, requestBuild, saveInputs, saveProfile, setupView } from "@/lib/services/quick-setup";
+import { addTextDocument, needsSetup, requestBuild, saveInputs, saveProfile, setupView } from "@/lib/services/quick-setup";
 import { buildSetup, readDocument } from "@/lib/services/quick-setup-build";
 import { plausibleDomain } from "@/lib/services/quick-setup-merge";
 import { addPdfPart } from "@/lib/services/setup-upload";
@@ -369,6 +369,20 @@ describe("Building the list and profile", () => {
     expect(v.documents).toMatchObject([{ id, status: "failed", again: true }]);
     setFixtureHandler("read_document", undefined);
     expect((await build()).documents).toMatchObject([{ id, status: "read", again: false }]);
+  });
+
+  it("opens the leads page once there is a list, before it is checked or searched with", async () => {
+    expect(await needsSetup(db, me)).toBe(true);
+    await inputs({ notes: NOTES });
+    expect(await needsSetup(db, me)).toBe(true);
+    await build();
+    expect(await getCurrentIcp(db, me)).toBeUndefined();
+    expect(await needsSetup(db, me)).toBe(false);
+    // A company added by hand is a list too, and nobody else's list counts.
+    const other = (await createUser(db, "ravi@acme.test")).id;
+    expect(await needsSetup(db, other)).toBe(true);
+    await addClient(db, other, { company: "Acme Burgers", relation: "current" });
+    expect(await needsSetup(db, other)).toBe(false);
   });
 
   it("puts a new draft next to a saved profile until the user saves it", async () => {

@@ -144,6 +144,9 @@ export function StartScreen({
   if (building) return <Building view={view} company={inputs.company} />;
 
   const hasList = !!view.profile || view.clients.length > 0;
+  /** Everything is there but the search itself, so that comes first on the page. */
+  const toSearch = !!view.profile && !view.leads && !view.searching && !failed;
+  const companies = `${view.clients.length} ${view.clients.length === 1 ? "company" : "companies"}`;
   const savedAt = (field: Field) => (save?.field === field ? save : null);
   return (
     <main className="qs-page" data-testid="start">
@@ -200,14 +203,22 @@ export function StartScreen({
         </label>
       </div>
 
-      {hasList && (
-        <p className="qs-already" data-testid="has-list">
-          <span>
-            {view.clients.length > 0 ? `This company already has a list of ${view.clients.length} ${view.clients.length === 1 ? "company" : "companies"}.` : "This company is already set up."}{" "}
-            Building again adds to it and keeps what you changed.
-          </span>
-          <Link href={OUTREACH_PROFILE}>See the list</Link>
-        </p>
+      {toSearch ? (
+        <div className="qs-already qs-next" data-testid="has-list">
+          <p>
+            <strong>{view.clients.length > 0 ? `The list is ready, with ${companies} on it.` : "Who to look for is ready."}</strong> Check it, then press Find leads.
+          </p>
+          <Link className="qs-btn qs-go" href={OUTREACH_PROFILE} data-testid="check-list">
+            Check the list
+          </Link>
+        </div>
+      ) : (
+        hasList && (
+          <p className="qs-already" data-testid="has-list">
+            <span>{view.clients.length > 0 ? `This company already has a list of ${companies}.` : "This company is already set up."}</span>
+            <Link href={OUTREACH_PROFILE}>See the list</Link>
+          </p>
+        )
       )}
 
       <div className="qs-ask">
@@ -247,14 +258,14 @@ export function StartScreen({
             <>
               <span>We will use </span>
               <strong>{listed(using)}</strong>
-              <span>. You check the list before any search.</span>
+              <span>{hasList ? ". Building again adds to the list and keeps what you changed." : ". You check the list before any search."}</span>
             </>
           ) : (
             "Add a website, a document or a few notes to start."
           )}
         </p>
-        <button type="button" className="qs-btn qs-go" onClick={build} disabled={asking || !using.length || uploads.sending > 0} data-testid="build">
-          {asking ? "Starting" : failed ? "Try again" : "Build the client list"}
+        <button type="button" className={`qs-btn ${toSearch ? "qs-outline" : "qs-go"}`} onClick={build} disabled={asking || !using.length || uploads.sending > 0} data-testid="build">
+          {asking ? "Starting" : failed ? "Try again" : hasList ? "Build the list again" : "Build the client list"}
         </button>
       </div>
     </main>
